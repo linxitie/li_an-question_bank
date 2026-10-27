@@ -145,3 +145,16 @@
 
 ⚠️ 用户后续的**教师端题目导入改造**与**三端「导入—展示—通信」数据一致性**工作，
 必须在 **P3B 完成后再启动**，否则会与目录搬迁改动同一批文件，冲突不可控。
+
+---
+
+## 7. 题库设计模式（强制入口）
+
+**执行体**：`.agents/skills/li-an-design-mode/`（SKILL.md + 角色卡 + Token 协议 + 分支协议 + 设计包模板 + 校验脚本）。
+**权威文档**：`docs/plans/题库设计模式_v1.md`（副本：`solve_problems_files/题库设计模式_v1.md`）。
+
+- 任何模块设计/改造/评审/测试，先按该模式**定级、选角色、出任务卡**，再动代码。
+- 三条铁律：**角色锁**（一回合一个角色）、**上下文清单**（禁整树/整文读取）、**证据门禁**（没跑命令不说完成）。
+- 设计包提交前跑：`python .agents/skills/li-an-design-mode/scripts/check_design_package.py <设计包>`。
+- 基线数字以 `python .agents/skills/li-an-design-mode/scripts/measure_baseline.py` 实测为准；与本文件 §3/§4 冲突时**先复测再引用**（已知漂移见 `references/system-baseline.md` 漂移表，例如 API 实际前缀是 `/api/...` 而非 `/api/v1/...`）。
+- 分支：模块父分支在远端，本地只用 `feat/<模块>/<子任务>`；禁止向 `main` 发 PR。
