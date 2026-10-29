@@ -43,7 +43,7 @@ export interface IdentityUser {
 /** 登录响应（后端 LoginResponse） */
 export interface IdentityLoginResult {
   access_token: string;
-  refresh_token: string;
+  refresh_token: string | null;
   token_type: string;
   user: IdentityUser;
 }
