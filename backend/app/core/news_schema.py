@@ -27,6 +27,9 @@ NEWS_COLUMNS = (
     ("ai_status", "TEXT DEFAULT 'pending'"),
     ("ai_confidence", "REAL"),
     ("ai_run_at", "DATETIME"),
+    ("summary_status", "TEXT NOT NULL DEFAULT 'pending'"),
+    ("summary_error", "TEXT"),
+    ("summary_updated_at", "DATETIME"),
 )
 
 CATEGORY_SEED = (
@@ -78,6 +81,21 @@ def ensure_news_schema(engine: Engine) -> None:
             conn.execute(
                 text(
                     "CREATE INDEX IF NOT EXISTS idx_news_content_hash ON news_article(content_hash)"
+                )
+            )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS idx_news_summary_status "
+                    "ON news_article(summary_status)"
+                )
+            )
+            # 幂等回填：只把“已有 AI 摘要但状态仍是 pending”的旧数据标为 completed。
+            # 不覆盖 processing/failed，也不删除或改写任何新闻正文。
+            conn.execute(
+                text(
+                    "UPDATE news_article SET summary_status = 'completed' "
+                    "WHERE summary_status = 'pending' "
+                    "AND ai_summary IS NOT NULL AND TRIM(ai_summary) <> ''"
                 )
             )
     if "news_image" in tables:

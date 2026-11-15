@@ -1682,6 +1682,14 @@ class NewsArticle(Base):
     ai_status = Column(String(20), default="pending", comment="pending/ok/fallback/high_risk")
     ai_confidence = Column(Float, comment="AI 置信度")
     ai_run_at = Column(DateTime, comment="AI 处理时间")
+    summary_status = Column(
+        String(20),
+        default="pending",
+        index=True,
+        comment="摘要生成状态 pending/processing/completed/failed",
+    )
+    summary_error = Column(Text, comment="摘要生成失败原因（脱敏）")
+    summary_updated_at = Column(DateTime, comment="摘要状态最后更新时间")
     publish_date = Column(DateTime, comment="发布日期")
     summary = Column(Text, comment="摘要")
     content = Column(Text, comment="文章正文")

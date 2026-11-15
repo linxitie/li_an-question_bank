@@ -28,7 +28,15 @@ def test_guard_adds_columns_categories_and_fts(tmp_path):
 
     inspector = inspect(engine)
     columns = {col["name"] for col in inspector.get_columns("news_article")}
-    assert {"category_code", "content_hash", "review_status", "event_date"} <= columns
+    assert {
+        "category_code",
+        "content_hash",
+        "review_status",
+        "event_date",
+        "summary_status",
+        "summary_error",
+        "summary_updated_at",
+    } <= columns
     assert "news_category" in inspector.get_table_names()
     with engine.connect() as conn:
         assert conn.execute(text("SELECT category_code FROM news_article WHERE news_id=1")).scalar() == "theory"
@@ -38,3 +46,27 @@ def test_guard_adds_columns_categories_and_fts(tmp_path):
         )).all()]
         assert ids == [1]
         assert conn.execute(text("SELECT COUNT(*) FROM news_fts")).scalar() == 1
+        # 旧数据没有 AI 摘要，必须保持 pending，不能被误判为 completed。
+        assert conn.execute(
+            text("SELECT summary_status FROM news_article WHERE news_id=1")
+        ).scalar() == "pending"
+
+
+def test_guard_backfills_existing_ai_summary(tmp_path):
+    engine = _legacy_engine(tmp_path)
+    ensure_news_schema(engine)
+
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO news_article(news_id,title,url,source,category,summary,content,status,ai_summary) "
+            "VALUES (2,'已有摘要','https://x/2','people','理论','摘要','正文',0,'已有 AI 摘要')"
+        ))
+
+    ensure_news_schema(engine)
+    ensure_news_schema(engine)
+
+    with engine.connect() as conn:
+        assert conn.execute(
+            text("SELECT summary_status FROM news_article WHERE news_id=2")
+        ).scalar() == "completed"
+        assert conn.execute(text("SELECT COUNT(*) FROM news_article")).scalar() == 2
