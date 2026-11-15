@@ -675,6 +675,7 @@ def collect_source(
                 content=article.content,
                 content_hash=digest,
                 review_status="pending",
+                summary_status="processing",
                 status=0,
             )
             db.add(news)
