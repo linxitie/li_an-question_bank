@@ -1,88 +1,550 @@
 <template>
   <div class="review-center">
+    <el-breadcrumb separator="/" class="breadcrumb">
+      <el-breadcrumb-item :to="{ path: '/admin/dashboard' }">系统总览</el-breadcrumb-item>
+      <el-breadcrumb-item>审核中心</el-breadcrumb-item>
+    </el-breadcrumb>
+
     <header class="review-head">
       <div>
-        <p class="eyebrow">内容运营</p>
+        <p class="eyebrow">CONTENT OPERATIONS</p>
         <h1>审核中心</h1>
-        <p class="subtitle">集中查看新闻、金句、招考待审内容。</p>
+        <p class="subtitle">聚合新闻、金句、招考待审内容，支持批量审核与 AI 评分筛选。</p>
+      </div>
+      <div class="head-actions">
+        <el-switch v-model="useMock" active-text="Mock 预览" />
+        <el-button :loading="loading" @click="loadAll">刷新</el-button>
       </div>
     </header>
 
-    <div v-if="error" class="state error">{{ error }}</div>
-    <div v-else class="cards">
-      <div class="review-card">
-        <span class="review-card__label">今日新增待审核</span>
-        <strong>{{ counts.today_new }}</strong>
-      </div>
-      <div class="review-card">
-        <span class="review-card__label">当前待审核总数</span>
-        <strong>{{ counts.total }}</strong>
-      </div>
-      <div class="review-card">
-        <span class="review-card__label">新闻 / 金句 / 招考</span>
-        <strong>{{ counts.news }} / {{ counts.quotes }} / {{ counts.jobs }}</strong>
-      </div>
-    </div>
+    <el-alert
+      v-if="error"
+      :title="error"
+      type="error"
+      show-icon
+      :closable="false"
+      class="error-alert"
+    />
 
-    <div class="review-links">
-      <router-link to="/admin/quotes" class="review-link">
-        <span>金句审核</span>
-        <small>进入现有金句审核页</small>
-      </router-link>
-      <button class="review-link" type="button" disabled>
-        <span>新闻审核</span>
-        <small>审核列表将在下一步接入</small>
-      </button>
-      <button class="review-link" type="button" disabled>
-        <span>招考审核</span>
-        <small>审核列表将在下一步接入</small>
-      </button>
-    </div>
+    <section class="metric-grid">
+      <el-card class="metric-card metric-card--blue" shadow="hover">
+        <div class="metric-icon">＋</div>
+        <div>
+          <p>今日新增待审</p>
+          <el-statistic :value="displayStats.today_new" />
+        </div>
+      </el-card>
+      <el-card class="metric-card metric-card--orange" shadow="hover">
+        <div class="metric-icon">!</div>
+        <div>
+          <p>当前待审总数</p>
+          <el-statistic :value="displayStats.pending_ratio.total" />
+        </div>
+      </el-card>
+      <el-card class="metric-card metric-card--green" shadow="hover">
+        <div class="metric-icon">✓</div>
+        <div>
+          <p>今日已审核</p>
+          <el-statistic :value="displayStats.performance.reviewed_today" />
+        </div>
+      </el-card>
+      <el-card class="metric-card metric-card--purple" shadow="hover">
+        <div class="metric-icon">⌛</div>
+        <div>
+          <p>预计剩余处理</p>
+          <el-statistic :value="displayStats.performance.estimated_minutes" suffix=" 分钟" />
+        </div>
+      </el-card>
+    </section>
+
+    <section class="charts-grid">
+      <el-card shadow="never" class="chart-card">
+        <template #header>
+          <div class="card-head">
+            <span>近 7 天新增与审核趋势</span>
+            <el-tag size="small" effect="plain">按天统计</el-tag>
+          </div>
+        </template>
+        <div ref="trendEl" class="chart chart--line"></div>
+      </el-card>
+      <el-card shadow="never" class="chart-card">
+        <template #header>
+          <div class="card-head">
+            <span>待审分类占比</span>
+            <el-tag size="small" effect="plain">新闻 / 金句 / 招考</el-tag>
+          </div>
+        </template>
+        <div ref="ratioEl" class="chart chart--ratio"></div>
+      </el-card>
+    </section>
+
+    <section class="workspace">
+      <div class="review-list-panel">
+        <el-card shadow="never">
+          <template #header>
+            <div class="list-head">
+              <div>
+                <strong>待审核队列</strong>
+                <span class="list-count">{{ displayItems.length }} 条</span>
+              </div>
+              <div class="filter-row">
+                <el-select v-model="minScore" size="small" style="width: 170px" @change="loadItems">
+                  <el-option label="全部 AI 评分" :value="0" />
+                  <el-option label="AI 评分 ≥ 70" :value="70" />
+                  <el-option label="AI 评分 ≥ 85" :value="85" />
+                </el-select>
+                <span class="shortcut-hint">A 通过 · R 拒绝</span>
+              </div>
+            </div>
+          </template>
+
+          <div class="batch-bar">
+            <el-checkbox
+              :model-value="allSelected"
+              :indeterminate="selected.length > 0 && !allSelected"
+              @change="toggleAll"
+            >
+              全选当前页
+            </el-checkbox>
+            <span class="selected-count">已选 {{ selected.length }} 条</span>
+            <el-button size="small" type="success" :disabled="!selected.length" @click="batchReview('approve')">
+              批量通过
+            </el-button>
+            <el-button size="small" type="danger" :disabled="!selected.length" @click="batchReview('reject')">
+              批量拒绝
+            </el-button>
+          </div>
+
+          <div v-if="loading" class="empty-state">正在加载待审内容...</div>
+          <div v-else-if="!displayItems.length" class="empty-state">
+            暂无待审内容
+            <el-button link type="primary" @click="useMock = true">用 Mock 数据预览</el-button>
+          </div>
+          <div v-else class="review-list">
+            <article
+              v-for="item in displayItems"
+              :key="itemKey(item)"
+              class="review-item"
+              :class="{ 'review-item--active': activeKey === itemKey(item) }"
+              @click="activeKey = itemKey(item)"
+            >
+              <el-checkbox
+                :model-value="selected.includes(itemKey(item))"
+                class="item-check"
+                @click.stop
+                @change="toggleSelected(item)"
+              />
+              <div class="item-type" :class="`item-type--${item.type}`">{{ typeLabel(item.type) }}</div>
+              <div class="item-main">
+                <div class="item-title-row">
+                  <h3>{{ item.title }}</h3>
+                  <el-tag size="small" :type="scoreTagType(item.ai_score)">
+                    AI {{ item.ai_score }} 分
+                  </el-tag>
+                </div>
+                <p v-if="item.summary_status === 'processing'" class="processing">
+                  <span class="pulse-dot"></span>AI 正在火速生成摘要...
+                </p>
+                <p v-else-if="item.summary_status === 'failed'" class="failed">AI 摘要生成失败，可重试</p>
+                <p v-else class="item-summary">{{ item.summary || '暂无摘要' }}</p>
+                <div class="item-meta">
+                  <span>{{ item.source || '未知来源' }}</span>
+                  <span>{{ formatDate(item.created_at) }}</span>
+                </div>
+              </div>
+              <div class="item-actions">
+                <el-button size="small" type="success" plain @click.stop="reviewOne(item, 'approve')">通过</el-button>
+                <el-button size="small" type="danger" plain @click.stop="reviewOne(item, 'reject')">拒绝</el-button>
+              </div>
+            </article>
+          </div>
+        </el-card>
+      </div>
+
+      <el-card shadow="never" class="performance-panel">
+        <template #header>
+          <div class="card-head"><span>今日审核绩效</span><span class="live-dot">LIVE</span></div>
+        </template>
+        <el-statistic title="今日已审核" :value="displayStats.performance.reviewed_today" />
+        <el-divider />
+        <el-statistic title="剩余任务" :value="displayStats.performance.remaining" />
+        <el-divider />
+        <el-statistic
+          title="预计剩余处理时间"
+          :value="displayStats.performance.estimated_minutes"
+          suffix=" 分钟"
+        />
+        <p class="performance-note">按每条平均 2 分钟估算，仅作排期参考。</p>
+      </el-card>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import * as echarts from 'echarts';
 
-interface Counts {
-  news: number;
-  quotes: number;
-  jobs: number;
-  total: number;
-  today_new: number;
+interface TrendPoint {
+  date: string;
+  label: string;
+  added: number;
+  reviewed: number;
 }
 
-const counts = reactive<Counts>({ news: 0, quotes: 0, jobs: 0, total: 0, today_new: 0 });
+interface ReviewStats {
+  today_new: number;
+  trend: TrendPoint[];
+  pending_ratio: { news: number; quotes: number; jobs: number; total: number };
+  performance: { reviewed_today: number; remaining: number; estimated_minutes: number };
+}
+
+type ReviewType = 'news' | 'quote' | 'job';
+
+interface ReviewItem {
+  type: ReviewType;
+  id: number;
+  title: string;
+  summary: string;
+  summary_status: string;
+  source: string;
+  ai_score: number;
+  created_at: string;
+}
+
+const emptyStats = (): ReviewStats => ({
+  today_new: 0,
+  trend: [],
+  pending_ratio: { news: 0, quotes: 0, jobs: 0, total: 0 },
+  performance: { reviewed_today: 0, remaining: 0, estimated_minutes: 0 }
+});
+
+const mockStats: ReviewStats = {
+  today_new: 18,
+  trend: [
+    { date: '2026-11-10', label: '11-10', added: 12, reviewed: 8 },
+    { date: '2026-11-11', label: '11-11', added: 20, reviewed: 14 },
+    { date: '2026-11-12', label: '11-12', added: 9, reviewed: 11 },
+    { date: '2026-11-13', label: '11-13', added: 28, reviewed: 22 },
+    { date: '2026-11-14', label: '11-14', added: 16, reviewed: 18 },
+    { date: '2026-11-15', label: '11-15', added: 31, reviewed: 24 },
+    { date: '2026-11-16', label: '11-16', added: 18, reviewed: 12 }
+  ],
+  pending_ratio: { news: 42, quotes: 18, jobs: 9, total: 69 },
+  performance: { reviewed_today: 12, remaining: 69, estimated_minutes: 138 }
+};
+
+const mockItems: ReviewItem[] = [
+  { type: 'news', id: 9001, title: '示例新闻：基层治理现代化的实践路径', summary: '这是一条 Mock 摘要，用于预览 AI 完成后的审核卡片效果。', summary_status: 'completed', source: '示例来源', ai_score: 92, created_at: new Date().toISOString() },
+  { type: 'quote', id: 9002, title: '示例金句：法者，天下之程式也。', summary: '示例金句内容，用于预览审核卡片。', summary_status: 'completed', source: '示例来源', ai_score: 88, created_at: new Date().toISOString() },
+  { type: 'news', id: 9003, title: '示例新闻：AI 摘要生成中', summary: '', summary_status: 'processing', source: '示例来源', ai_score: 0, created_at: new Date().toISOString() }
+];
+
+const stats = reactive<ReviewStats>(emptyStats());
+const items = ref<ReviewItem[]>([]);
+const loading = ref(false);
 const error = ref('');
+const useMock = ref(false);
+const minScore = ref(0);
+const selected = ref<string[]>([]);
+const activeKey = ref('');
+const trendEl = ref<HTMLElement | null>(null);
+const ratioEl = ref<HTMLElement | null>(null);
+
+let trendChart: echarts.ECharts | null = null;
+let ratioChart: echarts.ECharts | null = null;
+
+const displayStats = computed(() => (useMock.value ? mockStats : stats));
+const displayItems = computed(() => (useMock.value ? mockItems : items.value));
+const allSelected = computed(() => displayItems.value.length > 0 && selected.value.length === displayItems.value.length);
+
+function itemKey(item: ReviewItem): string {
+  return `${item.type}:${item.id}`;
+}
+
+function typeLabel(type: ReviewType): string {
+  return { news: '新闻', quote: '金句', job: '招考' }[type];
+}
+
+function scoreTagType(score: number): 'success' | 'warning' | 'info' {
+  if (score >= 85) return 'success';
+  if (score >= 70) return 'warning';
+  return 'info';
+}
+
+function formatDate(value: string): string {
+  if (!value) return '';
+  return value.replace('T', ' ').slice(0, 16);
+}
+
+async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  const auth = (window as any).__VTJ_AUTH__;
+  if (!auth) throw new Error('登录状态已失效');
+  const response = await auth.apiFetch(url, options);
+  if (!response.ok) throw new Error(`请求失败（${response.status}）`);
+  return response.json();
+}
+
+async function loadStats(): Promise<void> {
+  const data = await api<ReviewStats>('/api/v1/admin/review/stats');
+  Object.assign(stats, data);
+  Object.assign(stats.pending_ratio, data.pending_ratio || {});
+  Object.assign(stats.performance, data.performance || {});
+}
+
+async function loadItems(): Promise<void> {
+  const data = await api<{ total: number; items: ReviewItem[] }>(
+    `/api/v1/admin/review/items?type=all&min_ai_score=${minScore.value}&limit=30`
+  );
+  items.value = data.items || [];
+  if (!items.value.some(item => itemKey(item) === activeKey.value)) {
+    activeKey.value = items.value[0] ? itemKey(items.value[0]) : '';
+  }
+  selected.value = [];
+}
+
+async function loadAll(): Promise<void> {
+  loading.value = true;
+  error.value = '';
+  try {
+    await Promise.all([loadStats(), loadItems()]);
+    if (!useMock.value && stats.pending_ratio.total === 0 && items.value.length === 0) {
+      useMock.value = true;
+    }
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '加载审核数据失败';
+  } finally {
+    loading.value = false;
+    await nextTick();
+    renderCharts();
+  }
+}
+
+function toggleSelected(item: ReviewItem): void {
+  const key = itemKey(item);
+  selected.value = selected.value.includes(key)
+    ? selected.value.filter(value => value !== key)
+    : [...selected.value, key];
+}
+
+function toggleAll(checked: boolean | string | number): void {
+  selected.value = Boolean(checked) ? displayItems.value.map(itemKey) : [];
+}
+
+async function reviewOne(item: ReviewItem, action: 'approve' | 'reject', reason = ''): Promise<boolean> {
+  if (item.type === 'job') {
+    ElMessage.warning('招考审核接口尚未接入，请先处理新闻和金句。');
+    return false;
+  }
+  const isNews = item.type === 'news';
+  const url = isNews
+    ? `/api/admin/news/${item.id}/review`
+    : `/api/admin/quotes/${item.id}/review`;
+  const body = isNews
+    ? { action: action === 'approve' ? 'publish' : 'reject', reason }
+    : { action: action === 'approve' ? 'approve' : 'reject', reason };
+  await api(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return true;
+}
+
+async function reasonForReject(): Promise<string | null> {
+  try {
+    const result = await ElMessageBox.prompt('请输入拒绝原因', '拒绝审核', {
+      inputPlaceholder: '至少填写一条原因',
+      inputValidator: value => Boolean(value?.trim()) || '拒绝原因不能为空',
+      confirmButtonText: '确认拒绝',
+      cancelButtonText: '取消'
+    });
+    return result.value.trim();
+  } catch {
+    return null;
+  }
+}
+
+async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Promise<void> {
+  const reason = action === 'reject' ? await reasonForReject() : '';
+  if (action === 'reject' && reason === null) return;
+  try {
+    await reviewOne(item, action, reason || '');
+    ElMessage.success(action === 'approve' ? '已通过' : '已拒绝');
+    await loadAll();
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '审核失败');
+  }
+}
+
+async function batchReview(action: 'approve' | 'reject'): Promise<void> {
+  const targets = displayItems.value.filter(item => selected.value.includes(itemKey(item)));
+  if (!targets.length) return;
+  const reason = action === 'reject' ? await reasonForReject() : '';
+  if (action === 'reject' && reason === null) return;
+  let ok = 0;
+  let failed = 0;
+  for (const item of targets) {
+    try {
+      if (await reviewOne(item, action, reason || '')) ok++;
+      else failed++;
+    } catch {
+      failed++;
+    }
+  }
+  ElMessage.success(`批量完成：成功 ${ok} 条，失败 ${failed} 条`);
+  await loadAll();
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null;
+  if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'a' && key !== 'r') return;
+  const current = displayItems.value.find(item => itemKey(item) === activeKey.value);
+  if (!current) return;
+  event.preventDefault();
+  void handleReview(current, key === 'a' ? 'approve' : 'reject');
+}
+
+function renderCharts(): void {
+  if (!trendEl.value || !ratioEl.value) return;
+  trendChart ||= echarts.init(trendEl.value);
+  ratioChart ||= echarts.init(ratioEl.value);
+  const data = displayStats.value;
+  trendChart.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['新增', '已审核'], bottom: 0 },
+    grid: { left: 36, right: 18, top: 24, bottom: 48 },
+    xAxis: { type: 'category', data: data.trend.map(point => point.label), axisLine: { lineStyle: { color: '#dfe5e2' } } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f0' } } },
+    series: [
+      {
+        name: '新增',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        data: data.trend.map(point => point.added),
+        lineStyle: { color: '#2f5d50', width: 2 },
+        itemStyle: { color: '#2f5d50' },
+        areaStyle: { color: 'rgba(47,93,80,.10)' }
+      },
+      {
+        name: '已审核',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        data: data.trend.map(point => point.reviewed),
+        lineStyle: { color: '#c8763f', width: 2 },
+        itemStyle: { color: '#c8763f' }
+      }
+    ]
+  });
+  ratioChart.setOption({
+    tooltip: { trigger: 'item' },
+    legend: { bottom: 0 },
+    series: [{
+      type: 'pie',
+      radius: ['46%', '70%'],
+      center: ['50%', '44%'],
+      avoidLabelOverlap: true,
+      label: { formatter: '{b}\n{d}%' },
+      data: [
+        { value: data.pending_ratio.news, name: '新闻', itemStyle: { color: '#2f5d50' } },
+        { value: data.pending_ratio.quotes, name: '金句', itemStyle: { color: '#5b7fa3' } },
+        { value: data.pending_ratio.jobs, name: '招考', itemStyle: { color: '#c8763f' } }
+      ]
+    }]
+  });
+}
+
+function onResize(): void {
+  trendChart?.resize();
+  ratioChart?.resize();
+}
 
 onMounted(async () => {
-  try {
-    const auth = (window as any).__VTJ_AUTH__;
-    if (!auth) return;
-    const response = await auth.apiFetch('/api/admin/review/pending-count');
-    if (!response.ok) throw new Error(`加载待审数量失败（${response.status}）`);
-    Object.assign(counts, await response.json());
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载待审数量失败';
-  }
+  await loadAll();
+  window.addEventListener('keydown', onKeydown);
+  window.addEventListener('resize', onResize);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('resize', onResize);
+  trendChart?.dispose();
+  ratioChart?.dispose();
+  trendChart = null;
+  ratioChart = null;
+});
+
+watch(displayStats, async () => {
+  await nextTick();
+  renderCharts();
 });
 </script>
 
 <style scoped>
-.review-center { max-width: 1100px; margin: 0 auto; }
-.review-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
-.eyebrow { margin: 0 0 4px; color: #2f5d50; font-size: 12px; letter-spacing: .16em; }
-h1 { margin: 0; color: #1a3c6d; font-size: 26px; }
-.subtitle { margin: 6px 0 0; color: #7a8593; font-size: 13px; }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.review-card { padding: 18px; border-radius: 14px; background: #fff; border: 1px solid #e7ebe9; box-shadow: 0 6px 18px rgba(31, 43, 44, .05); }
-.review-card__label { display: block; color: #7a8593; font-size: 12px; margin-bottom: 8px; }
-.review-card strong { color: #1a3c6d; font-size: 26px; }
-.review-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
-.review-link { display: flex; flex-direction: column; gap: 5px; padding: 16px; border: 1px solid #e7ebe9; border-radius: 12px; background: #fff; color: #1a3c6d; text-align: left; text-decoration: none; }
-.review-link small { color: #7a8593; }
-.review-link:disabled { opacity: .65; cursor: not-allowed; }
-.state { padding: 20px; border-radius: 10px; background: #fff; color: #7a8593; }
-.state.error { color: #c41e3a; background: #fff5f6; }
-@media (max-width: 800px) { .cards, .review-links { grid-template-columns: 1fr; } }
+.review-center { max-width: 1380px; margin: 0 auto; color: #1f2b2c; }
+.breadcrumb { margin-bottom: 14px; }
+.review-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 20px; }
+.eyebrow { margin: 0 0 5px; color: #2f5d50; font-size: 11px; font-weight: 700; letter-spacing: .18em; }
+h1 { margin: 0; color: #163a5f; font-size: 30px; letter-spacing: -.03em; }
+.subtitle { margin: 7px 0 0; color: #7a8593; font-size: 13px; }
+.head-actions { display: flex; align-items: center; gap: 12px; }
+.error-alert { margin-bottom: 16px; }
+.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.metric-card { border: 0; border-radius: 16px; overflow: hidden; background: #fff; }
+.metric-card :deep(.el-card__body) { display: flex; gap: 14px; align-items: center; padding: 18px; }
+.metric-card--blue { background: linear-gradient(135deg, #eef5ff, #fff); }
+.metric-card--orange { background: linear-gradient(135deg, #fff5ed, #fff); }
+.metric-card--green { background: linear-gradient(135deg, #eef9f2, #fff); }
+.metric-card--purple { background: linear-gradient(135deg, #f5f0ff, #fff); }
+.metric-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 13px; color: #fff; font-size: 24px; font-weight: 800; box-shadow: 0 8px 18px rgba(22, 58, 95, .18); animation: metric-float 3s ease-in-out infinite; }
+.metric-card--blue .metric-icon { background: linear-gradient(135deg, #2f5d50, #6b9b8a); }
+.metric-card--orange .metric-icon { background: linear-gradient(135deg, #c8763f, #e8a46f); }
+.metric-card--green .metric-icon { background: linear-gradient(135deg, #2d7a56, #70b58d); }
+.metric-card--purple .metric-icon { background: linear-gradient(135deg, #5d4b8c, #9a86c7); }
+.metric-card p { margin: 0 0 4px; color: #7a8593; font-size: 12px; }
+.metric-card :deep(.el-statistic__number) { color: #163a5f; font-size: 25px; font-weight: 800; }
+.metric-card :deep(.el-statistic__suffix) { color: #7a8593; font-size: 12px; }
+@keyframes metric-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.charts-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 14px; margin-top: 16px; }
+.chart-card { border-radius: 16px; border: 1px solid #e7ebe9; }
+.card-head { display: flex; justify-content: space-between; align-items: center; color: #163a5f; font-weight: 700; }
+.chart { width: 100%; height: 290px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; margin-top: 16px; align-items: start; }
+.review-list-panel :deep(.el-card), .performance-panel { border-radius: 16px; border: 1px solid #e7ebe9; }
+.list-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.list-count { margin-left: 8px; color: #7a8593; font-size: 12px; font-weight: 400; }
+.filter-row { display: flex; align-items: center; gap: 12px; }
+.shortcut-hint { color: #9aa6a1; font-size: 11px; white-space: nowrap; }
+.batch-bar { display: flex; align-items: center; gap: 14px; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; background: #f7faf8; }
+.selected-count { color: #7a8593; font-size: 12px; margin-right: auto; }
+.review-list { display: flex; flex-direction: column; gap: 10px; }
+.review-item { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid #e7ebe9; border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.review-item:hover { transform: translateY(-1px); box-shadow: 0 7px 18px rgba(31,43,44,.06); }
+.review-item--active { border-color: #2f5d50; box-shadow: 0 0 0 2px rgba(47,93,80,.12); }
+.item-check { margin-top: 3px; }
+.item-type { flex: 0 0 auto; padding: 4px 8px; border-radius: 6px; font-size: 11px; color: #2f5d50; background: #eef6f1; }
+.item-type--quote { color: #4c628f; background: #eef3ff; }
+.item-type--job { color: #9a5a2c; background: #fff3e7; }
+.item-main { flex: 1; min-width: 0; }
+.item-title-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.item-title-row h3 { margin: 0; color: #1f2b2c; font-size: 14px; line-height: 1.45; }
+.item-summary { margin: 6px 0; color: #697570; font-size: 12px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.processing, .failed { margin: 6px 0; font-size: 12px; }
+.processing { color: #b06a3b; }
+.failed { color: #c41e3a; }
+.pulse-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #c8763f; animation: pulse 1.2s infinite; }
+@keyframes pulse { 0%,100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+.item-meta { display: flex; gap: 14px; color: #9aa6a1; font-size: 11px; }
+.item-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.performance-panel { background: linear-gradient(160deg, #f7fbf8, #fff); }
+.performance-panel :deep(.el-statistic__number) { color: #163a5f; font-size: 22px; }
+.performance-note { margin: 16px 0 0; color: #9aa6a1; font-size: 11px; line-height: 1.5; }
+.live-dot { color: #2f5d50; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+.empty-state { padding: 34px 10px; text-align: center; color: #9aa6a1; font-size: 13px; }
+@media (max-width: 1100px) { .charts-grid, .workspace { grid-template-columns: 1fr; } .performance-panel { order: -1; } }
+@media (max-width: 800px) { .metric-grid { grid-template-columns: repeat(2, 1fr); } .review-head { align-items: flex-start; flex-direction: column; } }
 </style>

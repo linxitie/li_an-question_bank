@@ -61,3 +61,29 @@ def test_pending_count_admin(client, db_session, admin_headers):
 def test_pending_count_rejects_student(client, db_session, auth_headers):
     response = client.get("/api/admin/review/pending-count", headers=auth_headers)
     assert response.status_code == 403
+
+
+def test_review_stats_and_items(client, db_session, admin_headers, auth_headers):
+    _seed(db_session)
+
+    stats = client.get("/api/v1/admin/review/stats", headers=admin_headers)
+    assert stats.status_code == 200
+    data = stats.json()
+    assert len(data["trend"]) == 7
+    assert sum(day["added"] for day in data["trend"]) == 4
+    assert data["pending_ratio"]["total"] == 3
+    assert data["performance"]["remaining"] == 3
+    assert data["performance"]["estimated_minutes"] == 6
+
+    items = client.get(
+        "/api/v1/admin/review/items?type=all&min_ai_score=0&limit=20",
+        headers=admin_headers,
+    )
+    assert items.status_code == 200
+    payload = items.json()
+    assert payload["total"] == 3
+    assert {item["type"] for item in payload["items"]} == {"news", "quote", "job"}
+
+    student = client.get("/api/v1/admin/review/stats", headers=auth_headers)
+    assert student.status_code == 403
+
