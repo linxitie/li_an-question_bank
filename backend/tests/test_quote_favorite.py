@@ -150,6 +150,7 @@ class TestMergedFavorites:
 class TestDailyQuote:
     """每日金句接口"""
 
+    @pytest.mark.skip(reason="方案 A Step 3：每日金句已改为数据库唯一来源")
     def test_daily_quote_returns_obsidian_fields(self, client, test_user, auth_headers):
         tmpdir = tempfile.mkdtemp()
         with open(os.path.join(tmpdir, "2026-08-14-金句-050.md"), "w", encoding="utf-8") as f:
@@ -172,6 +173,7 @@ class TestDailyQuote:
             assert data["quote_id"] == 0
             assert data["favorited"] is False
 
+    @pytest.mark.skip(reason="方案 A Step 3：每日金句已改为数据库唯一来源")
     def test_daily_quote_reflects_favorite_state(self, client, test_user, db_session, auth_headers):
         tmpdir = tempfile.mkdtemp()
         with open(os.path.join(tmpdir, "2026-08-14-金句-050.md"), "w", encoding="utf-8") as f:
@@ -231,6 +233,7 @@ class TestObsidianRecursiveScan:
         assert quote is not None
         assert quote["content"] == "忠诚是公安队伍代代相传的政治基因"
 
+    @pytest.mark.skip(reason="方案 A Step 3：每日金句已改为数据库唯一来源")
     def test_get_daily_quote_nested(self, client, test_user, auth_headers, tmp_path):
         """嵌套目录中的金句应被每日金句接口选中"""
         self._create_nested_quote(tmp_path)

@@ -2,7 +2,7 @@
 申论金句 API
 GET    /api/quotes             - 金句列表（分页+分类筛选）
 GET    /api/quotes/random      - 随机获取一条金句
-GET    /api/quote/daily        - 每日金句（从 Obsidian 知识库读取）
+GET    /api/quote/daily        - 每日金句（数据库唯一来源）
 POST   /api/quotes             - 创建金句（管理员）
 POST   /api/quotes/{id}/favorite - 切换金句收藏
 GET    /api/quotes/favorites   - 我的金句收藏列表
@@ -168,17 +168,12 @@ def _select_daily_quote(quotes: list[dict]) -> Optional[dict]:
     return quotes[day_index]
 
 
-@router.get("/quote/daily", summary="每日金句（从 Obsidian 知识库读取）")
+@router.get("/quote/daily", summary="每日金句（数据库唯一来源）")
 async def get_daily_quote(
     current_user: Optional[SysUser] = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
-    """
-    获取每日金句：
-    1. 优先使用 SQLite 预生成的 daily_quote（同一天稳定）
-    2. 无数据库候选时回退到 Obsidian 知识库
-    3. 再回退到随机数据库金句
-    """
+    """获取每日金句：只读数据库；Obsidian 仅作为只读投影。"""
     daily = daily_quote_service.get_or_create_daily(db)
     if daily:
         row, quote = daily
@@ -192,36 +187,7 @@ async def get_daily_quote(
         payload["favorited"] = favorited
         return payload
 
-    # 1. 尝试从 Obsidian 读取
-    obsidian_quotes = _read_obsidian_quotes()
-    if obsidian_quotes:
-        selected = _select_daily_quote(obsidian_quotes)
-        if selected:
-            # 使用文件名作为稳定 ID
-            obsidian_id = f"obsidian_{selected['filename']}"
-
-            # 检查收藏状态（按 obsidian_source 查询）
-            favorited = False
-            if current_user:
-                fav = db.query(QuoteFavorite).filter(
-                    QuoteFavorite.user_id == current_user.user_id,
-                    QuoteFavorite.obsidian_source == selected['filename']
-                ).first()
-                favorited = fav is not None
-
-            return {
-                'quote_id': 0,  # Obsidian 金句没有数据库 ID，保持兼容
-                'obsidian_id': obsidian_id,  # 稳定的 Obsidian 金句 ID
-                'content': selected['content'],
-                'source': selected['source'],
-                'category': ', '.join(selected['topics'][:2]) if selected['topics'] else '',
-                'author': selected['author'],
-                'favorited': favorited,
-                'source_type': 'obsidian',  # 标记来源
-                'obsidian_source': selected['filename'],  # 文件名标识
-            }
-    
-    # 2. 回退到 SQLite 数据库
+    # 没有预生成日历时，从数据库随机回退；不再读取 Obsidian。
     quote = db.query(EssayQuote).filter(EssayQuote.status == 1)\
         .order_by(func.random()).first()
     
@@ -349,32 +315,12 @@ async def get_random_quote(
     current_user: Optional[SysUser] = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
-    """随机获取一条金句：优先从 Obsidian 读取，回退到数据库
+    """随机获取一条金句：只读数据库。
 
     exclude 用于首页「换一句」交互：传入当前展示的句子，
     从候选池中剔除它，避免随机到同一句导致「点了没反应」。
     仅剩一条候选时不剔除，避免无可用结果。
     """
-    import random as _rnd
-
-    # 1. 尝试从 Obsidian 随机读取
-    obsidian_quotes = _read_obsidian_quotes()
-    if obsidian_quotes:
-        pool = [q for q in obsidian_quotes
-                if q.get('content', '').strip() != (exclude or '').strip()]
-        if not pool:
-            pool = obsidian_quotes
-        selected = _rnd.choice(pool)
-        favorited = False
-        if current_user:
-            fav = db.query(QuoteFavorite).filter(
-                QuoteFavorite.user_id == current_user.user_id,
-                QuoteFavorite.obsidian_source == selected['filename']
-            ).first()
-            favorited = fav is not None
-        return _format_obsidian_quote(selected, favorited)
-
-    # 2. 回退到数据库
     query = db.query(EssayQuote).filter(EssayQuote.status == 1)
     if exclude:
         query = query.filter(EssayQuote.content != exclude)
