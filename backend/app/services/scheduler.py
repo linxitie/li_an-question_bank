@@ -157,6 +157,25 @@ def init_scheduler():
             db.close()
         _broadcast_sync("金句更新")
 
+    def _news_summary_with_broadcast():
+        from ..core.database import SessionLocal
+        from .news_summary_queue import run_summary_queue
+
+        db = SessionLocal()
+        try:
+            report = run_summary_queue(db, limit=5, dry_run=False)
+            logger.info(
+                "新闻摘要队列: total=%s processed=%s failed=%s",
+                report.get("total"),
+                report.get("processed"),
+                report.get("failed"),
+            )
+        except Exception:
+            logger.exception("新闻摘要 worker 失败")
+        finally:
+            db.close()
+        _broadcast_sync("新闻摘要更新")
+
     def _recruitment_with_broadcast():
         from ..core.database import SessionLocal
         from .recruitment_source_collector import collect_all_recruitment_sources
@@ -215,6 +234,16 @@ def init_scheduler():
         id="collect_quotes_7",
         name="每日金句采集 07:00",
         replace_existing=True,
+    )
+    # 摘要 worker 与抓取完全分离：每分钟处理一小批 processing/pending 新闻。
+    scheduler.add_job(
+        _news_summary_with_broadcast,
+        trigger=IntervalTrigger(minutes=1),
+        id="news_summary_worker",
+        name="新闻 AI 摘要队列 worker",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
     )
     scheduler.add_job(
         _recruitment_with_broadcast,

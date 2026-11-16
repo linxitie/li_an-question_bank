@@ -233,7 +233,11 @@ def review_items(
                     "summary": news.ai_summary or "",
                     "summary_status": news.summary_status or "pending",
                     "source": news.source,
-                    "ai_score": round((news.ai_confidence or 0) * 100),
+                    "ai_score": (
+                        round(news.ai_confidence * 100)
+                        if news.summary_status == "completed" and news.ai_confidence is not None
+                        else None
+                    ),
                     "created_at": news.create_time.isoformat() if news.create_time else "",
                 }
             )
@@ -254,7 +258,7 @@ def review_items(
                     "summary": quote.content or "",
                     "summary_status": "completed",
                     "source": quote.source or "",
-                    "ai_score": round(quote.quality_score or 0),
+                    "ai_score": round(quote.quality_score) if quote.quality_score is not None else None,
                     "created_at": quote.create_time.isoformat() if quote.create_time else "",
                 }
             )
@@ -275,13 +279,17 @@ def review_items(
                     "summary": (job.content or "")[:200],
                     "summary_status": "completed",
                     "source": job.source_name or job.organization or "",
-                    "ai_score": round((job.parse_confidence or 0) * 100),
+                    "ai_score": round(job.parse_confidence * 100) if job.parse_confidence is not None else None,
                     "created_at": job.create_time.isoformat() if job.create_time else "",
                 }
             )
 
     if min_ai_score > 0:
-        items = [item for item in items if item["ai_score"] >= min_ai_score]
+        items = [
+            item
+            for item in items
+            if item["ai_score"] is not None and item["ai_score"] >= min_ai_score
+        ]
     items.sort(key=lambda item: item["created_at"], reverse=True)
     return {"total": len(items), "items": items[:limit]}
 

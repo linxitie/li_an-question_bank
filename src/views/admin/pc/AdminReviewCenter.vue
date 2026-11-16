@@ -17,6 +17,12 @@
       </div>
     </header>
 
+    <PendingReviewBanner
+      :today-count="displayStats.today_new"
+      :total-count="displayStats.pending_ratio.total"
+      @review="scrollToQueue"
+    />
+
     <el-alert
       v-if="error"
       :title="error"
@@ -79,7 +85,12 @@
     </section>
 
     <section class="workspace">
-      <div class="review-list-panel">
+      <div ref="queueEl" class="review-list-panel">
+        <el-tabs v-model="activeType" class="type-tabs" @tab-change="onTabChange">
+          <el-tab-pane :label="`新闻 (${displayStats.pending_ratio.news})`" name="news" />
+          <el-tab-pane :label="`金句 (${displayStats.pending_ratio.quotes})`" name="quote" />
+          <el-tab-pane :label="`招考 (${displayStats.pending_ratio.jobs})`" name="job" />
+        </el-tabs>
         <el-card shadow="never">
           <template #header>
             <div class="list-head">
@@ -139,7 +150,7 @@
                 <div class="item-title-row">
                   <h3>{{ item.title }}</h3>
                   <el-tag size="small" :type="scoreTagType(item.ai_score)">
-                    AI {{ item.ai_score }} 分
+                    {{ item.ai_score === null ? '未评分' : `AI ${item.ai_score} 分` }}
                   </el-tag>
                 </div>
                 <p v-if="item.summary_status === 'processing'" class="processing">
@@ -182,8 +193,27 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  ElAlert,
+  ElBreadcrumb,
+  ElBreadcrumbItem,
+  ElButton,
+  ElCard,
+  ElCheckbox,
+  ElDivider,
+  ElMessage,
+  ElMessageBox,
+  ElOption,
+  ElSelect,
+  ElStatistic,
+  ElSwitch,
+  ElTabPane,
+  ElTabs,
+  ElTag
+} from 'element-plus';
+import 'element-plus/dist/index.css';
 import * as echarts from 'echarts';
+import PendingReviewBanner from '@/components/admin/PendingReviewBanner.vue';
 
 interface TrendPoint {
   date: string;
@@ -208,7 +238,7 @@ interface ReviewItem {
   summary: string;
   summary_status: string;
   source: string;
-  ai_score: number;
+  ai_score: number | null;
   created_at: string;
 }
 
@@ -237,7 +267,8 @@ const mockStats: ReviewStats = {
 const mockItems: ReviewItem[] = [
   { type: 'news', id: 9001, title: '示例新闻：基层治理现代化的实践路径', summary: '这是一条 Mock 摘要，用于预览 AI 完成后的审核卡片效果。', summary_status: 'completed', source: '示例来源', ai_score: 92, created_at: new Date().toISOString() },
   { type: 'quote', id: 9002, title: '示例金句：法者，天下之程式也。', summary: '示例金句内容，用于预览审核卡片。', summary_status: 'completed', source: '示例来源', ai_score: 88, created_at: new Date().toISOString() },
-  { type: 'news', id: 9003, title: '示例新闻：AI 摘要生成中', summary: '', summary_status: 'processing', source: '示例来源', ai_score: 0, created_at: new Date().toISOString() }
+  { type: 'news', id: 9003, title: '示例新闻：AI 摘要生成中', summary: '', summary_status: 'processing', source: '示例来源', ai_score: null, created_at: new Date().toISOString() },
+  { type: 'job', id: 9004, title: '示例招考：某省事业单位招聘公告', summary: '示例招考内容，用于预览分类。', summary_status: 'completed', source: '示例来源', ai_score: 76, created_at: new Date().toISOString() }
 ];
 
 const stats = reactive<ReviewStats>(emptyStats());
@@ -248,14 +279,18 @@ const useMock = ref(false);
 const minScore = ref(0);
 const selected = ref<string[]>([]);
 const activeKey = ref('');
+const activeType = ref<ReviewType>('news');
 const trendEl = ref<HTMLElement | null>(null);
 const ratioEl = ref<HTMLElement | null>(null);
+const queueEl = ref<HTMLElement | null>(null);
 
 let trendChart: echarts.ECharts | null = null;
 let ratioChart: echarts.ECharts | null = null;
 
 const displayStats = computed(() => (useMock.value ? mockStats : stats));
-const displayItems = computed(() => (useMock.value ? mockItems : items.value));
+const displayItems = computed(() =>
+  useMock.value ? mockItems.filter(item => item.type === activeType.value) : items.value
+);
 const allSelected = computed(() => displayItems.value.length > 0 && selected.value.length === displayItems.value.length);
 
 function itemKey(item: ReviewItem): string {
@@ -266,7 +301,8 @@ function typeLabel(type: ReviewType): string {
   return { news: '新闻', quote: '金句', job: '招考' }[type];
 }
 
-function scoreTagType(score: number): 'success' | 'warning' | 'info' {
+function scoreTagType(score: number | null): 'success' | 'warning' | 'info' {
+  if (score === null) return 'info';
   if (score >= 85) return 'success';
   if (score >= 70) return 'warning';
   return 'info';
@@ -294,13 +330,25 @@ async function loadStats(): Promise<void> {
 
 async function loadItems(): Promise<void> {
   const data = await api<{ total: number; items: ReviewItem[] }>(
-    `/api/v1/admin/review/items?type=all&min_ai_score=${minScore.value}&limit=30`
+    `/api/v1/admin/review/items?type=${activeType.value}&min_ai_score=${minScore.value}&limit=30`
   );
   items.value = data.items || [];
   if (!items.value.some(item => itemKey(item) === activeKey.value)) {
     activeKey.value = items.value[0] ? itemKey(items.value[0]) : '';
   }
   selected.value = [];
+}
+
+async function onTabChange(): Promise<void> {
+  activeKey.value = '';
+  selected.value = [];
+  await loadItems();
+  await nextTick();
+  renderCharts();
+}
+
+function scrollToQueue(): void {
+  queueEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function loadAll(): Promise<void> {

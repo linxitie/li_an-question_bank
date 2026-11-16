@@ -66,11 +66,6 @@
         </div>
       </header>
       <main class="admin-main">
-        <PendingReviewBanner
-          :today-count="pendingToday"
-          :total-count="pendingReview"
-          @review="goReview"
-        />
         <router-view />
       </main>
     </div>
@@ -95,11 +90,9 @@
 import { defineComponent, ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { notificationService, type Notification } from '@/services/NotificationService';
-import PendingReviewBanner from '@/components/admin/PendingReviewBanner.vue';
 
 export default defineComponent({
   name: 'AdminLayout',
-  components: { PendingReviewBanner },
   setup() {
     const router = useRouter();
     const route = useRoute();
@@ -115,7 +108,6 @@ export default defineComponent({
     const oldPassword = ref('');
     const avatarUrl = ref('');
     const pendingReview = ref(0);
-    const pendingToday = ref(0);
     let pendingTimer: ReturnType<typeof setInterval> | null = null;
 
     const navItems: Array<{ label: string; path: string; icon: string; badge?: boolean }> = [
@@ -179,14 +171,9 @@ export default defineComponent({
         if (!response.ok) return;
         const data = await response.json();
         pendingReview.value = Number(data.total) || 0;
-        pendingToday.value = Number(data.today_new) || 0;
       } catch {
         // 轮询失败不阻断管理端页面；下一轮继续重试。
       }
-    }
-
-    function goReview(): void {
-      router.push('/admin/review');
     }
 
     /** 2026-11-07：点击通知 → 标记已读并跳转（反馈会打开 /admin/feedback?open=ID） */
@@ -283,8 +270,6 @@ export default defineComponent({
       oldPassword,
       avatarUrl,
       pendingReview,
-      pendingToday,
-      goReview,
       confirmLogout,
       changePassword,
       notificationService,
