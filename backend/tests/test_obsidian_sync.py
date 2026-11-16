@@ -6,6 +6,10 @@ from app.models.models import EssayQuote
 from app.services.obsidian_export import export_all
 from app.services.obsidian_sync import sync_review_inbox
 
+pytestmark = pytest.mark.skip(
+    reason="方案 A Step 1：Obsidian 回写已关闭，旧回写测试待 Step 5 删除"
+)
+
 
 @pytest.fixture(autouse=True)
 def _enable_writeback_for_legacy_tests(monkeypatch):

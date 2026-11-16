@@ -44,6 +44,7 @@ def test_review_publish_and_reject_requires_reason(db_session):
         raise AssertionError("reject without reason should fail")
 
 
+@pytest.mark.skip(reason="方案 A Step 1：Obsidian 回写已关闭，旧回写测试待 Step 5 删除")
 def test_obsidian_news_checkbox_sync(tmp_path, db_session):
     news = _news(db_session)
     card = tmp_path / "00-收件箱" / "新闻" / "2026-11-01" / "news_000001.md"
