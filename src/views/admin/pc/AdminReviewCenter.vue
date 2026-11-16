@@ -164,8 +164,8 @@
                 </div>
               </div>
               <div class="item-actions">
-                <el-button size="small" type="success" plain @click.stop="reviewOne(item, 'approve')">通过</el-button>
-                <el-button size="small" type="danger" plain @click.stop="reviewOne(item, 'reject')">拒绝</el-button>
+                <el-button size="small" type="success" plain :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'approve')">通过</el-button>
+                <el-button size="small" type="danger" plain :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'reject')">拒绝</el-button>
               </div>
             </article>
           </div>
@@ -278,6 +278,7 @@ const error = ref('');
 const useMock = ref(false);
 const minScore = ref(0);
 const selected = ref<string[]>([]);
+const reviewingKeys = ref<string[]>([]);
 const activeKey = ref('');
 const activeType = ref<ReviewType>('news');
 const trendEl = ref<HTMLElement | null>(null);
@@ -317,7 +318,10 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const auth = (window as any).__VTJ_AUTH__;
   if (!auth) throw new Error('登录状态已失效');
   const response = await auth.apiFetch(url, options);
-  if (!response.ok) throw new Error(`请求失败（${response.status}）`);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.detail || `请求失败（${response.status}）`);
+  }
   return response.json();
 }
 
@@ -414,14 +418,21 @@ async function reasonForReject(): Promise<string | null> {
 }
 
 async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Promise<void> {
+  const key = itemKey(item);
+  if (reviewingKeys.value.includes(key)) return;
   const reason = action === 'reject' ? await reasonForReject() : '';
   if (action === 'reject' && reason === null) return;
+  reviewingKeys.value = [...reviewingKeys.value, key];
   try {
     await reviewOne(item, action, reason || '');
     ElMessage.success(action === 'approve' ? '已通过' : '已拒绝');
     await loadAll();
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '审核失败');
+    // 状态可能已被其他管理员改变，刷新一次避免继续操作旧卡片。
+    await loadAll();
+  } finally {
+    reviewingKeys.value = reviewingKeys.value.filter(value => value !== key);
   }
 }
 

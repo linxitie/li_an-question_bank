@@ -10,6 +10,7 @@ from ....core.security import get_current_user
 from ....models.models import SysUser
 from ....schemas.schemas import NewsReviewRequest
 from ....services import news_review_service
+from ....services.obsidian_review_sync import sync_news_review
 
 router = APIRouter(prefix="/api/admin/news", tags=["管理员端-新闻"])
 
@@ -64,6 +65,7 @@ def review_news(
         raise HTTPException(status_code=404, detail="新闻不存在")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    sync_news_review(news.news_id, news.review_status or "pending")
     return {
         "news_id": news.news_id,
         "review_status": news.review_status,

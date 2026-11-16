@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from app.models.models import EssayQuote, NewsArticle, RecruitmentInfo
+from app.services.obsidian_review_sync import sync_news_review, sync_quote_review
 
 
 def _seed(db):
@@ -86,4 +87,29 @@ def test_review_stats_and_items(client, db_session, admin_headers, auth_headers)
 
     student = client.get("/api/v1/admin/review/stats", headers=auth_headers)
     assert student.status_code == 403
+
+
+def test_obsidian_review_sync_moves_cards(tmp_path):
+    news_vault = tmp_path / "news"
+    pending = news_vault / "01-待审核" / "2026-11-16"
+    pending.mkdir(parents=True)
+    card = pending / "news_000001.md"
+    card.write_text("---\nnews_id: 1\nstatus: pending\n---\n\n# 标题\n", encoding="utf-8")
+
+    target = sync_news_review(1, "published", vault=news_vault)
+
+    assert target is not None
+    assert target == news_vault / "02-已发布" / "2026-11-16" / "news_000001.md"
+    assert target.exists()
+    assert "status: published" in target.read_text(encoding="utf-8")
+
+    quote_vault = tmp_path / "quote"
+    quote_pending = quote_vault / "01-待审核"
+    quote_pending.mkdir(parents=True)
+    quote_card = quote_pending / "q_000002.md"
+    quote_card.write_text("---\nuid: q_000002\nstatus: pending\n---\n", encoding="utf-8")
+    quote_target = sync_quote_review(2, "rejected", vault=quote_vault)
+    assert quote_target is not None
+    assert quote_target.parent.name == "03-已拒绝"
+
 

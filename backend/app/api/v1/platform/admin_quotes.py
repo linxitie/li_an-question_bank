@@ -9,6 +9,7 @@ from ....core.security import get_current_user
 from ....models.models import SysUser
 from ....schemas.schemas import QuoteReviewRequest
 from ....services import quote_review_service
+from ....services.obsidian_review_sync import sync_quote_review
 
 router = APIRouter(prefix="/api/admin/quotes", tags=["管理员端-金句"])
 
@@ -64,4 +65,5 @@ def review_quote(
         raise HTTPException(status_code=404, detail="金句不存在")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    sync_quote_review(quote.quote_id, quote.review_status or "pending", quote.quote_uid)
     return quote_review_service.serialize_review(quote, log)
