@@ -17,6 +17,15 @@
       </div>
     </header>
 
+    <el-alert
+      v-if="useMock"
+      title="Mock 预览：以下指标和卡片为示例数据，不会写入数据库，也不会同步到 Obsidian。"
+      type="info"
+      show-icon
+      :closable="false"
+      class="mock-alert"
+    />
+
     <PendingReviewBanner
       :today-count="displayStats.today_new"
       :total-count="displayStats.pending_ratio.total"
@@ -113,15 +122,16 @@
             <el-checkbox
               :model-value="allSelected"
               :indeterminate="selected.length > 0 && !allSelected"
+              :disabled="useMock"
               @change="toggleAll"
             >
               全选当前页
             </el-checkbox>
             <span class="selected-count">已选 {{ selected.length }} 条</span>
-            <el-button size="small" type="success" :disabled="!selected.length" @click="batchReview('approve')">
+            <el-button size="small" type="success" :disabled="useMock || !selected.length" @click="batchReview('approve')">
               批量通过
             </el-button>
-            <el-button size="small" type="danger" :disabled="!selected.length" @click="batchReview('reject')">
+            <el-button size="small" type="danger" :disabled="useMock || !selected.length" @click="batchReview('reject')">
               批量拒绝
             </el-button>
           </div>
@@ -141,6 +151,7 @@
             >
               <el-checkbox
                 :model-value="selected.includes(itemKey(item))"
+                :disabled="useMock"
                 class="item-check"
                 @click.stop
                 @change="toggleSelected(item)"
@@ -164,8 +175,8 @@
                 </div>
               </div>
               <div class="item-actions">
-                <el-button size="small" type="success" plain :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'approve')">通过</el-button>
-                <el-button size="small" type="danger" plain :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'reject')">拒绝</el-button>
+                <el-button size="small" type="success" plain :disabled="useMock" :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'approve')">通过</el-button>
+                <el-button size="small" type="danger" plain :disabled="useMock" :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'reject')">拒绝</el-button>
               </div>
             </article>
           </div>
@@ -418,6 +429,10 @@ async function reasonForReject(): Promise<string | null> {
 }
 
 async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Promise<void> {
+  if (useMock.value) {
+    ElMessage.info('Mock 预览不会写入数据库或 Obsidian');
+    return;
+  }
   const key = itemKey(item);
   if (reviewingKeys.value.includes(key)) return;
   const reason = action === 'reject' ? await reasonForReject() : '';
@@ -437,6 +452,10 @@ async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Pro
 }
 
 async function batchReview(action: 'approve' | 'reject'): Promise<void> {
+  if (useMock.value) {
+    ElMessage.info('Mock 预览不会写入数据库或 Obsidian');
+    return;
+  }
   const targets = displayItems.value.filter(item => selected.value.includes(itemKey(item)));
   if (!targets.length) return;
   const reason = action === 'reject' ? await reasonForReject() : '';
@@ -456,6 +475,7 @@ async function batchReview(action: 'approve' | 'reject'): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (useMock.value) return;
   const target = event.target as HTMLElement | null;
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
   const key = event.key.toLowerCase();
@@ -552,6 +572,7 @@ h1 { margin: 0; color: #163a5f; font-size: 30px; letter-spacing: -.03em; }
 .subtitle { margin: 7px 0 0; color: #7a8593; font-size: 13px; }
 .head-actions { display: flex; align-items: center; gap: 12px; }
 .error-alert { margin-bottom: 16px; }
+.mock-alert { margin-bottom: 16px; }
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .metric-card { border: 0; border-radius: 16px; overflow: hidden; background: #fff; }
 .metric-card :deep(.el-card__body) { display: flex; gap: 14px; align-items: center; padding: 18px; }
