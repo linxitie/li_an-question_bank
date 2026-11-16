@@ -350,14 +350,13 @@ function toggleAll(checked: boolean | string | number): void {
 }
 
 async function reviewOne(item: ReviewItem, action: 'approve' | 'reject', reason = ''): Promise<boolean> {
-  if (item.type === 'job') {
-    ElMessage.warning('招考审核接口尚未接入，请先处理新闻和金句。');
-    return false;
-  }
   const isNews = item.type === 'news';
+  const isJob = item.type === 'job';
   const url = isNews
     ? `/api/admin/news/${item.id}/review`
-    : `/api/admin/quotes/${item.id}/review`;
+    : isJob
+      ? `/api/admin/jobs/${item.id}/review`
+      : `/api/admin/quotes/${item.id}/review`;
   const body = isNews
     ? { action: action === 'approve' ? 'publish' : 'reject', reason }
     : { action: action === 'approve' ? 'approve' : 'reject', reason };

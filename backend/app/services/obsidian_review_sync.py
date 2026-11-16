@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 _STATUS_RE = re.compile(r"^status:\s*.*$", re.M)
 _NEWS_DIR = {"published": "02-已发布", "rejected": "03-已拒绝"}
 _QUOTE_DIR = {"published": "02-已发布", "rejected": "03-已拒绝"}
+_JOB_DIR = {"published": "02-已发布", "rejected": "03-已拒绝"}
 
 
 def _rewrite_status(path: Path, status: str) -> None:
@@ -80,4 +81,19 @@ def sync_quote_review(quote_id: int, status: str, quote_uid: str | None = None, 
         )
     except Exception:
         logger.exception("obsidian review sync failed: quote=%s status=%s", quote_id, status)
+        return None
+
+
+def sync_job_review(job_id: int, status: str, vault: Path | None = None) -> Path | None:
+    if status not in _JOB_DIR:
+        return None
+    try:
+        return _move_reviewed(
+            Path(vault or settings.VAULT_PATH_JOB),
+            f"job_{job_id:06d}.md",
+            status,
+            _JOB_DIR,
+        )
+    except Exception:
+        logger.exception("obsidian review sync failed: job=%s status=%s", job_id, status)
         return None

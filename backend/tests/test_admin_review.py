@@ -4,6 +4,7 @@ from datetime import datetime
 
 from app.models.models import EssayQuote, NewsArticle, RecruitmentInfo
 from app.services.obsidian_review_sync import sync_news_review, sync_quote_review
+from app.services.recruitment_obsidian_export import export_jobs
 
 
 def _seed(db):
@@ -111,5 +112,35 @@ def test_obsidian_review_sync_moves_cards(tmp_path):
     quote_target = sync_quote_review(2, "rejected", vault=quote_vault)
     assert quote_target is not None
     assert quote_target.parent.name == "03-已拒绝"
+
+
+def test_export_jobs_and_review_api(client, db_session, admin_headers, tmp_path):
+    job = RecruitmentInfo(
+        title="测试招考公告",
+        organization="测试单位",
+        content="招考正文" * 20,
+        parse_status="pending",
+        status=1,
+        create_time=datetime.now(),
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    vault = tmp_path / "job-vault"
+    vault.mkdir()
+    report = export_jobs(db_session, vault)
+    assert report["written"] == 1
+    card = vault / "01-待审核" / f"job_{job.recruitment_id:06d}.md"
+    assert card.exists()
+
+    response = client.post(
+        f"/api/admin/jobs/{job.recruitment_id}/review",
+        headers=admin_headers,
+        json={"action": "reject", "reason": "测试拒绝"},
+    )
+    assert response.status_code == 200
+    assert response.json()["parse_status"] == "rejected"
+
 
 

@@ -119,6 +119,18 @@ def init_scheduler():
         except Exception:
             logger.exception("金句 Obsidian 导出失败")
 
+    def _export_jobs(db):
+        from pathlib import Path
+
+        from ..core.config import settings
+        from .recruitment_obsidian_export import export_jobs
+
+        try:
+            report = export_jobs(db, Path(settings.VAULT_PATH_JOB), dry_run=False)
+            logger.info("招考 Obsidian 导出: %s", report)
+        except Exception:
+            logger.exception("招考 Obsidian 导出失败")
+
     def _news_with_broadcast():
         from ..core.database import SessionLocal
 
@@ -195,6 +207,7 @@ def init_scheduler():
                     for report in reports
                 ],
             )
+            _export_jobs(db)
         except Exception:
             logger.exception("招考来源采集失败")
         finally:
@@ -227,12 +240,12 @@ def init_scheduler():
         name="每日新闻采集 08:00/18:00",
         replace_existing=True,
     )
-    # 每日 07:00 采集金句外部来源；此前只有手动 CLI，没有定时任务
+    # 每日 08:00 / 18:00 采集金句外部来源
     scheduler.add_job(
         _quotes_with_broadcast,
-        trigger=CronTrigger(hour=7, minute=0, timezone=CST),
-        id="collect_quotes_7",
-        name="每日金句采集 07:00",
+        trigger=CronTrigger(hour="8,18", minute=0, timezone=CST),
+        id="collect_quotes_8_18",
+        name="每日金句采集 08:00/18:00",
         replace_existing=True,
     )
     # 摘要 worker 与抓取完全分离：每分钟处理一小批 processing/pending 新闻。
@@ -247,9 +260,9 @@ def init_scheduler():
     )
     scheduler.add_job(
         _recruitment_with_broadcast,
-        trigger=CronTrigger(hour=2, minute=0, timezone=CST),
+        trigger=CronTrigger(hour="8,18", minute=0, timezone=CST),
         id="scrape_recruitment",
-        name="招考官方来源采集",
+        name="招考官方来源采集 08:00/18:00",
         replace_existing=True,
     )
     scheduler.add_job(
