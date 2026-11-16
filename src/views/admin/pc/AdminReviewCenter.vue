@@ -12,23 +12,13 @@
         <p class="subtitle">聚合新闻、金句、招考待审内容，支持批量审核与 AI 评分筛选。</p>
       </div>
       <div class="head-actions">
-        <el-switch v-model="useMock" active-text="Mock 预览" />
         <el-button :loading="loading" @click="loadAll">刷新</el-button>
       </div>
     </header>
 
-    <el-alert
-      v-if="useMock"
-      title="Mock 预览：以下指标和卡片为示例数据，不会写入数据库，也不会同步到 Obsidian。"
-      type="info"
-      show-icon
-      :closable="false"
-      class="mock-alert"
-    />
-
     <PendingReviewBanner
-      :today-count="displayStats.today_new"
-      :total-count="displayStats.pending_ratio.total"
+      :today-count="stats.today_new"
+      :total-count="stats.pending_ratio.total"
       @review="scrollToQueue"
     />
 
@@ -46,28 +36,28 @@
         <div class="metric-icon">＋</div>
         <div>
           <p>今日新增待审</p>
-          <el-statistic :value="displayStats.today_new" />
+          <el-statistic :value="stats.today_new" />
         </div>
       </el-card>
       <el-card class="metric-card metric-card--orange" shadow="hover">
         <div class="metric-icon">!</div>
         <div>
           <p>当前待审总数</p>
-          <el-statistic :value="displayStats.pending_ratio.total" />
+          <el-statistic :value="stats.pending_ratio.total" />
         </div>
       </el-card>
       <el-card class="metric-card metric-card--green" shadow="hover">
         <div class="metric-icon">✓</div>
         <div>
           <p>今日已审核</p>
-          <el-statistic :value="displayStats.performance.reviewed_today" />
+          <el-statistic :value="stats.performance.reviewed_today" />
         </div>
       </el-card>
       <el-card class="metric-card metric-card--purple" shadow="hover">
         <div class="metric-icon">⌛</div>
         <div>
           <p>预计剩余处理</p>
-          <el-statistic :value="displayStats.performance.estimated_minutes" suffix=" 分钟" />
+          <el-statistic :value="stats.performance.estimated_minutes" suffix=" 分钟" />
         </div>
       </el-card>
     </section>
@@ -96,16 +86,16 @@
     <section class="workspace">
       <div ref="queueEl" class="review-list-panel">
         <el-tabs v-model="activeType" class="type-tabs" @tab-change="onTabChange">
-          <el-tab-pane :label="`新闻 (${displayStats.pending_ratio.news})`" name="news" />
-          <el-tab-pane :label="`金句 (${displayStats.pending_ratio.quotes})`" name="quote" />
-          <el-tab-pane :label="`招考 (${displayStats.pending_ratio.jobs})`" name="job" />
+          <el-tab-pane :label="`新闻 (${stats.pending_ratio.news})`" name="news" />
+          <el-tab-pane :label="`金句 (${stats.pending_ratio.quotes})`" name="quote" />
+          <el-tab-pane :label="`招考 (${stats.pending_ratio.jobs})`" name="job" />
         </el-tabs>
         <el-card shadow="never">
           <template #header>
             <div class="list-head">
               <div>
                 <strong>待审核队列</strong>
-                <span class="list-count">{{ displayItems.length }} 条</span>
+                <span class="list-count">{{ items.length }} 条</span>
               </div>
               <div class="filter-row">
                 <el-select v-model="minScore" size="small" style="width: 170px" @change="loadItems">
@@ -122,28 +112,26 @@
             <el-checkbox
               :model-value="allSelected"
               :indeterminate="selected.length > 0 && !allSelected"
-              :disabled="useMock"
               @change="toggleAll"
             >
               全选当前页
             </el-checkbox>
             <span class="selected-count">已选 {{ selected.length }} 条</span>
-            <el-button size="small" type="success" :disabled="useMock || !selected.length" @click="batchReview('approve')">
+            <el-button size="small" type="success" :disabled="!selected.length" @click="batchReview('approve')">
               批量通过
             </el-button>
-            <el-button size="small" type="danger" :disabled="useMock || !selected.length" @click="batchReview('reject')">
+            <el-button size="small" type="danger" :disabled="!selected.length" @click="batchReview('reject')">
               批量拒绝
             </el-button>
           </div>
 
           <div v-if="loading" class="empty-state">正在加载待审内容...</div>
-          <div v-else-if="!displayItems.length" class="empty-state">
+          <div v-else-if="!items.length" class="empty-state">
             暂无待审内容
-            <el-button link type="primary" @click="useMock = true">用 Mock 数据预览</el-button>
           </div>
           <div v-else class="review-list">
             <article
-              v-for="item in displayItems"
+              v-for="item in items"
               :key="itemKey(item)"
               class="review-item"
               :class="{ 'review-item--active': activeKey === itemKey(item) }"
@@ -151,7 +139,6 @@
             >
               <el-checkbox
                 :model-value="selected.includes(itemKey(item))"
-                :disabled="useMock"
                 class="item-check"
                 @click.stop
                 @change="toggleSelected(item)"
@@ -175,8 +162,8 @@
                 </div>
               </div>
               <div class="item-actions">
-                <el-button size="small" type="success" plain :disabled="useMock" :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'approve')">通过</el-button>
-                <el-button size="small" type="danger" plain :disabled="useMock" :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'reject')">拒绝</el-button>
+                <el-button size="small" type="success" plain :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'approve')">通过</el-button>
+                <el-button size="small" type="danger" plain :loading="reviewingKeys.includes(itemKey(item))" @click.stop="handleReview(item, 'reject')">拒绝</el-button>
               </div>
             </article>
           </div>
@@ -187,13 +174,13 @@
         <template #header>
           <div class="card-head"><span>今日审核绩效</span><span class="live-dot">LIVE</span></div>
         </template>
-        <el-statistic title="今日已审核" :value="displayStats.performance.reviewed_today" />
+        <el-statistic title="今日已审核" :value="stats.performance.reviewed_today" />
         <el-divider />
-        <el-statistic title="剩余任务" :value="displayStats.performance.remaining" />
+        <el-statistic title="剩余任务" :value="stats.performance.remaining" />
         <el-divider />
         <el-statistic
           title="预计剩余处理时间"
-          :value="displayStats.performance.estimated_minutes"
+          :value="stats.performance.estimated_minutes"
           suffix=" 分钟"
         />
         <p class="performance-note">按每条平均 2 分钟估算，仅作排期参考。</p>
@@ -205,7 +192,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
-  ElAlert,
   ElBreadcrumb,
   ElBreadcrumbItem,
   ElButton,
@@ -217,7 +203,6 @@ import {
   ElOption,
   ElSelect,
   ElStatistic,
-  ElSwitch,
   ElTabPane,
   ElTabs,
   ElTag
@@ -260,33 +245,10 @@ const emptyStats = (): ReviewStats => ({
   performance: { reviewed_today: 0, remaining: 0, estimated_minutes: 0 }
 });
 
-const mockStats: ReviewStats = {
-  today_new: 18,
-  trend: [
-    { date: '2026-11-10', label: '11-10', added: 12, reviewed: 8 },
-    { date: '2026-11-11', label: '11-11', added: 20, reviewed: 14 },
-    { date: '2026-11-12', label: '11-12', added: 9, reviewed: 11 },
-    { date: '2026-11-13', label: '11-13', added: 28, reviewed: 22 },
-    { date: '2026-11-14', label: '11-14', added: 16, reviewed: 18 },
-    { date: '2026-11-15', label: '11-15', added: 31, reviewed: 24 },
-    { date: '2026-11-16', label: '11-16', added: 18, reviewed: 12 }
-  ],
-  pending_ratio: { news: 42, quotes: 18, jobs: 9, total: 69 },
-  performance: { reviewed_today: 12, remaining: 69, estimated_minutes: 138 }
-};
-
-const mockItems: ReviewItem[] = [
-  { type: 'news', id: 9001, title: '示例新闻：基层治理现代化的实践路径', summary: '这是一条 Mock 摘要，用于预览 AI 完成后的审核卡片效果。', summary_status: 'completed', source: '示例来源', ai_score: 92, created_at: new Date().toISOString() },
-  { type: 'quote', id: 9002, title: '示例金句：法者，天下之程式也。', summary: '示例金句内容，用于预览审核卡片。', summary_status: 'completed', source: '示例来源', ai_score: 88, created_at: new Date().toISOString() },
-  { type: 'news', id: 9003, title: '示例新闻：AI 摘要生成中', summary: '', summary_status: 'processing', source: '示例来源', ai_score: null, created_at: new Date().toISOString() },
-  { type: 'job', id: 9004, title: '示例招考：某省事业单位招聘公告', summary: '示例招考内容，用于预览分类。', summary_status: 'completed', source: '示例来源', ai_score: 76, created_at: new Date().toISOString() }
-];
-
 const stats = reactive<ReviewStats>(emptyStats());
 const items = ref<ReviewItem[]>([]);
 const loading = ref(false);
 const error = ref('');
-const useMock = ref(false);
 const minScore = ref(0);
 const selected = ref<string[]>([]);
 const reviewingKeys = ref<string[]>([]);
@@ -299,11 +261,7 @@ const queueEl = ref<HTMLElement | null>(null);
 let trendChart: echarts.ECharts | null = null;
 let ratioChart: echarts.ECharts | null = null;
 
-const displayStats = computed(() => (useMock.value ? mockStats : stats));
-const displayItems = computed(() =>
-  useMock.value ? mockItems.filter(item => item.type === activeType.value) : items.value
-);
-const allSelected = computed(() => displayItems.value.length > 0 && selected.value.length === displayItems.value.length);
+const allSelected = computed(() => items.value.length > 0 && selected.value.length === items.value.length);
 
 function itemKey(item: ReviewItem): string {
   return `${item.type}:${item.id}`;
@@ -371,9 +329,6 @@ async function loadAll(): Promise<void> {
   error.value = '';
   try {
     await Promise.all([loadStats(), loadItems()]);
-    if (!useMock.value && stats.pending_ratio.total === 0 && items.value.length === 0) {
-      useMock.value = true;
-    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载审核数据失败';
   } finally {
@@ -391,7 +346,7 @@ function toggleSelected(item: ReviewItem): void {
 }
 
 function toggleAll(checked: boolean | string | number): void {
-  selected.value = Boolean(checked) ? displayItems.value.map(itemKey) : [];
+  selected.value = Boolean(checked) ? items.value.map(itemKey) : [];
 }
 
 async function reviewOne(item: ReviewItem, action: 'approve' | 'reject', reason = ''): Promise<boolean> {
@@ -429,10 +384,6 @@ async function reasonForReject(): Promise<string | null> {
 }
 
 async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Promise<void> {
-  if (useMock.value) {
-    ElMessage.info('Mock 预览不会写入数据库或 Obsidian');
-    return;
-  }
   const key = itemKey(item);
   if (reviewingKeys.value.includes(key)) return;
   const reason = action === 'reject' ? await reasonForReject() : '';
@@ -452,11 +403,7 @@ async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Pro
 }
 
 async function batchReview(action: 'approve' | 'reject'): Promise<void> {
-  if (useMock.value) {
-    ElMessage.info('Mock 预览不会写入数据库或 Obsidian');
-    return;
-  }
-  const targets = displayItems.value.filter(item => selected.value.includes(itemKey(item)));
+  const targets = items.value.filter(item => selected.value.includes(itemKey(item)));
   if (!targets.length) return;
   const reason = action === 'reject' ? await reasonForReject() : '';
   if (action === 'reject' && reason === null) return;
@@ -475,12 +422,11 @@ async function batchReview(action: 'approve' | 'reject'): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (useMock.value) return;
   const target = event.target as HTMLElement | null;
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
   const key = event.key.toLowerCase();
   if (key !== 'a' && key !== 'r') return;
-  const current = displayItems.value.find(item => itemKey(item) === activeKey.value);
+  const current = items.value.find(item => itemKey(item) === activeKey.value);
   if (!current) return;
   event.preventDefault();
   void handleReview(current, key === 'a' ? 'approve' : 'reject');
@@ -490,7 +436,7 @@ function renderCharts(): void {
   if (!trendEl.value || !ratioEl.value) return;
   trendChart ||= echarts.init(trendEl.value);
   ratioChart ||= echarts.init(ratioEl.value);
-  const data = displayStats.value;
+  const data = stats;
   trendChart.setOption({
     tooltip: { trigger: 'axis' },
     legend: { data: ['新增', '已审核'], bottom: 0 },
@@ -557,7 +503,7 @@ onUnmounted(() => {
   ratioChart = null;
 });
 
-watch(displayStats, async () => {
+watch(stats, async () => {
   await nextTick();
   renderCharts();
 });
@@ -572,7 +518,6 @@ h1 { margin: 0; color: #163a5f; font-size: 30px; letter-spacing: -.03em; }
 .subtitle { margin: 7px 0 0; color: #7a8593; font-size: 13px; }
 .head-actions { display: flex; align-items: center; gap: 12px; }
 .error-alert { margin-bottom: 16px; }
-.mock-alert { margin-bottom: 16px; }
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .metric-card { border: 0; border-radius: 16px; overflow: hidden; background: #fff; }
 .metric-card :deep(.el-card__body) { display: flex; gap: 14px; align-items: center; padding: 18px; }
