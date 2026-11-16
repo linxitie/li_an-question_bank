@@ -16,6 +16,11 @@
         >
           <span class="sidebar-icon">{{ item.icon }}</span>
           <span v-if="!sidebarCollapsed" class="sidebar-label">{{ item.label }}</span>
+          <span
+            v-if="item.badge && pendingReview > 0"
+            class="nav-badge"
+            :class="{ 'nav-badge--dot': sidebarCollapsed }"
+          >{{ sidebarCollapsed ? '' : pendingReview }}</span>
         </router-link>
       </nav>
       <div class="sidebar-footer">
@@ -61,6 +66,11 @@
         </div>
       </header>
       <main class="admin-main">
+        <PendingReviewBanner
+          :today-count="pendingToday"
+          :total-count="pendingReview"
+          @review="goReview"
+        />
         <router-view />
       </main>
     </div>
@@ -85,9 +95,11 @@
 import { defineComponent, ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { notificationService, type Notification } from '@/services/NotificationService';
+import PendingReviewBanner from '@/components/admin/PendingReviewBanner.vue';
 
 export default defineComponent({
   name: 'AdminLayout',
+  components: { PendingReviewBanner },
   setup() {
     const router = useRouter();
     const route = useRoute();
@@ -102,9 +114,13 @@ export default defineComponent({
     const confirmPassword = ref('');
     const oldPassword = ref('');
     const avatarUrl = ref('');
+    const pendingReview = ref(0);
+    const pendingToday = ref(0);
+    let pendingTimer: ReturnType<typeof setInterval> | null = null;
 
-    const navItems = [
+    const navItems: Array<{ label: string; path: string; icon: string; badge?: boolean }> = [
       { label: '系统总览', path: '/admin/dashboard', icon: '📊' },
+      { label: '审核中心', path: '/admin/review', icon: '🛡️', badge: true },
       { label: '用户与权限', path: '/admin/users', icon: '👥' },
       { label: '题库管理', path: '/admin/questions', icon: '📋' },
       { label: '资料管理', path: '/admin/materials', icon: '📚' },
@@ -134,6 +150,11 @@ export default defineComponent({
       loadAvatar();
       // 监听头像更新事件：个人信息/用户管理页更换头像后刷新下拉框头像
       window.addEventListener('avatar-updated', loadAvatar);
+      void loadPendingReview();
+      // 30 秒轮询，离开管理端时在 onUnmounted 清理。
+      pendingTimer = setInterval(() => {
+        void loadPendingReview();
+      }, 30_000);
       notificationService.startPolling();
       notificationService.subscribe((notifs: Notification[]) => {
         notifications.value = notifs;
@@ -143,8 +164,30 @@ export default defineComponent({
 
     onUnmounted(() => {
       window.removeEventListener('avatar-updated', loadAvatar);
+      if (pendingTimer !== null) {
+        clearInterval(pendingTimer);
+        pendingTimer = null;
+      }
       notificationService.stopPolling();
     });
+
+    async function loadPendingReview(): Promise<void> {
+      try {
+        const auth = (window as any).__VTJ_AUTH__;
+        if (!auth) return;
+        const response = await auth.apiFetch('/api/admin/review/pending-count');
+        if (!response.ok) return;
+        const data = await response.json();
+        pendingReview.value = Number(data.total) || 0;
+        pendingToday.value = Number(data.today_new) || 0;
+      } catch {
+        // 轮询失败不阻断管理端页面；下一轮继续重试。
+      }
+    }
+
+    function goReview(): void {
+      router.push('/admin/review');
+    }
 
     /** 2026-11-07：点击通知 → 标记已读并跳转（反馈会打开 /admin/feedback?open=ID） */
     async function onNotificationClick(n: Notification) {
@@ -239,6 +282,9 @@ export default defineComponent({
       confirmPassword,
       oldPassword,
       avatarUrl,
+      pendingReview,
+      pendingToday,
+      goReview,
       confirmLogout,
       changePassword,
       notificationService,
@@ -334,6 +380,28 @@ export default defineComponent({
 
 .sidebar-label {
   white-space: nowrap;
+}
+
+.nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #c41e3a;
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.nav-badge--dot {
+  min-width: 8px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  margin-left: auto;
+  font-size: 0;
 }
 
 .sidebar-footer {

@@ -317,6 +317,12 @@ const routes: RouteRecordRaw[] = [
         meta: { roles: ['admin'] }
       },
       {
+        path: 'review',
+        name: 'AdminReviewCenter',
+        component: () => import('@/views/admin/pc/AdminReviewCenter.vue'),
+        meta: { roles: ['admin'], title: '审核中心' }
+      },
+      {
         path: 'users',
         name: 'AdminUsers',
         component: () => import('@/views/admin/pc/AdminUsersWorkspace.vue'),
