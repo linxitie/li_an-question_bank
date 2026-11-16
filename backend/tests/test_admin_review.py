@@ -3,6 +3,8 @@
 from datetime import datetime
 
 from app.models.models import EssayQuote, NewsArticle, RecruitmentInfo
+from app.core.config import settings
+from app.services.news_obsidian_sync import sync_news_review as sync_obsidian_news_review
 from app.services.obsidian_review_sync import sync_news_review, sync_quote_review
 from app.services.recruitment_obsidian_export import export_jobs
 
@@ -112,6 +114,42 @@ def test_obsidian_review_sync_moves_cards(tmp_path):
     quote_target = sync_quote_review(2, "rejected", vault=quote_vault)
     assert quote_target is not None
     assert quote_target.parent.name == "03-已拒绝"
+
+
+def test_obsidian_writeback_is_disabled_by_default(tmp_path, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "OBSIDIAN_REVIEW_WRITEBACK_ENABLED", False)
+    news = NewsArticle(
+        title="只读新闻",
+        url="https://example.com/readonly",
+        source="test",
+        content="正文" * 20,
+        review_status="pending",
+        status=0,
+        create_time=datetime.now(),
+    )
+    db_session.add(news)
+    db_session.commit()
+    db_session.refresh(news)
+
+    vault = tmp_path / "news"
+    pending = vault / "01-待审核"
+    pending.mkdir(parents=True)
+    card = pending / f"news_{news.news_id:06d}.md"
+    card.write_text(
+        "---\n"
+        f"news_id: {news.news_id}\n"
+        "status: pending\n"
+        "---\n\n"
+        "- [x] 通过\n",
+        encoding="utf-8",
+    )
+
+    report = sync_obsidian_news_review(db_session, vault)
+
+    assert report["ok"] is False
+    assert report["error"] == "obsidian_read_only"
+    db_session.refresh(news)
+    assert news.review_status == "pending"
 
 
 def test_export_jobs_and_review_api(client, db_session, admin_headers, tmp_path):

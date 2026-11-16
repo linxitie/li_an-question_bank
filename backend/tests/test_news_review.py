@@ -1,9 +1,18 @@
 """R2.3 新闻审核状态机与 Obsidian 回写测试。"""
+import pytest
+
+from app.core.config import settings
 from pathlib import Path
 
 from app.models.models import NewsArticle, NewsReview
 from app.services.news_obsidian_sync import sync_news_review
 from app.services.news_review_service import NewsReviewError, review_news
+
+
+@pytest.fixture(autouse=True)
+def _enable_writeback_for_legacy_tests(monkeypatch):
+    """本文件测试旧回写逻辑；方案 A 上线后默认关闭。"""
+    monkeypatch.setattr(settings, "OBSIDIAN_REVIEW_WRITEBACK_ENABLED", True)
 
 
 def _news(db, status="pending"):

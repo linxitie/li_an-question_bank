@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from ..core.config import settings
 from ..models.models import EssayQuote
 from . import quote_review_service
 from .obsidian_export import _safe_path
@@ -66,6 +67,15 @@ def _move(vault: Path, path: Path, *parts: str, name: str) -> None:
 
 def sync_review_inbox(db: Session, vault: Path, dry_run: bool = False) -> dict[str, Any]:
     """扫描收件箱与审核看板，按 frontmatter.status 回写审核结果。"""
+    if not settings.OBSIDIAN_REVIEW_WRITEBACK_ENABLED:
+        return {
+            "ok": False,
+            "error": "obsidian_read_only",
+            "processed": 0,
+            "skipped": 0,
+            "moved": 0,
+            "errors": ["Obsidian 为只读知识库，请在管理员端审核"],
+        }
     vault = Path(vault).expanduser()
     if not vault.exists() or not vault.is_dir():
         return {"ok": False, "error": "vault_not_found", "vault": str(vault)}

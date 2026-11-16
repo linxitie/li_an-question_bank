@@ -259,6 +259,10 @@ class Settings(BaseSettings):
     VAULT_PATH_JOB: str = Field(
         r"D:\砺安题库\li_an-question_bank\招考信息知识库", env="VAULT_PATH_JOB"
     )
+    # 方案 A：Obsidian 是只读知识库，不允许勾选审核回写数据库。
+    OBSIDIAN_REVIEW_WRITEBACK_ENABLED: bool = Field(
+        False, env="OBSIDIAN_REVIEW_WRITEBACK_ENABLED"
+    )
 
     # ==================== 评论区舆情审核（M0 影子期，默认全关） ====================
     # 政策库来源：Obsidian vault 根目录；编译器内部再拼「AI舆情审核知识库/政策库」

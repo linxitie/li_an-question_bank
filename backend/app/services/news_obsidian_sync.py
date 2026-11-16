@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from ..core.config import settings
 from .news_review_service import review_news
 from .obsidian_export import _safe_path
 
@@ -38,6 +39,15 @@ def _action(body: str) -> tuple[str | None, str | None]:
 
 
 def sync_news_review(db: Session, vault: Path, dry_run: bool = False) -> dict[str, Any]:
+    if not settings.OBSIDIAN_REVIEW_WRITEBACK_ENABLED:
+        return {
+            "ok": False,
+            "error": "obsidian_read_only",
+            "processed": 0,
+            "skipped": 0,
+            "moved": 0,
+            "errors": ["Obsidian 为只读知识库，请在管理员端审核"],
+        }
     vault = Path(vault).expanduser()
     root = vault / "01-待审核"
     report = {"ok": True, "processed": 0, "skipped": 0, "moved": 0, "errors": []}

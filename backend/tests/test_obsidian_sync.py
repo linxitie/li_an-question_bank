@@ -1,7 +1,16 @@
 """R1 Obsidian 审核收件箱回写测试。"""
+import pytest
+
+from app.core.config import settings
 from app.models.models import EssayQuote
 from app.services.obsidian_export import export_all
 from app.services.obsidian_sync import sync_review_inbox
+
+
+@pytest.fixture(autouse=True)
+def _enable_writeback_for_legacy_tests(monkeypatch):
+    """本文件测试旧回写逻辑；方案 A 上线后默认关闭。"""
+    monkeypatch.setattr(settings, "OBSIDIAN_REVIEW_WRITEBACK_ENABLED", True)
 
 
 def _pending(db, uid):
