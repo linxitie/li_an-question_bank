@@ -73,4 +73,6 @@ def test_export_news_board(tmp_path, db_session):
     assert (vault / "01-待审核" / "时效性看板.md").is_file()
     assert any((vault / "01-待审核").rglob("news_*.md"))
     card = next((vault / "01-待审核").rglob("news_*.md"))
-    assert "## 图片" not in card.read_text(encoding="utf-8")
+    card_text = card.read_text(encoding="utf-8")
+    assert "## 图片" not in card_text
+    assert "- [ ] 通过" not in card_text
