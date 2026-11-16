@@ -38,11 +38,18 @@ def expected_status(value: str | None) -> str | None:
 
 
 def find_card(vault: Path, name: str) -> Path | None:
-    matches = [
-        path
-        for path in vault.rglob(name)
-        if ".obsidian" not in path.parts and ".trash" not in path.parts
-    ]
+    status_dirs = set(STATUS_DIR.values())
+    matches = []
+    for path in vault.rglob(name):
+        if any(part in {".obsidian", ".trash", ".git", ".worktrees", "node_modules"} for part in path.parts):
+            continue
+        try:
+            top = path.relative_to(vault).parts[0]
+        except (ValueError, IndexError):
+            continue
+        # 只整理生命周期目录中的卡片；不移动 01-金句素材库 等源资料。
+        if top in status_dirs:
+            matches.append(path)
     if not matches:
         return None
     # 优先待审核，其次按路径稳定排序。
