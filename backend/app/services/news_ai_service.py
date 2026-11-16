@@ -121,6 +121,46 @@ def _rule_risks(news: NewsArticle, data: dict[str, Any]) -> list[str]:
     return flags
 
 
+def process_one_news(
+    db: Session,
+    news: NewsArticle,
+    *,
+    client: Callable[[str], str] | None = None,
+) -> dict[str, Any]:
+    """处理单条新闻并把摘要状态推进到 completed。
+
+    只由摘要 worker 调用；异常向上抛出，由 worker 写入 failed。
+    """
+    raw = (client or _call_llm)(_prompt(news))
+    data = _normalize(_extract_json(raw))
+    risks = _rule_risks(news, data)
+    model_risks = list(data.get("risk_flags") or [])
+    data["risk_flags"] = list(dict.fromkeys(model_risks + risks))
+    high = bool(risks)
+
+    news.ai_summary = data["summary"]
+    news.ai_exam_points = json.dumps(data["exam_points"], ensure_ascii=False)
+    news.ai_entities = json.dumps(data["entities"], ensure_ascii=False)
+    news.ai_risk_flags = json.dumps(data["risk_flags"], ensure_ascii=False)
+    news.ai_confidence = data["confidence"]
+    news.ai_run_at = datetime.now()
+    news.ai_status = "high_risk" if high else "ok"
+    news.review_status = "high_risk" if high else "pending"
+    news.summary_status = "completed"
+    news.summary_error = None
+    news.summary_updated_at = datetime.now()
+    # 摘要完成不等于发布；status 保持 0，等待人工审核。
+    news.status = 0
+    db.commit()
+    db.refresh(news)
+    return {
+        "news_id": news.news_id,
+        "high_risk": high,
+        "ai_status": news.ai_status,
+        "summary_status": news.summary_status,
+    }
+
+
 def process_news(
     db: Session,
     *,
