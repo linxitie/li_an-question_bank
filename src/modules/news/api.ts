@@ -27,6 +27,10 @@ export interface NewsItem {
   url: string;
   source: string;
   category: string | null;
+  business_category?: string;
+  region?: string;
+  region_level?: string;
+  read_count?: number;
   publish_date: string | null;
   summary: string | null;
   content: string;
@@ -34,6 +38,7 @@ export interface NewsItem {
   is_favorited: boolean;
   /** 后端权威已读标记（不来自 localStorage） */
   is_read: boolean;
+  match_fields?: string[];
   ai_summary?: string;
   ai_exam_points?: string[];
   ai_entities?: Array<{ type: string; name: string }>;
@@ -56,6 +61,30 @@ export interface NewsListQuery {
 export interface NewsListResult {
   items: NewsItem[];
   total: number;
+}
+
+export interface NewsSearchQuery {
+  keyword?: string;
+  business_category?: string;
+  region?: string;
+  region_level?: string;
+  source?: string;
+  unread?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface NewsSearchResult extends NewsListResult {
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  filters: {
+    keyword: string;
+    business_category: string;
+    region: string;
+    region_level: string;
+    unread: boolean;
+  };
 }
 
 interface NewsRequestConfig {
@@ -81,6 +110,26 @@ export function fetchNewsList(
       source: query.source || undefined,
       category: query.category || undefined,
       q: query.keyword || undefined
+    }
+  });
+}
+
+/** 查询今日新闻（只读，不上报阅读） */
+export function fetchNewsSearch(
+  query: NewsSearchQuery = {}
+): Promise<NewsSearchResult> {
+  return request<NewsSearchResult>({
+    url: '/api/news/search',
+    method: 'GET',
+    params: {
+      keyword: query.keyword || undefined,
+      business_category: query.business_category || undefined,
+      region: query.region || undefined,
+      region_level: query.region_level || undefined,
+      source: query.source || undefined,
+      unread: query.unread ? true : undefined,
+      page: query.page ?? 1,
+      page_size: query.pageSize ?? 20
     }
   });
 }

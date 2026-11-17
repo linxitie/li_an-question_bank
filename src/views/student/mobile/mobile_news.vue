@@ -28,7 +28,7 @@
       <input
         v-model="keyword"
         type="search"
-        placeholder="搜索新闻标题、摘要、正文"
+        placeholder="搜索标题、来源、AI摘要、申论考点"
         aria-label="搜索新闻" />
       <button type="submit">搜索</button>
       <button
@@ -40,16 +40,61 @@
       </button>
     </form>
 
+    <div
+      v-if="!currentNews && !route.params.id"
+      class="news-filters">
+      <div class="filter-scroll">
+        <button
+          type="button"
+          :class="['filter-chip', { active: !businessCategory }]"
+          @click="selectBusiness('')">
+          全部
+        </button>
+        <button
+          v-for="category in businessCategories"
+          :key="category"
+          type="button"
+          :class="['filter-chip', { active: businessCategory === category }]"
+          @click="selectBusiness(category)">
+          {{ category }}
+        </button>
+      </div>
+      <div class="filter-scroll">
+        <button
+          type="button"
+          :class="['filter-chip', { active: !region }]"
+          @click="selectRegion('')">
+          全部地域
+        </button>
+        <button
+          v-for="item in regions"
+          :key="item"
+          type="button"
+          :class="['filter-chip', { active: region === item }]"
+          @click="selectRegion(item)">
+          {{ item }}
+        </button>
+      </div>
+      <label class="unread-toggle">
+        <input v-model="unread" type="checkbox" @change="fetchNews" />
+        只看未读
+      </label>
+    </div>
+
     <!-- 新闻列表 -->
     <main v-if="!currentNews && !route.params.id" class="news-list">
       <div
         v-for="item in newsList"
         :key="item.id"
         class="news-item"
+        :class="{ 'news-item--read': item.is_read }"
         @click="openDetail(item)">
-        <div class="news-title">{{ item.title }}</div>
+        <div class="news-title" v-html="highlightKeyword(item.title, keyword)"></div>
+        <p class="news-summary" v-if="item.ai_summary || item.summary" v-html="highlightKeyword(item.ai_summary || item.summary || '', keyword)"></p>
         <div class="news-meta">
-          {{ item.source || '' }} · {{ formatTime(item.publish_date) }}
+          <span class="tag" v-if="item.business_category">{{ item.business_category }}</span>
+          <span class="tag tag--region" v-if="item.region">{{ item.region }}</span>
+          <span>{{ item.source || '' }} · {{ formatTime(item.publish_date) }}</span>
         </div>
       </div>
       <div v-if="!newsList.length && !loading" class="empty">暂无新闻</div>
@@ -62,6 +107,8 @@
       <div class="detail-meta">
         {{ currentNews.source || '' }} ·
         {{ formatTime(currentNews.publish_date) }}
+        <span class="detail-tag" v-if="currentNews.business_category">{{ currentNews.business_category }}</span>
+        <span class="detail-tag detail-tag--region" v-if="currentNews.region">{{ currentNews.region }}</span>
         <button
           type="button"
           class="detail-favorite"
@@ -148,6 +195,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { renderNewsContent, dedupeNewsImages } from '@/utils/newsRender';
+import { highlightKeyword } from '@/utils/newsHighlight';
+import { NEWS_BUSINESS_CATEGORIES, NEWS_REGIONS } from '@/constants/newsTaxonomy';
 import { useNewsStore } from '@/modules/news/store';
 import type { NewsItem } from '@/modules/news/api';
 import { toggleNewsFavorite } from '@/modules/news/api';
@@ -183,6 +232,11 @@ const favoriteError = ref('');
 const detailLoading = ref(Boolean(route.params.id));
 const detailError = ref('');
 const keyword = ref('');
+const businessCategory = ref('');
+const region = ref('');
+const unread = ref(false);
+const businessCategories = NEWS_BUSINESS_CATEGORIES;
+const regions = NEWS_REGIONS;
 const favoritesPath = computed(() =>
   route.path.startsWith('/tablet')
     ? '/tablet/news/favorites'
@@ -266,9 +320,12 @@ const formatTime = (iso?: string | null) => {
 
 const fetchNews = async () => {
   // 列表只读，不上报阅读；已读标记由后端随列表返回
-  await newsStore.load({
-    limit: 50,
-    keyword: keyword.value.trim() || undefined
+  await newsStore.search({
+    pageSize: 50,
+    keyword: keyword.value.trim() || undefined,
+    business_category: businessCategory.value || undefined,
+    region: region.value || undefined,
+    unread: unread.value || undefined
   });
 };
 
@@ -278,7 +335,20 @@ const searchNews = async () => {
 
 const clearSearch = async () => {
   keyword.value = '';
+  businessCategory.value = '';
+  region.value = '';
+  unread.value = false;
   await fetchNews();
+};
+
+const selectBusiness = (value: string) => {
+  businessCategory.value = businessCategory.value === value ? '' : value;
+  void fetchNews();
+};
+
+const selectRegion = (value: string) => {
+  region.value = region.value === value ? '' : value;
+  void fetchNews();
 };
 
 const loadDetail = async (id: string): Promise<NewsItem | null> => {
@@ -808,5 +878,82 @@ onBeforeUnmount(() => {
   color: #c41e3a;
   font-size: 12px;
   cursor: pointer;
+}
+.news-filters {
+  display: grid;
+  gap: 7px;
+  margin: 0 16px 12px;
+}
+.filter-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.filter-chip {
+  flex: 0 0 auto;
+  border: 1px solid #e2e8e5;
+  border-radius: 999px;
+  background: #fff;
+  color: #5f6b66;
+  font-size: 12px;
+  padding: 4px 9px;
+}
+.filter-chip.active {
+  border-color: #2f5d50;
+  background: #2f5d50;
+  color: #fff;
+}
+.unread-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #68736e;
+  font-size: 12px;
+}
+.news-summary {
+  margin: 5px 0;
+  color: #697570;
+  font-size: 12px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.news-item .tag {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef6f1;
+  color: #2f5d50;
+  font-size: 11px;
+}
+.news-item .tag--region {
+  background: #f3f4f6;
+  color: #5f6b66;
+}
+.news-item--read .news-title {
+  color: #9aa6a1;
+}
+.detail-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef6f1;
+  color: #2f5d50;
+  font-size: 11px;
+}
+.detail-tag--region {
+  background: #f3f4f6;
+  color: #5f6b66;
+}
+mark {
+  background: #ffe58a;
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 2px;
 }
 </style>

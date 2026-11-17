@@ -14,8 +14,10 @@ import { defineStore } from 'pinia';
 import {
   fetchNewsDetail,
   fetchNewsList,
+  fetchNewsSearch,
   type NewsItem,
-  type NewsListQuery
+  type NewsListQuery,
+  type NewsSearchQuery
 } from './api';
 
 export interface NewsState {
@@ -106,6 +108,29 @@ export const useNewsStore = defineStore('news', () => {
     }
   }
 
+  /** 新闻2.0组合搜索；列表仍由本 store 统一提供详情跳转能力。 */
+  async function search(query: NewsSearchQuery = {}): Promise<void> {
+    loading.value = true;
+    error.value = null;
+    try {
+      const result = await fetchNewsSearch({
+        ...query,
+        pageSize: query.pageSize ?? pageSize.value
+      });
+      items.value = result.items ?? [];
+      total.value = result.total ?? items.value.length;
+      page.value = result.page ?? 1;
+    } catch (e) {
+      error.value = errorMessage(e);
+      items.value = [];
+      total.value = 0;
+      page.value = 1;
+    } finally {
+      loading.value = false;
+      initialized.value = true;
+    }
+  }
+
   /**
    * 打开新闻详情（同时是阅读上报入口）。
    * 返回详情；失败时记录 error，并回退到调用方提供的列表项（若有），
@@ -176,6 +201,7 @@ export const useNewsStore = defineStore('news', () => {
     hasNextPage,
     reset,
     load,
+    search,
     openArticle,
     clearSelection,
     isRead,

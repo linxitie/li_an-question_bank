@@ -28,7 +28,8 @@
 
       <div class="meta">
         <span>{{ sourceLabel(item.source) }}</span>
-        <span v-if="item.category">{{ item.category }}</span>
+        <span v-if="item.business_category" class="meta-tag">{{ item.business_category }}</span>
+        <span v-if="item.region" class="meta-tag meta-tag--region">{{ item.region }}</span>
         <span>{{ formatDate(item.publish_date) }}</span>
       </div>
 
@@ -435,6 +436,19 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   color: #8a908b;
   font-size: 13px;
+}
+
+.meta-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eef6f1;
+  color: #2f5d50;
+  font-size: 11px;
+}
+
+.meta-tag--region {
+  background: #f3f4f6;
+  color: #5f6b66;
 }
 
 .favorite-error {

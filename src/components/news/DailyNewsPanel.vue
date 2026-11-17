@@ -14,34 +14,64 @@
       <input
         v-model="keyword"
         type="search"
-        placeholder="搜索标题、关键词..."
+        placeholder="搜索标题、来源、AI摘要、申论考点..."
         aria-label="搜索新闻"
         @keyup.enter="loadNews" />
       <button type="button" class="search-btn" @click="loadNews">搜索</button>
     </div>
 
-    <div class="tabs" role="tablist" aria-label="新闻分类">
+    <div class="filter-group">
+      <span class="filter-label">业务</span>
       <button
-        v-for="tab in tabs"
-        :key="tab.key"
         type="button"
-        role="tab"
-        :aria-selected="activeTab === tab.key"
-        :class="['tab', { active: activeTab === tab.key }]"
-        @click="selectTab(tab.key)">
-        {{ tab.label }}
+        :class="['filter-chip', { active: !businessCategory }]"
+        @click="selectBusiness('')">
+        全部
+      </button>
+      <button
+        v-for="category in businessCategories"
+        :key="category"
+        type="button"
+        :class="['filter-chip', { active: businessCategory === category }]"
+        @click="selectBusiness(category)">
+        {{ category }}
+      </button>
+    </div>
+
+    <div class="filter-group filter-group--scroll">
+      <span class="filter-label">地域</span>
+      <button
+        type="button"
+        :class="['filter-chip', { active: !region }]"
+        @click="selectRegion('')">
+        全部
+      </button>
+      <button
+        v-for="item in regions"
+        :key="item"
+        type="button"
+        :class="['filter-chip', { active: region === item }]"
+        @click="selectRegion(item)">
+        {{ item }}
+      </button>
+    </div>
+
+    <div class="filter-tools">
+      <label class="unread-toggle">
+        <input v-model="unread" type="checkbox" @change="loadNews" />
+        只看未读
+      </label>
+      <button
+        v-if="hasFilters"
+        type="button"
+        class="clear-btn"
+        @click="clearSearch">
+        清除筛选
       </button>
     </div>
 
     <div class="summary-row">
       <span>{{ loading ? '加载中...' : `共 ${total} 条` }}</span>
-      <button
-        v-if="keyword"
-        type="button"
-        class="clear-btn"
-        @click="clearSearch">
-        清除搜索
-      </button>
     </div>
 
     <div v-if="error" class="state error">
@@ -56,13 +86,21 @@
         v-for="item in visibleItems"
         :key="item.id"
         class="news-row"
+        :class="{ 'news-row--read': item.is_read }"
         tabindex="0"
         @click="openNews(item)"
         @keydown.enter="openNews(item)">
         <div class="news-row__main">
-          <h4>{{ item.title }}</h4>
+          <h4 v-html="highlightKeyword(item.title, keyword)"></h4>
+          <p
+            v-if="item.ai_summary || item.summary"
+            class="news-row__summary"
+            v-html="highlightKeyword(item.ai_summary || item.summary || '', keyword)"></p>
           <div class="news-row__meta">
-            <span v-if="item.category">{{ item.category }}</span>
+            <span v-if="item.business_category" class="meta-badge meta-badge--business">
+              {{ item.business_category }}
+            </span>
+            <span v-if="item.region" class="meta-badge">{{ item.region }}</span>
             <span v-if="item.publish_date">{{
               formatDate(item.publish_date)
             }}</span>
@@ -90,26 +128,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { fetchNewsList, type NewsItem } from '@/modules/news/api';
+import { fetchNewsSearch, type NewsItem } from '@/modules/news/api';
+import { NEWS_BUSINESS_CATEGORIES, NEWS_REGIONS } from '@/constants/newsTaxonomy';
+import { highlightKeyword } from '@/utils/newsHighlight';
 
-interface CategoryTab {
-  key: string;
-  label: string;
-  category: string;
-  keyword: string;
-}
-
-const tabs: CategoryTab[] = [
-  { key: 'all', label: '全部', category: '', keyword: '' },
-  { key: 'policy', label: '政策', category: 'policy_news', keyword: '' },
-  { key: 'police', label: '公安新闻', category: 'police_news', keyword: '' },
-  { key: 'grassroots', label: '基层新闻', category: '', keyword: '基层' },
-  { key: 'meetings', label: '重大会议', category: '', keyword: '会议' }
-];
-
+const businessCategories = NEWS_BUSINESS_CATEGORIES;
+const regions = NEWS_REGIONS;
 const router = useRouter();
-const activeTab = ref('all');
 const keyword = ref('');
+const businessCategory = ref('');
+const region = ref('');
+const unread = ref(false);
 const items = ref<NewsItem[]>([]);
 const total = ref(0);
 const loading = ref(false);
@@ -117,8 +146,8 @@ const error = ref('');
 const expanded = ref(false);
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-const activeTabConfig = computed(
-  () => tabs.find((tab) => tab.key === activeTab.value) || tabs[0]
+const hasFilters = computed(
+  () => Boolean(keyword.value.trim() || businessCategory.value || region.value || unread.value)
 );
 const visibleItems = computed(() =>
   expanded.value ? items.value : items.value.slice(0, 5)
@@ -191,11 +220,12 @@ async function loadNews(): Promise<void> {
   error.value = '';
   expanded.value = false;
   try {
-    const tab = activeTabConfig.value;
-    const result = await fetchNewsList({
-      category: tab.category || undefined,
-      keyword: keyword.value.trim() || tab.keyword || undefined,
-      limit: 50
+    const result = await fetchNewsSearch({
+      keyword: keyword.value.trim() || undefined,
+      business_category: businessCategory.value || undefined,
+      region: region.value || undefined,
+      unread: unread.value || undefined,
+      pageSize: 50
     });
     items.value = result.items || [];
     total.value = result.total ?? items.value.length;
@@ -208,13 +238,21 @@ async function loadNews(): Promise<void> {
   }
 }
 
-function selectTab(key: string): void {
-  activeTab.value = key;
+function selectBusiness(category: string): void {
+  businessCategory.value = businessCategory.value === category ? '' : category;
+  void loadNews();
+}
+
+function selectRegion(value: string): void {
+  region.value = region.value === value ? '' : value;
   void loadNews();
 }
 
 function clearSearch(): void {
   keyword.value = '';
+  businessCategory.value = '';
+  region.value = '';
+  unread.value = false;
   void loadNews();
 }
 
@@ -466,5 +504,81 @@ onBeforeUnmount(() => {
   .row-arrow {
     display: none;
   }
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+.filter-group--scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 3px;
+}
+.filter-label {
+  flex: 0 0 auto;
+  color: #7a8593;
+  font-size: 12px;
+}
+.filter-chip {
+  flex: 0 0 auto;
+  border: 1px solid #e7ebe9;
+  border-radius: 999px;
+  background: #fff;
+  color: #5f6b66;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.filter-chip.active {
+  border-color: #2f5d50;
+  background: #2f5d50;
+  color: #fff;
+}
+.filter-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.unread-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #5f6b66;
+  font-size: 12px;
+  cursor: pointer;
+}
+.news-row__summary {
+  margin: 5px 0 0;
+  color: #697570;
+  font-size: 12px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.news-row--read h4 {
+  color: #9aa6a1;
+}
+.meta-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f2f5f3;
+  color: #5f6b66;
+}
+.meta-badge--business {
+  background: #eef6f1;
+  color: #2f5d50;
+}
+mark {
+  background: #ffe58a;
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 2px;
 }
 </style>
