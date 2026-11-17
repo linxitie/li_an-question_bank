@@ -212,7 +212,7 @@
           <div class="detail-meta job-meta">
             <span>分类：{{ detailItem.category || '未分类' }}</span>
             <span>地区：{{ detailItem.region || '不限' }}</span>
-            <span>单位：{{ detailItem.organization || '未填写' }}</span>
+            <span>单位：{{ detailItem.organization || detailItem.source || '未填写' }}</span>
             <span>报名：{{ detailItem.registration_start || '未公布' }} 至 {{ detailItem.registration_end || '未公布' }}</span>
           </div>
           <p class="detail-summary job-content">{{ detailItem.content || '暂无公告正文' }}</p>
