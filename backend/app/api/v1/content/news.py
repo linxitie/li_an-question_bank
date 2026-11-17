@@ -11,10 +11,12 @@ DELETE /api/news/notes/{id}  — 删除笔记
 
 import json
 import logging
+import re
 from typing import List, Optional
 from datetime import datetime, date as date_cls
 
 from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -28,7 +30,9 @@ from ....models.models import (
     NewsNote,
     NewsImage,
     NewsRead,
+    QuestionBank,
     SysUser,
+    UserQuoteClip,
 )
 from ....services.event_consumer import record_user_action
 from ....services import news_search_service
@@ -521,6 +525,172 @@ async def get_favorites(
     return {"total": len(items), "items": items}
 
 
+@router.get("/topics", summary="新闻热门专题")
+async def news_topics(
+    limit: int = Query(8, ge=1, le=20),
+    current_user: Optional[SysUser] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    """从 AI 实体聚合热门专题；没有实体的新闻不参与。"""
+    counts: dict[tuple[str, str], int] = {}
+    for article in db.query(NewsArticle).filter(NewsArticle.status == 1).all():
+        for entity in _json_list(article.ai_entities):
+            if not isinstance(entity, dict):
+                continue
+            name = str(entity.get("name") or "").strip()
+            kind = str(entity.get("type") or "").strip()
+            if not name or kind not in ("policy", "organization", "person"):
+                continue
+            counts[(kind, name)] = counts.get((kind, name), 0) + 1
+    topics = [
+        {"type": kind, "name": name, "count": count}
+        for (kind, name), count in sorted(counts.items(), key=lambda item: (-item[1], item[0][1]))
+        if count >= 2
+    ][:limit]
+    return {"topics": topics}
+
+
+@router.post("/{news_id}/quote-clips", summary="保存新闻个人金句")
+async def save_quote_clip(
+    news_id: int,
+    payload: dict,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    text = str(payload.get("quote_text") or "").strip()
+    if len(text) < 2 or len(text) > 1000:
+        raise HTTPException(status_code=400, detail="金句内容长度应为 2-1000 字")
+    article = db.query(NewsArticle).filter(
+        NewsArticle.news_id == news_id, NewsArticle.status == 1
+    ).first()
+    if not article:
+        raise HTTPException(status_code=404, detail="新闻不存在")
+    clip = UserQuoteClip(
+        user_id=current_user.user_id,
+        news_id=news_id,
+        quote_text=text,
+        note=str(payload.get("note") or "").strip()[:500] or None,
+    )
+    db.add(clip)
+    db.commit()
+    db.refresh(clip)
+    return {"clip_id": clip.clip_id, "quote_text": clip.quote_text, "note": clip.note or ""}
+
+
+@router.get("/quote-clips", summary="我的新闻金句")
+async def list_quote_clips(
+    limit: int = Query(50, ge=1, le=100),
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(UserQuoteClip, NewsArticle)
+        .join(NewsArticle, NewsArticle.news_id == UserQuoteClip.news_id)
+        .filter(UserQuoteClip.user_id == current_user.user_id)
+        .order_by(UserQuoteClip.create_time.desc())
+        .limit(limit)
+        .all()
+    )
+    return {
+        "items": [
+            {
+                "clip_id": clip.clip_id,
+                "news_id": clip.news_id,
+                "news_title": article.title,
+                "quote_text": clip.quote_text,
+                "note": clip.note or "",
+                "create_time": clip.create_time.isoformat() if clip.create_time else None,
+            }
+            for clip, article in rows
+        ]
+    }
+
+
+@router.get("/quote-clips/{clip_id}/markdown", summary="导出个人金句 Markdown")
+async def export_quote_clip_markdown(
+    clip_id: int,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    clip = db.query(UserQuoteClip).filter(
+        UserQuoteClip.clip_id == clip_id,
+        UserQuoteClip.user_id == current_user.user_id,
+    ).first()
+    if not clip:
+        raise HTTPException(status_code=404, detail="金句不存在")
+    article = db.query(NewsArticle).filter(NewsArticle.news_id == clip.news_id).first()
+    markdown = f"# {article.title if article else '新闻金句'}\n\n> {clip.quote_text}\n"
+    if clip.note:
+        markdown += f"\n{clip.note}\n"
+    if article and article.url:
+        markdown += f"\n来源：[原文]({article.url})\n"
+    return PlainTextResponse(
+        markdown,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="news-quote-{clip_id}.md"'},
+    )
+
+
+def _related_keywords(news: NewsArticle) -> list[str]:
+    values = [str(item).strip() for item in _json_list(news.ai_exam_points)]
+    values.append(news.business_category or "")
+    result = []
+    for value in values:
+        for term in re.split(r"[，,。；;、\s]+", value):
+            if len(term) >= 2 and term not in result:
+                result.append(term)
+    return result[:8]
+
+
+@router.get("/{news_id}/related-questions", summary="新闻相关题目")
+async def related_questions(
+    news_id: int,
+    limit: int = Query(3, ge=1, le=5),
+    current_user: Optional[SysUser] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    article = db.query(NewsArticle).filter(
+        NewsArticle.news_id == news_id, NewsArticle.status == 1
+    ).first()
+    if not article:
+        raise HTTPException(status_code=404, detail="新闻不存在")
+    keywords = _related_keywords(article)
+    if not keywords:
+        return {"total": 0, "items": []}
+    filters = []
+    for term in keywords:
+        like = f"%{term}%"
+        filters.extend(
+            [
+                QuestionBank.question_content.like(like),
+                QuestionBank.tags.like(like),
+                QuestionBank.source.like(like),
+            ]
+        )
+    rows = (
+        db.query(QuestionBank)
+        .filter(QuestionBank.status == 1, or_(*filters))
+        .order_by(QuestionBank.question_id.desc())
+        .limit(limit)
+        .all()
+    )
+    return {
+        "total": len(rows),
+        "items": [
+            {
+                "question_id": row.question_id,
+                "subject_id": row.subject_id,
+                "type_id": row.type_id,
+                "content": row.question_content,
+                "options": row.options or [],
+                "difficulty": row.difficulty,
+                "tags": row.tags or "",
+            }
+            for row in rows
+        ],
+    }
+
+
 @router.get("/{news_id}", summary="获取新闻详情")
 async def get_news_detail(
     news_id: int,
@@ -576,6 +746,9 @@ async def get_news_detail(
         "url": article.url,
         "source": article.source,
         "category": article.category,
+        "business_category": article.business_category or "",
+        "region": article.region or "",
+        "region_level": article.region_level or "",
         "publish_date": article.publish_date.isoformat() if article.publish_date else None,
         "summary": article.summary,
         "content": article.content or "",

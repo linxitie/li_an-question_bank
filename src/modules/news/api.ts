@@ -87,10 +87,37 @@ export interface NewsSearchResult extends NewsListResult {
   };
 }
 
+export interface NewsQuoteClip {
+  clip_id: number;
+  news_id: number;
+  news_title: string;
+  quote_text: string;
+  note: string;
+  create_time: string | null;
+}
+
+export interface RelatedQuestion {
+  question_id: number;
+  subject_id: number;
+  type_id: number;
+  content: string;
+  options: unknown[];
+  difficulty: number;
+  tags: string;
+}
+
+export interface NewsTopic {
+  type: string;
+  name: string;
+  count: number;
+}
+
 interface NewsRequestConfig {
   url: string;
   method: 'GET' | 'POST';
   params?: Record<string, unknown>;
+  data?: unknown;
+  responseType?: 'json' | 'blob';
 }
 
 async function request<T>(config: NewsRequestConfig): Promise<T> {
@@ -135,14 +162,58 @@ export function fetchNewsSearch(
 }
 
 /** 查询今日新闻（只读，不上报阅读） */
-export function fetchTodayNews(
-  limit = 20
+export function fetchTodayNews(  limit = 20
 ): Promise<NewsListResult & { date?: string }> {
   return request<NewsListResult & { date?: string }>({
     url: '/api/news/today',
     method: 'GET',
     params: { limit }
   });
+}
+
+/** 保存个人新闻金句（需登录） */
+export function saveNewsQuoteClip(
+  newsId: string | number,
+  quoteText: string,
+  note = ''
+): Promise<{ clip_id: number; quote_text: string; note: string }> {
+  return request({
+    url: `/api/news/${newsId}/quote-clips`,
+    method: 'POST',
+    data: { quote_text: quoteText, note }
+  });
+}
+
+/** 我的新闻金句 */
+export function fetchNewsQuoteClips(): Promise<{ items: NewsQuoteClip[] }> {
+  return request({ url: '/api/news/quote-clips', method: 'GET' });
+}
+
+/** 单条个人金句 Markdown 下载 */
+export async function downloadNewsQuoteClip(clipId: number): Promise<Blob> {
+  const response = await newsClient.request<Blob>({
+    url: `/api/news/quote-clips/${clipId}/markdown`,
+    method: 'GET',
+    baseURL: '',
+    responseType: 'blob'
+  });
+  return response.data;
+}
+
+/** 新闻相关题目；无匹配时后端返回空数组。 */
+export function fetchRelatedQuestions(
+  newsId: string | number
+): Promise<{ total: number; items: RelatedQuestion[] }> {
+  return request({
+    url: `/api/news/${newsId}/related-questions`,
+    method: 'GET',
+    params: { limit: 3 }
+  });
+}
+
+/** 热门专题 */
+export function fetchNewsTopics(): Promise<{ topics: NewsTopic[] }> {
+  return request({ url: '/api/news/topics', method: 'GET' });
 }
 
 /**

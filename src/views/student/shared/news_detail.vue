@@ -59,6 +59,9 @@
         <button type="button" class="note-btn" @click="openNoteInput">
           写想法
         </button>
+        <button type="button" class="clip-btn" @click="saveSelectedClip">
+          加入金句库
+        </button>
       </div>
 
       <div v-if="noteInputVisible" class="note-input">
@@ -89,6 +92,35 @@
         </div>
       </div>
 
+      <section class="clip-section">
+        <div class="section-title">
+          <h3>我的新闻金句（{{ clips.length }}）</h3>
+          <button type="button" class="text-btn" @click="loadClips">刷新</button>
+        </div>
+        <p v-if="clipMessage" class="clip-message">{{ clipMessage }}</p>
+        <p v-if="!clips.length" class="muted">选中正文后点击「加入金句库」即可沉淀。</p>
+        <div v-for="clip in clips" :key="clip.clip_id" class="clip-item">
+          <blockquote>{{ clip.quote_text }}</blockquote>
+          <p v-if="clip.note">{{ clip.note }}</p>
+          <button type="button" class="text-btn" @click="downloadClip(clip)">导出 Markdown</button>
+        </div>
+      </section>
+
+      <section class="related-section">
+        <button type="button" class="related-btn" :disabled="relatedLoading" @click="loadRelated">
+          {{ relatedLoading ? '正在匹配...' : '练习相关题目' }}
+        </button>
+        <p v-if="relatedMessage" class="muted">{{ relatedMessage }}</p>
+        <ol v-if="relatedQuestions.length" class="related-list">
+          <li v-for="question in relatedQuestions" :key="question.question_id">
+            <p>{{ question.content }}</p>
+            <div v-if="question.options?.length" class="related-options">
+              <span v-for="(option, index) in question.options" :key="index">{{ option }}</span>
+            </div>
+          </li>
+        </ol>
+      </section>
+
       <div v-if="displayImages.length && !hasInlineMarkers" class="images">
         <img
           v-for="(src, index) in displayImages"
@@ -114,8 +146,14 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   fetchNewsDetail,
+  fetchNewsQuoteClips,
+  downloadNewsQuoteClip,
+  fetchRelatedQuestions,
+  saveNewsQuoteClip,
   toggleNewsFavorite,
-  type NewsItem
+  type NewsItem,
+  type NewsQuoteClip,
+  type RelatedQuestion
 } from '@/modules/news/api';
 import { dedupeNewsImages, renderNewsContent } from '@/utils/newsRender';
 import NewsAICard from '@/components/news/NewsAICard.vue';
@@ -128,6 +166,11 @@ const favoriteError = ref('');
 const item = ref<NewsItem | null>(null);
 const contentEl = ref<HTMLElement | null>(null);
 const notes = ref<any[]>([]);
+const clips = ref<NewsQuoteClip[]>([]);
+const clipMessage = ref('');
+const relatedQuestions = ref<RelatedQuestion[]>([]);
+const relatedMessage = ref('');
+const relatedLoading = ref(false);
 const selectionMenuVisible = ref(false);
 const menuPos = ref({ x: 0, y: 0 });
 const selectedText = ref('');
@@ -202,7 +245,10 @@ async function load(): Promise<void> {
   favoriteError.value = '';
   try {
     item.value = await fetchNewsDetail(String(route.params.id));
-    if (item.value) await fetchNotes(item.value.id);
+    if (item.value) {
+      await fetchNotes(item.value.id);
+      await loadClips();
+    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '新闻加载失败';
   } finally {
@@ -322,6 +368,57 @@ async function removeNote(noteId: number): Promise<void> {
     notes.value = notes.value.filter((note) => note.note_id !== noteId);
   } catch {
     // 失败不删除
+  }
+}
+
+async function loadClips(): Promise<void> {
+  try {
+    clips.value = (await fetchNewsQuoteClips()).items || [];
+  } catch {
+    clips.value = [];
+  }
+}
+
+async function saveSelectedClip(): Promise<void> {
+  if (!item.value || !selectedText.value.trim()) return;
+  try {
+    await saveNewsQuoteClip(item.value.id, selectedText.value.trim(), '');
+    clipMessage.value = '已加入我的金句库';
+    selectionMenuVisible.value = false;
+    clearSelection();
+    await loadClips();
+  } catch (e) {
+    clipMessage.value = e instanceof Error ? e.message : '保存失败，请先登录';
+  }
+}
+
+async function downloadClip(clip: NewsQuoteClip): Promise<void> {
+  try {
+    const blob = await downloadNewsQuoteClip(clip.clip_id);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `news-quote-${clip.clip_id}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    clipMessage.value = '导出失败';
+  }
+}
+
+async function loadRelated(): Promise<void> {
+  if (!item.value) return;
+  relatedLoading.value = true;
+  relatedMessage.value = '';
+  try {
+    const result = await fetchRelatedQuestions(item.value.id);
+    relatedQuestions.value = result.items || [];
+    if (!relatedQuestions.value.length) relatedMessage.value = '暂无相关题目';
+  } catch (e) {
+    relatedQuestions.value = [];
+    relatedMessage.value = e instanceof Error ? e.message : '相关题目加载失败';
+  } finally {
+    relatedLoading.value = false;
   }
 }
 
@@ -723,5 +820,74 @@ onBeforeUnmount(() => {
   .title-row h2 {
     font-size: 20px;
   }
+}
+
+.clip-btn {
+  border: 1px solid #2f5d50;
+  border-radius: 6px;
+  background: #2f5d50;
+  color: #fff;
+  padding: 5px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.clip-section,
+.related-section {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #e7ebe9;
+}
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.section-title h3 {
+  margin: 0;
+}
+.text-btn {
+  border: 0;
+  background: transparent;
+  color: #2f5d50;
+  font-size: 12px;
+  cursor: pointer;
+}
+.clip-message,
+.muted {
+  color: #7a8593;
+  font-size: 12px;
+}
+.clip-item {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f7faf8;
+}
+.clip-item blockquote {
+  margin: 0 0 6px;
+  color: #3f4d48;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.related-btn {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #2f5d50;
+  border-radius: 8px;
+  background: #fff;
+  color: #2f5d50;
+  font-size: 14px;
+  cursor: pointer;
+}
+.related-list {
+  padding-left: 20px;
+  color: #3f4d48;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.related-options {
+  display: grid;
+  gap: 3px;
+  color: #68736e;
 }
 </style>

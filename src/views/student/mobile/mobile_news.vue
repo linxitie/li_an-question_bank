@@ -79,6 +79,17 @@
         <input v-model="unread" type="checkbox" @change="fetchNews" />
         只看未读
       </label>
+      <div v-if="topics.length" class="topic-row">
+        <span>热门专题</span>
+        <button
+          v-for="topic in topics"
+          :key="topic.name"
+          type="button"
+          class="topic-chip"
+          @click="selectTopic(topic.name)">
+          {{ topic.name }}
+        </button>
+      </div>
     </div>
 
     <!-- 新闻列表 -->
@@ -156,6 +167,7 @@
           :style="{ background: c }"
           @click="applyHighlight(c)" />
         <button class="note-btn" @click="openNoteInput">📝 想法</button>
+        <button class="clip-btn" @click="saveSelectedClip">加入金句库</button>
       </div>
 
       <!-- 想法输入 -->
@@ -186,6 +198,34 @@
           </button>
         </div>
       </div>
+
+      <section class="clip-section">
+        <div class="section-title">
+          <h4>我的新闻金句（{{ clips.length }}）</h4>
+          <button type="button" class="text-btn" @click="loadClips">刷新</button>
+        </div>
+        <p v-if="clipMessage" class="clip-message">{{ clipMessage }}</p>
+        <p v-if="!clips.length" class="muted">选中正文后点击「加入金句库」。</p>
+        <div v-for="clip in clips" :key="clip.clip_id" class="clip-item">
+          <blockquote>{{ clip.quote_text }}</blockquote>
+          <button type="button" class="text-btn" @click="downloadClip(clip)">导出 Markdown</button>
+        </div>
+      </section>
+
+      <section class="related-section">
+        <button type="button" class="related-btn" :disabled="relatedLoading" @click="loadRelated">
+          {{ relatedLoading ? '正在匹配...' : '练习相关题目' }}
+        </button>
+        <p v-if="relatedMessage" class="muted">{{ relatedMessage }}</p>
+        <ol v-if="relatedQuestions.length" class="related-list">
+          <li v-for="question in relatedQuestions" :key="question.question_id">
+            <p>{{ question.content }}</p>
+            <div v-if="question.options.length" class="related-options">
+              <span v-for="(option, index) in question.options" :key="index">{{ option }}</span>
+            </div>
+          </li>
+        </ol>
+      </section>
     </main>
     <MobileTabBar active="home" />
   </div>
@@ -199,7 +239,17 @@ import { highlightKeyword } from '@/utils/newsHighlight';
 import { NEWS_BUSINESS_CATEGORIES, NEWS_REGIONS } from '@/constants/newsTaxonomy';
 import { useNewsStore } from '@/modules/news/store';
 import type { NewsItem } from '@/modules/news/api';
-import { toggleNewsFavorite } from '@/modules/news/api';
+import {
+  downloadNewsQuoteClip,
+  fetchNewsQuoteClips,
+  fetchNewsTopics,
+  fetchRelatedQuestions,
+  saveNewsQuoteClip,
+  toggleNewsFavorite,
+  type NewsQuoteClip,
+  type NewsTopic,
+  type RelatedQuestion
+} from '@/modules/news/api';
 import NewsAICard from '@/components/news/NewsAICard.vue';
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue';
 
@@ -228,6 +278,12 @@ const hasAi = computed(
     )
 );
 const notes = ref<any[]>([]);
+const clips = ref<NewsQuoteClip[]>([]);
+const topics = ref<NewsTopic[]>([]);
+const clipMessage = ref('');
+const relatedQuestions = ref<RelatedQuestion[]>([]);
+const relatedMessage = ref('');
+const relatedLoading = ref(false);
 const favoriteError = ref('');
 const detailLoading = ref(Boolean(route.params.id));
 const detailError = ref('');
@@ -351,6 +407,19 @@ const selectRegion = (value: string) => {
   void fetchNews();
 };
 
+const selectTopic = (name: string) => {
+  keyword.value = name;
+  void fetchNews();
+};
+
+const loadTopics = async () => {
+  try {
+    topics.value = (await fetchNewsTopics()).topics || [];
+  } catch {
+    topics.value = [];
+  }
+};
+
 const loadDetail = async (id: string): Promise<NewsItem | null> => {
   detailLoading.value = true;
   detailError.value = '';
@@ -372,7 +441,10 @@ const loadDetail = async (id: string): Promise<NewsItem | null> => {
 const openDetail = async (item: NewsItem) => {
   notes.value = [];
   const detail = await loadDetail(String(item.id));
-  if (detail) await fetchNotes(detail.id);
+  if (detail) {
+    await fetchNotes(detail.id);
+    await loadClips();
+  }
 };
 
 /**
@@ -522,6 +594,57 @@ const removeNote = async (noteId: number) => {
   }
 };
 
+const loadClips = async () => {
+  try {
+    clips.value = (await fetchNewsQuoteClips()).items || [];
+  } catch {
+    clips.value = [];
+  }
+};
+
+const saveSelectedClip = async () => {
+  if (!currentNews.value || !selectedText.value.trim()) return;
+  try {
+    await saveNewsQuoteClip(currentNews.value.id, selectedText.value.trim());
+    clipMessage.value = '已加入我的金句库';
+    selectionMenuVisible.value = false;
+    clearSelection();
+    await loadClips();
+  } catch (e) {
+    clipMessage.value = e instanceof Error ? e.message : '保存失败，请先登录';
+  }
+};
+
+const downloadClip = async (clip: NewsQuoteClip) => {
+  try {
+    const blob = await downloadNewsQuoteClip(clip.clip_id);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `news-quote-${clip.clip_id}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    clipMessage.value = '导出失败';
+  }
+};
+
+const loadRelated = async () => {
+  if (!currentNews.value) return;
+  relatedLoading.value = true;
+  relatedMessage.value = '';
+  try {
+    const result = await fetchRelatedQuestions(currentNews.value.id);
+    relatedQuestions.value = result.items || [];
+    if (!relatedQuestions.value.length) relatedMessage.value = '暂无相关题目';
+  } catch (e) {
+    relatedQuestions.value = [];
+    relatedMessage.value = e instanceof Error ? e.message : '相关题目加载失败';
+  } finally {
+    relatedLoading.value = false;
+  }
+};
+
 const renderNoteStyle = (note: any) => {
   const c = note.color || '#FFD700';
   if (note.line_style === 'wavy')
@@ -541,10 +664,14 @@ onMounted(() => {
     // 直接打开指定新闻详情（同样经详情端点上报阅读）
     (async () => {
       const detail = await loadDetail(String(id));
-      if (detail) await fetchNotes(detail.id);
+      if (detail) {
+        await fetchNotes(detail.id);
+        await loadClips();
+      }
     })();
   } else {
     fetchNews();
+    loadTopics();
   }
 });
 
@@ -911,6 +1038,22 @@ onBeforeUnmount(() => {
   color: #68736e;
   font-size: 12px;
 }
+.topic-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  color: #7a8593;
+  font-size: 12px;
+}
+.topic-chip {
+  border: 1px solid #f0e0d2;
+  border-radius: 999px;
+  background: #fff8ef;
+  color: #9a5a2c;
+  padding: 2px 7px;
+  font-size: 11px;
+}
 .news-summary {
   margin: 5px 0;
   color: #697570;
@@ -955,5 +1098,64 @@ mark {
   color: inherit;
   padding: 0 1px;
   border-radius: 2px;
+}
+.clip-section,
+.related-section {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #e7ebe9;
+}
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.section-title h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.text-btn {
+  border: 0;
+  background: transparent;
+  color: #2f5d50;
+  font-size: 12px;
+  cursor: pointer;
+}
+.clip-message,
+.muted {
+  color: #7a8593;
+  font-size: 12px;
+}
+.clip-item {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7faf8;
+}
+.clip-item blockquote {
+  margin: 0 0 6px;
+  color: #3f4d48;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.related-btn {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #2f5d50;
+  border-radius: 8px;
+  background: #fff;
+  color: #2f5d50;
+  font-size: 14px;
+}
+.related-list {
+  padding-left: 20px;
+  color: #3f4d48;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.related-options {
+  display: grid;
+  gap: 3px;
+  color: #68736e;
 }
 </style>

@@ -2105,6 +2105,23 @@ class NewsNote(Base):
     )
 
 
+class UserQuoteClip(Base):
+    """用户从新闻中沉淀的个人金句。"""
+    __tablename__ = "user_quote_clip"
+    clip_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    news_id = Column(BigInteger, ForeignKey("news_article.news_id"), nullable=False)
+    quote_text = Column(Text, nullable=False, comment="选中原文")
+    note = Column(Text, comment="用户备注")
+    create_time = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    news = relationship("NewsArticle")
+    __table_args__ = (
+        Index("idx_user_id_quote_clip", user_id),
+        Index("idx_news_id_quote_clip", news_id),
+    )
+
+
 # ------------------------------
 # 申论金句模块
 # ------------------------------

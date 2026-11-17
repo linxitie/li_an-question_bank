@@ -70,6 +70,18 @@
       </button>
     </div>
 
+    <div v-if="topics.length" class="topics-row">
+      <span class="filter-label">热门专题</span>
+      <button
+        v-for="topic in topics"
+        :key="topic.name"
+        type="button"
+        class="topic-chip"
+        @click="selectTopic(topic.name)">
+        {{ topic.name }} <small>{{ topic.count }}</small>
+      </button>
+    </div>
+
     <div class="summary-row">
       <span>{{ loading ? '加载中...' : `共 ${total} 条` }}</span>
     </div>
@@ -128,7 +140,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { fetchNewsSearch, type NewsItem } from '@/modules/news/api';
+import { fetchNewsSearch, fetchNewsTopics, type NewsItem, type NewsTopic } from '@/modules/news/api';
 import { NEWS_BUSINESS_CATEGORIES, NEWS_REGIONS } from '@/constants/newsTaxonomy';
 import { highlightKeyword } from '@/utils/newsHighlight';
 
@@ -140,6 +152,7 @@ const businessCategory = ref('');
 const region = ref('');
 const unread = ref(false);
 const items = ref<NewsItem[]>([]);
+const topics = ref<NewsTopic[]>([]);
 const total = ref(0);
 const loading = ref(false);
 const error = ref('');
@@ -248,6 +261,19 @@ function selectRegion(value: string): void {
   void loadNews();
 }
 
+function selectTopic(name: string): void {
+  keyword.value = name;
+  void loadNews();
+}
+
+async function loadTopics(): Promise<void> {
+  try {
+    topics.value = (await fetchNewsTopics()).topics || [];
+  } catch {
+    topics.value = [];
+  }
+}
+
 function clearSearch(): void {
   keyword.value = '';
   businessCategory.value = '';
@@ -273,6 +299,7 @@ watch(keyword, () => {
 
 onMounted(() => {
   void loadNews();
+  void loadTopics();
 });
 
 onBeforeUnmount(() => {
@@ -551,6 +578,25 @@ onBeforeUnmount(() => {
   color: #5f6b66;
   font-size: 12px;
   cursor: pointer;
+}
+.topics-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.topic-chip {
+  border: 1px solid #f0e0d2;
+  border-radius: 999px;
+  background: #fff8ef;
+  color: #9a5a2c;
+  padding: 3px 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.topic-chip small {
+  color: #b58a68;
 }
 .news-row__summary {
   margin: 5px 0 0;
