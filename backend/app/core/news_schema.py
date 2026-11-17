@@ -105,6 +105,12 @@ def ensure_news_schema(engine: Engine) -> None:
                     "ON news_article(region, region_level)"
                 )
             )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS idx_news_business_region_date "
+                    "ON news_article(business_category, region, publish_date)"
+                )
+            )
             # 幂等回填：只把“已有 AI 摘要但状态仍是 pending”的旧数据标为 completed。
             # 不覆盖 processing/failed，也不删除或改写任何新闻正文。
             conn.execute(
@@ -208,6 +214,55 @@ def ensure_news_schema(engine: Engine) -> None:
                 text(
                     "INSERT INTO news_fts(news_id, title, summary, content) "
                     "SELECT news_id, title, COALESCE(summary, ''), COALESCE(content, '') FROM news_article"
+                )
+            )
+            # 2.0 搜索索引：覆盖来源、AI 摘要、申论考点、业务分类和地域。
+            # 使用独立表，避免破坏旧版 news_fts。
+            conn.execute(
+                text(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS news_fts_2_0 USING fts5("
+                    "news_id UNINDEXED, title, source, summary, ai_summary, "
+                    "ai_exam_points, business_category, region, content, tokenize='trigram')"
+                )
+            )
+            conn.execute(
+                text(
+                    "CREATE TRIGGER IF NOT EXISTS news_fts_2_0_ai AFTER INSERT ON news_article BEGIN "
+                    "INSERT INTO news_fts_2_0(news_id, title, source, summary, ai_summary, "
+                    "ai_exam_points, business_category, region, content) "
+                    "VALUES (new.news_id, new.title, COALESCE(new.source, ''), COALESCE(new.summary, ''), "
+                    "COALESCE(new.ai_summary, ''), COALESCE(new.ai_exam_points, ''), "
+                    "'', '', COALESCE(new.content, '')); "
+                    "END"
+                )
+            )
+            conn.execute(
+                text(
+                    "CREATE TRIGGER IF NOT EXISTS news_fts_2_0_ad AFTER DELETE ON news_article BEGIN "
+                    "DELETE FROM news_fts_2_0 WHERE news_id = old.news_id; END"
+                )
+            )
+            conn.execute(
+                text(
+                    "CREATE TRIGGER IF NOT EXISTS news_fts_2_0_au AFTER UPDATE ON news_article BEGIN "
+                    "DELETE FROM news_fts_2_0 WHERE news_id = old.news_id; "
+                    "INSERT INTO news_fts_2_0(news_id, title, source, summary, ai_summary, "
+                    "ai_exam_points, business_category, region, content) "
+                    "VALUES (new.news_id, new.title, COALESCE(new.source, ''), COALESCE(new.summary, ''), "
+                    "COALESCE(new.ai_summary, ''), COALESCE(new.ai_exam_points, ''), "
+                    "'', '', COALESCE(new.content, '')); "
+                    "END"
+                )
+            )
+            conn.execute(text("DELETE FROM news_fts_2_0"))
+            conn.execute(
+                text(
+                    "INSERT INTO news_fts_2_0(news_id, title, source, summary, ai_summary, "
+                    "ai_exam_points, business_category, region, content) "
+                    "SELECT news_id, title, COALESCE(source, ''), COALESCE(summary, ''), "
+                    "COALESCE(ai_summary, ''), COALESCE(ai_exam_points, ''), "
+                    "'', '', COALESCE(content, '') "
+                    "FROM news_article"
                 )
             )
     except Exception as exc:  # FTS5 不可用时保留业务可用性

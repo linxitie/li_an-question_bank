@@ -1,6 +1,7 @@
 """
 新闻资讯 API
 GET  /api/news             — 获取最新新闻列表
+GET  /api/news/search      — 新闻2.0多条件组合搜索
 POST /api/news/{id}/favorite — 收藏/取消收藏
 GET  /api/news/favorites   — 获取收藏列表
 POST /api/news/{id}/note   — 保存笔记
@@ -175,6 +176,103 @@ async def get_news(
                 "is_read": a.news_id in read_ids,
             }
             for a in articles
+        ],
+    }
+
+
+@router.get("/search", summary="新闻2.0组合搜索")
+async def search_news(
+    keyword: Optional[str] = Query(None, description="标题/来源/AI摘要/申论考点/正文"),
+    q: Optional[str] = Query(None, description="兼容参数：等同 keyword"),
+    business_category: Optional[str] = Query(None, description="业务分类"),
+    category: Optional[str] = Query(None, description="兼容参数：等同 business_category"),
+    region: Optional[str] = Query(None, description="地域"),
+    region_level: Optional[str] = Query(None, description="national/province/city"),
+    source: Optional[str] = Query(None, description="来源"),
+    unread: bool = Query(False, description="只看未读"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=50),
+    current_user: Optional[SysUser] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    """多条件搜索；关键词走 FTS5，结果返回 match_fields 供前端高亮。"""
+    value = (keyword or q or "").strip()
+    business = business_category or category
+    query = db.query(NewsArticle).filter(NewsArticle.status == 1)
+    if business:
+        query = query.filter(NewsArticle.business_category == business)
+    if region:
+        query = query.filter(NewsArticle.region == region)
+    if region_level:
+        query = query.filter(NewsArticle.region_level == region_level)
+    if source:
+        query = query.filter(NewsArticle.source == source)
+    if unread and current_user:
+        read_ids = db.query(NewsRead.news_id).filter(NewsRead.user_id == current_user.user_id)
+        query = query.filter(~NewsArticle.news_id.in_(read_ids))
+    query = news_search_service.apply_keyword_2_0(query, db, value)
+
+    total = query.count()
+    articles = (
+        query.order_by(NewsArticle.publish_date.desc(), NewsArticle.news_id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    ids = [item.news_id for item in articles]
+    images_by_news = {}
+    if ids:
+        for image in (
+            db.query(NewsImage).filter(NewsImage.news_id.in_(ids)).order_by(NewsImage.image_order).all()
+        ):
+            images_by_news.setdefault(image.news_id, []).append(image)
+    favorite_ids = set()
+    if ids and current_user:
+        favorite_ids = {
+            row[0]
+            for row in db.query(NewsFavorite.news_id)
+            .filter(NewsFavorite.user_id == current_user.user_id, NewsFavorite.news_id.in_(ids))
+            .all()
+        }
+    read_ids = _read_ids(db, current_user.user_id, ids) if current_user else set()
+
+    return {
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "has_more": page * page_size < total,
+        "filters": {
+            "keyword": value,
+            "business_category": business or "",
+            "region": region or "",
+            "region_level": region_level or "",
+            "unread": unread,
+        },
+        "items": [
+            {
+                "id": article.news_id,
+                "title": article.title,
+                "url": article.url,
+                "source": article.source,
+                "category": article.category,
+                "business_category": article.business_category or "",
+                "region": article.region or "",
+                "region_level": article.region_level or "",
+                "publish_date": article.publish_date.isoformat() if article.publish_date else None,
+                "summary": article.summary,
+                "ai_summary": article.ai_summary or "",
+                "ai_exam_points": _json_list(article.ai_exam_points),
+                "content": article.content or "",
+                "read_count": article.read_count or 0,
+                "images": [
+                    {"url": "/" + image.image_path.lstrip("/"), "order": image.image_order}
+                    for image in images_by_news.get(article.news_id, [])
+                ],
+                "is_favorited": article.news_id in favorite_ids,
+                "is_read": article.news_id in read_ids,
+                "match_fields": news_search_service.matched_fields(article, value),
+            }
+            for article in articles
         ],
     }
 
