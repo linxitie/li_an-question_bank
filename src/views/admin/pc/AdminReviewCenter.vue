@@ -135,7 +135,7 @@
               :key="itemKey(item)"
               class="review-item"
               :class="{ 'review-item--active': activeKey === itemKey(item) }"
-              @click="activeKey = itemKey(item)"
+              @click="openDetail(item)"
             >
               <el-checkbox
                 :model-value="selected.includes(itemKey(item))"
@@ -186,6 +186,40 @@
         <p class="performance-note">按每条平均 2 分钟估算，仅作排期参考。</p>
       </el-card>
     </section>
+
+    <el-drawer v-model="detailVisible" title="审核详情" size="560px" class="review-drawer">
+      <template v-if="detailItem">
+        <h2 class="detail-title">{{ detailItem.title }}</h2>
+        <div class="detail-meta">
+          <span>{{ typeLabel(detailItem.type) }}</span>
+          <span>{{ detailItem.source || '未知来源' }}</span>
+          <span>{{ formatDate(detailItem.created_at) }}</span>
+        </div>
+        <p v-if="detailItem.url" class="detail-link">
+          <a :href="detailItem.url" target="_blank" rel="noopener">打开原文链接 ↗</a>
+        </p>
+
+        <h3 class="detail-heading">AI 摘要</h3>
+        <p v-if="detailItem.summary_status === 'processing'" class="processing">
+          <span class="pulse-dot"></span>AI 正在火速生成摘要...
+        </p>
+        <p v-else-if="detailItem.summary_status === 'failed'" class="failed">AI 摘要生成失败，可重试</p>
+        <p v-else class="detail-summary">{{ detailItem.summary || '暂无 AI 摘要' }}</p>
+
+        <h3 class="detail-heading">申论考点</h3>
+        <div class="detail-tags">
+          <el-tag v-for="point in detailItem.exam_points" :key="point" type="success" effect="plain">
+            {{ point }}
+          </el-tag>
+          <span v-if="!detailItem.exam_points?.length" class="muted">暂无考点</span>
+        </div>
+
+        <div class="detail-actions">
+          <el-button type="success" :loading="reviewingKeys.includes(itemKey(detailItem))" @click="handleDrawerReview('approve')">通过</el-button>
+          <el-button type="danger" :loading="reviewingKeys.includes(itemKey(detailItem))" @click="handleDrawerReview('reject')">拒绝</el-button>
+        </div>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -198,6 +232,7 @@ import {
   ElCard,
   ElCheckbox,
   ElDivider,
+  ElDrawer,
   ElMessage,
   ElMessageBox,
   ElOption,
@@ -234,6 +269,9 @@ interface ReviewItem {
   summary: string;
   summary_status: string;
   source: string;
+  url: string;
+  content: string;
+  exam_points: string[];
   ai_score: number | null;
   created_at: string;
 }
@@ -254,6 +292,8 @@ const selected = ref<string[]>([]);
 const reviewingKeys = ref<string[]>([]);
 const activeKey = ref('');
 const activeType = ref<ReviewType>('news');
+const detailVisible = ref(false);
+const detailItem = ref<ReviewItem | null>(null);
 const trendEl = ref<HTMLElement | null>(null);
 const ratioEl = ref<HTMLElement | null>(null);
 const queueEl = ref<HTMLElement | null>(null);
@@ -281,6 +321,18 @@ function scoreTagType(score: number | null): 'success' | 'warning' | 'info' {
 function formatDate(value: string): string {
   if (!value) return '';
   return value.replace('T', ' ').slice(0, 16);
+}
+
+function openDetail(item: ReviewItem): void {
+  activeKey.value = itemKey(item);
+  detailItem.value = item;
+  detailVisible.value = true;
+}
+
+async function handleDrawerReview(action: 'approve' | 'reject'): Promise<void> {
+  if (!detailItem.value) return;
+  const ok = await handleReview(detailItem.value, action);
+  if (ok) detailVisible.value = false;
 }
 
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
@@ -382,20 +434,22 @@ async function reasonForReject(): Promise<string | null> {
   }
 }
 
-async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Promise<void> {
+async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Promise<boolean> {
   const key = itemKey(item);
-  if (reviewingKeys.value.includes(key)) return;
+  if (reviewingKeys.value.includes(key)) return false;
   const reason = action === 'reject' ? await reasonForReject() : '';
-  if (action === 'reject' && reason === null) return;
+  if (action === 'reject' && reason === null) return false;
   reviewingKeys.value = [...reviewingKeys.value, key];
   try {
     await reviewOne(item, action, reason || '');
     ElMessage.success(action === 'approve' ? '已通过' : '已拒绝');
     await loadAll();
+    return true;
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '审核失败');
     // 状态可能已被其他管理员改变，刷新一次避免继续操作旧卡片。
     await loadAll();
+    return false;
   } finally {
     reviewingKeys.value = reviewingKeys.value.filter(value => value !== key);
   }
@@ -569,6 +623,16 @@ h1 { margin: 0; color: #163a5f; font-size: 30px; letter-spacing: -.03em; }
 .performance-note { margin: 16px 0 0; color: #9aa6a1; font-size: 11px; line-height: 1.5; }
 .live-dot { color: #2f5d50; font-size: 10px; font-weight: 700; letter-spacing: .12em; }
 .empty-state { padding: 34px 10px; text-align: center; color: #9aa6a1; font-size: 13px; }
+.detail-title { margin: 0 0 10px; color: #163a5f; font-size: 22px; line-height: 1.4; }
+.detail-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: #7a8593; font-size: 12px; }
+.detail-link { margin: 14px 0; font-size: 13px; }
+.detail-link a { color: #2f5d50; text-decoration: none; }
+.detail-link a:hover { text-decoration: underline; }
+.detail-heading { margin: 22px 0 8px; color: #163a5f; font-size: 14px; }
+.detail-summary { margin: 0; padding: 14px; border-radius: 10px; background: #f7faf8; color: #3f4d48; font-size: 14px; line-height: 1.8; white-space: pre-wrap; }
+.detail-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.muted { color: #9aa6a1; font-size: 12px; }
+.detail-actions { display: flex; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid #e7ebe9; }
 @media (max-width: 1100px) { .charts-grid, .workspace { grid-template-columns: 1fr; } .performance-panel { order: -1; } }
 @media (max-width: 800px) { .metric-grid { grid-template-columns: repeat(2, 1fr); } .review-head { align-items: flex-start; flex-direction: column; } }
 </style>

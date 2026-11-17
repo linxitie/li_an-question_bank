@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -233,6 +234,9 @@ def review_items(
                     "summary": news.ai_summary or "",
                     "summary_status": news.summary_status or "pending",
                     "source": news.source,
+                    "url": news.url or "",
+                    "content": news.content or "",
+                    "exam_points": json.loads(news.ai_exam_points or "[]"),
                     "ai_score": (
                         round(news.ai_confidence * 100)
                         if news.summary_status == "completed" and news.ai_confidence is not None
@@ -258,6 +262,9 @@ def review_items(
                     "summary": quote.content or "",
                     "summary_status": "completed",
                     "source": quote.source or "",
+                    "url": "",
+                    "content": quote.content or "",
+                    "exam_points": [quote.category] if quote.category else [],
                     "ai_score": round(quote.quality_score) if quote.quality_score is not None else None,
                     "created_at": quote.create_time.isoformat() if quote.create_time else "",
                 }
@@ -279,6 +286,9 @@ def review_items(
                     "summary": (job.content or "")[:200],
                     "summary_status": "completed",
                     "source": job.source_name or job.organization or "",
+                    "url": job.url or "",
+                    "content": job.content or "",
+                    "exam_points": [],
                     "ai_score": round(job.parse_confidence * 100) if job.parse_confidence is not None else None,
                     "created_at": job.create_time.isoformat() if job.create_time else "",
                 }

@@ -200,12 +200,13 @@ def parse_list_links(
 
 
 def _clean_title(value: str) -> str:
-    value = (value or "").strip()
+    value = BeautifulSoup(value or "", "html.parser").get_text(" ", strip=True)
+    value = re.sub(r"\[\[IMG:\d+\]\]", "", value).strip()
     value = re.sub(r"^(?:中国法学会|地方动态|要闻|新闻)\s*[-|｜:：]\s*", "", value)
     value = re.sub(r"\s+20\d{2}[-/年]\d{1,2}[-/月]\d{1,2}.*$", "", value)
     value = re.sub(r"\s+(?:来源|分享)[:：].*$", "", value)
     value = re.sub(r"\s*-\s*标准\s*\+\s*$", "", value)
-    return value.strip()
+    return re.sub(r"[ \t\u3000]+", " ", value).strip()
 
 
 _UNWANTED_CONTENT_SELECTORS = (
@@ -276,6 +277,8 @@ def _is_link_only(paragraph: str) -> bool:
     value = paragraph.strip()
     if not value:
         return True
+    if re.fullmatch(r"!\[[^\]]*\]\([^)]+\)", value):
+        return False
     if re.fullmatch(r"\[\[IMG:\d+\]\]", value):
         return False
     if value.count("http://") + value.count("https://") >= 2:
@@ -289,6 +292,8 @@ def _is_link_only(paragraph: str) -> bool:
 
 def clean_article_text(title: str, text: str) -> str:
     """把正文规范为 Markdown 段落，去标题重复、尾部版权/推荐和纯链接。"""
+    if "<" in (text or ""):
+        text = BeautifulSoup(text, "html.parser").get_text("\n", strip=True)
     raw = re.split(r"\r?\n+", text or "")
     title_key = re.sub(r"\s+", "", title or "")
     paragraphs: list[str] = []
@@ -450,8 +455,12 @@ def parse_article(html: str, url: str) -> ArticleData:
             break
     if content_node is not None and image_nodes:
         for img, order in image_nodes:
-            img.replace_with(f" [[IMG:{order}]] ")
-        body = clean_article_text(title, "\n".join(_content_paragraphs(content_node)))
+            alt = _clean_title(img.get("alt") or "新闻图片")
+            if not alt:
+                alt = "新闻图片"
+            img.replace_with(f"\n\n![{alt}]({images[order]})\n\n")
+        # 图片替换后必须从整个正文容器取文本，否则只取 <p> 会丢掉图片 Markdown。
+        body = clean_article_text(title, content_node.get_text("\n", strip=True))
     return ArticleData(
         url=url, title=title, content=body.strip(), published_at=published_at, images=images
     )
@@ -690,6 +699,13 @@ def collect_source(
                 if rel:
                     db.add(NewsImage(news_id=news.news_id, image_path=rel, image_order=order))
                     report["images"] += 1
+                else:
+                    # 抓取失败/防盗链：删除对应 Markdown 图片，不留占位符。
+                    news.content = re.sub(
+                        r"!\[[^\]]*\]\(" + re.escape(image_url) + r"\)",
+                        "",
+                        news.content or "",
+                    )
             report["inserted"] += 1
             if report["inserted"] >= limit:
                 break
