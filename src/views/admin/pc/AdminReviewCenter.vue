@@ -98,7 +98,7 @@
                 <span class="list-count">{{ items.length }} 条</span>
               </div>
               <div class="filter-row">
-                <el-select v-model="minScore" size="small" style="width: 170px" @change="loadItems">
+                <el-select v-if="activeType !== 'job'" v-model="minScore" size="small" style="width: 170px" @change="loadItems">
                   <el-option label="全部 AI 评分" :value="0" />
                   <el-option label="AI 评分 ≥ 70" :value="70" />
                   <el-option label="AI 评分 ≥ 85" :value="85" />
@@ -147,11 +147,19 @@
               <div class="item-main">
                 <div class="item-title-row">
                   <h3>{{ item.title }}</h3>
-                  <el-tag size="small" :type="scoreTagType(item.ai_score)">
+                  <el-tag v-if="item.type === 'job'" size="small" type="info">
+                    {{ item.category || '招考' }}
+                  </el-tag>
+                  <el-tag v-else size="small" :type="scoreTagType(item.ai_score)">
                     {{ item.ai_score === null ? '未评分' : `AI ${item.ai_score} 分` }}
                   </el-tag>
                 </div>
-                <p v-if="item.summary_status === 'processing'" class="processing">
+                <p v-if="item.type === 'job'" class="item-summary">
+                  {{ item.organization || item.source || '未知单位' }}
+                  <template v-if="item.region"> · {{ item.region }}</template>
+                  <template v-if="item.registration_end"> · 截止 {{ item.registration_end }}</template>
+                </p>
+                <p v-else-if="item.summary_status === 'processing'" class="processing">
                   <span class="pulse-dot"></span>AI 正在火速生成摘要...
                 </p>
                 <p v-else-if="item.summary_status === 'failed'" class="failed">AI 摘要生成失败，可重试</p>
@@ -199,20 +207,31 @@
           <a :href="detailItem.url" target="_blank" rel="noopener">打开原文链接 ↗</a>
         </p>
 
-        <h3 class="detail-heading">AI 摘要</h3>
-        <p v-if="detailItem.summary_status === 'processing'" class="processing">
-          <span class="pulse-dot"></span>AI 正在火速生成摘要...
-        </p>
-        <p v-else-if="detailItem.summary_status === 'failed'" class="failed">AI 摘要生成失败，可重试</p>
-        <p v-else class="detail-summary">{{ detailItem.summary || '暂无 AI 摘要' }}</p>
+        <h3 class="detail-heading">{{ detailItem.type === 'job' ? '公告详情' : 'AI 摘要' }}</h3>
+        <template v-if="detailItem.type === 'job'">
+          <div class="detail-meta job-meta">
+            <span>分类：{{ detailItem.category || '未分类' }}</span>
+            <span>地区：{{ detailItem.region || '不限' }}</span>
+            <span>单位：{{ detailItem.organization || '未填写' }}</span>
+            <span>报名：{{ detailItem.registration_start || '未公布' }} 至 {{ detailItem.registration_end || '未公布' }}</span>
+          </div>
+          <p class="detail-summary job-content">{{ detailItem.content || '暂无公告正文' }}</p>
+        </template>
+        <template v-else>
+          <p v-if="detailItem.summary_status === 'processing'" class="processing">
+            <span class="pulse-dot"></span>AI 正在火速生成摘要...
+          </p>
+          <p v-else-if="detailItem.summary_status === 'failed'" class="failed">AI 摘要生成失败，可重试</p>
+          <p v-else class="detail-summary">{{ detailItem.summary || '暂无 AI 摘要' }}</p>
 
-        <h3 class="detail-heading">申论考点</h3>
-        <div class="detail-tags">
-          <el-tag v-for="point in detailItem.exam_points" :key="point" type="success" effect="plain">
-            {{ point }}
-          </el-tag>
-          <span v-if="!detailItem.exam_points?.length" class="muted">暂无考点</span>
-        </div>
+          <h3 class="detail-heading">申论考点</h3>
+          <div class="detail-tags">
+            <el-tag v-for="point in detailItem.exam_points" :key="point" type="success" effect="plain">
+              {{ point }}
+            </el-tag>
+            <span v-if="!detailItem.exam_points?.length" class="muted">暂无考点</span>
+          </div>
+        </template>
 
         <div class="detail-actions">
           <el-button type="success" :loading="reviewingKeys.includes(itemKey(detailItem))" @click="handleDrawerReview('approve')">通过</el-button>
@@ -272,6 +291,12 @@ interface ReviewItem {
   url: string;
   content: string;
   exam_points: string[];
+  category?: string;
+  organization?: string;
+  region?: string;
+  registration_start?: string;
+  registration_end?: string;
+  deadline?: string;
   ai_score: number | null;
   created_at: string;
 }
@@ -354,8 +379,9 @@ async function loadStats(): Promise<void> {
 }
 
 async function loadItems(): Promise<void> {
+  const score = activeType.value === 'job' ? 0 : minScore.value;
   const data = await api<{ total: number; items: ReviewItem[] }>(
-    `/api/v1/admin/review/items?type=${activeType.value}&min_ai_score=${minScore.value}&limit=30`
+    `/api/v1/admin/review/items?type=${activeType.value}&min_ai_score=${score}&limit=30`
   );
   items.value = data.items || [];
   if (!items.value.some(item => itemKey(item) === activeKey.value)) {
@@ -631,6 +657,8 @@ h1 { margin: 0; color: #163a5f; font-size: 30px; letter-spacing: -.03em; }
 .detail-heading { margin: 22px 0 8px; color: #163a5f; font-size: 14px; }
 .detail-summary { margin: 0; padding: 14px; border-radius: 10px; background: #f7faf8; color: #3f4d48; font-size: 14px; line-height: 1.8; white-space: pre-wrap; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.job-meta { margin-top: 8px; padding: 12px; border-radius: 8px; background: #fff8ef; color: #8a5a37; gap: 6px 18px; }
+.job-content { max-height: 52vh; overflow-y: auto; }
 .muted { color: #9aa6a1; font-size: 12px; }
 .detail-actions { display: flex; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid #e7ebe9; }
 @media (max-width: 1100px) { .charts-grid, .workspace { grid-template-columns: 1fr; } .performance-panel { order: -1; } }

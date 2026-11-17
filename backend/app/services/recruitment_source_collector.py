@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..models.models import PolicePost, RecruitmentInfo, RecruitmentSourceStatus
 from .news_collector import _fetch_html, clean_article_text
+from .recruitment_classifier import classify_recruitment
 from .recruitment_sources import SOURCES, RecruitmentSource
 
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; LiAnRecruitmentBot/1.0)"}
@@ -73,14 +74,7 @@ def _clean_title(value: str) -> str:
 
 
 def _is_recruitment_text(title: str, content: str = "") -> bool:
-    title = _clean_title(title)
-    if not title or len(title) < 8:
-        return False
-    if any(term in title for term in _NOISE_TERMS):
-        return False
-    if any(term in title for term in _RECRUITMENT_TERMS):
-        return True
-    return any(term in (content or "") for term in ("公务员招录", "公开招聘", "招录公告"))
+    return classify_recruitment(title, content) is not None
 
 
 
@@ -214,7 +208,8 @@ def collect_source(
             try:
                 html, used = _fetch(link, source)
                 title, content, published = _parse_detail(html, link, source)
-                if not title or len(content) < 80 or not _is_recruitment_text(title, content):
+                category = classify_recruitment(title, content)
+                if not title or len(content) < 80 or category is None:
                     report["errors"].append(f"{link[:100]}: not a recruitment article")
                     continue
                 exists = db.query(RecruitmentInfo).filter(RecruitmentInfo.url == link).first()
@@ -225,7 +220,7 @@ def collect_source(
                     rec = RecruitmentInfo(
                         title=title,
                         organization=source.name,
-                        category=source.category,
+                        category=category,
                         region=source.name.replace("人事考试网", "").replace("省", "")[:50],
                         content=content,
                         url=link,

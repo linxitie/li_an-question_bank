@@ -14,11 +14,11 @@ from sqlalchemy.orm import Session
 from ....core.database import get_db
 from ....core.security import get_optional_user
 from ....models.models import RecruitmentInfo, SysUser
+from ....services.recruitment_classifier import CATEGORIES
 
 router = APIRouter(prefix="/api/recruitment", tags=["招考信息"])
 logger = logging.getLogger(__name__)
 
-CATEGORIES = ["国考省考", "教师招聘", "事业单位", "国企招聘", "医疗卫生", "三支一扶"]
 
 # 状态标签颜色映射（前端胶囊徽标用）
 STATUS_COLORS = {
