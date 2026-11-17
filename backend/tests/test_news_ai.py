@@ -40,8 +40,34 @@ def test_ai_process_with_fake_client(db_session):
     assert report["processed"] == 1
     assert news.ai_summary == "公安新闻摘要"
     assert "枫桥经验" in news.ai_exam_points
+    assert news.business_category == "公安要闻"
     assert news.ai_status == "ok"
     assert news.review_status == "pending"
+
+
+def test_ai_writes_business_and_region_tags(db_session):
+    news = _news(db_session, title="广东公安部署基层治理工作", content="广东省公安厅召开会议，部署基层治理和治安工作。" * 3)
+
+    def fake(_prompt):
+        return (
+            '{"summary":"广东公安部署基层治理工作。","exam_points":["基层治理"],'
+            '"business_category":"基层治理","region":"广东","region_level":"province",'
+            '"entities":[{"type":"region","name":"广东"}],"risk_flags":[],"confidence":0.9}'
+        )
+
+    process_news(db_session, limit=5, client=fake)
+    db_session.refresh(news)
+    assert news.business_category == "基层治理"
+    assert news.region == "广东"
+    assert news.region_level == "province"
+    print(
+        {
+            "news_id": news.news_id,
+            "business_category": news.business_category,
+            "region": news.region,
+            "region_level": news.region_level,
+        }
+    )
 
 
 def test_ai_rule_blocks_high_risk(db_session):

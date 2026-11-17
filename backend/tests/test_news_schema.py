@@ -36,6 +36,10 @@ def test_guard_adds_columns_categories_and_fts(tmp_path):
         "summary_status",
         "summary_error",
         "summary_updated_at",
+        "business_category",
+        "region",
+        "region_level",
+        "read_count",
     } <= columns
     assert "news_category" in inspector.get_table_names()
     with engine.connect() as conn:

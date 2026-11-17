@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..models.models import NewsArticle
 from . import llm_client
+from .news_taxonomy import normalize_taxonomy
 
 _SYSTEM = (
     "你是公安联考时政审核员。只输出 JSON，不输出 Markdown。"
@@ -40,6 +41,8 @@ def _prompt(news: NewsArticle) -> str:
         "摘要必须完整成句，控制在 150–220 字，不要截断半句话。\n"
         '{"summary":"150-220字完整摘要","exam_points":["申论考点1"],'
         '"official_phrases":["官方表述原文"],'
+        '"business_category":"政策文件|重大会议|公安要闻|基层治理|英模事迹|法治动态",'
+        '"region":"全国|省份|城市","region_level":"national|province|city",'
         '"entities":[{"type":"person|organization|policy|region","name":"..."}],'
         '"risk_flags":["..."],"confidence":0.0}\n'
         f"标题：{news.title}\n来源：{news.source}\n"
@@ -105,6 +108,9 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
         "summary": summary,
         "exam_points": exam_points,
         "official_phrases": official,
+        "business_category": str(data.get("business_category") or "").strip(),
+        "region": str(data.get("region") or "").strip(),
+        "region_level": str(data.get("region_level") or "").strip(),
         "entities": entities,
         "risk_flags": risks,
         "confidence": max(0.0, min(1.0, confidence)),
@@ -133,6 +139,7 @@ def process_one_news(
     """
     raw = (client or _call_llm)(_prompt(news))
     data = _normalize(_extract_json(raw))
+    data = normalize_taxonomy(news, data)
     risks = _rule_risks(news, data)
     model_risks = list(data.get("risk_flags") or [])
     data["risk_flags"] = list(dict.fromkeys(model_risks + risks))
@@ -142,6 +149,9 @@ def process_one_news(
     news.ai_exam_points = json.dumps(data["exam_points"], ensure_ascii=False)
     news.ai_entities = json.dumps(data["entities"], ensure_ascii=False)
     news.ai_risk_flags = json.dumps(data["risk_flags"], ensure_ascii=False)
+    news.business_category = data["business_category"] or None
+    news.region = data["region"] or None
+    news.region_level = data["region_level"] or None
     news.ai_confidence = data["confidence"]
     news.ai_run_at = datetime.now()
     news.ai_status = "high_risk" if high else "ok"
@@ -198,6 +208,7 @@ def process_news(
             ai_status = "fallback"
             fallback += 1
             errors.append(f"news {news.news_id}: {exc}")
+        data = normalize_taxonomy(news, data)
 
         risks = _rule_risks(news, data)
         model_risks = list(data.get("risk_flags") or [])
@@ -206,6 +217,9 @@ def process_news(
         news.ai_exam_points = json.dumps(data["exam_points"], ensure_ascii=False)
         news.ai_entities = json.dumps(data["entities"], ensure_ascii=False)
         news.ai_risk_flags = json.dumps(data["risk_flags"], ensure_ascii=False)
+        news.business_category = data["business_category"] or None
+        news.region = data["region"] or None
+        news.region_level = data["region_level"] or None
         news.ai_confidence = data["confidence"]
         news.ai_run_at = datetime.now()
         high = bool(risks)

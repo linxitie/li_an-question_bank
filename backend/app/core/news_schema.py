@@ -14,6 +14,10 @@ logger = logging.getLogger(__name__)
 
 NEWS_COLUMNS = (
     ("category_code", "TEXT"),
+    ("business_category", "TEXT"),
+    ("region", "TEXT"),
+    ("region_level", "TEXT"),
+    ("read_count", "INTEGER NOT NULL DEFAULT 0"),
     ("content_hash", "TEXT"),
     ("review_status", "TEXT NOT NULL DEFAULT 'published'"),
     ("event_date", "DATE"),
@@ -87,6 +91,18 @@ def ensure_news_schema(engine: Engine) -> None:
                 text(
                     "CREATE INDEX IF NOT EXISTS idx_news_summary_status "
                     "ON news_article(summary_status)"
+                )
+            )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS idx_news_business_category "
+                    "ON news_article(business_category)"
+                )
+            )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS idx_news_region "
+                    "ON news_article(region, region_level)"
                 )
             )
             # 幂等回填：只把“已有 AI 摘要但状态仍是 pending”的旧数据标为 completed。
