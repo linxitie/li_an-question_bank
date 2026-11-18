@@ -309,6 +309,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .daily-news-panel {
+  min-width: 0;
+  overflow: hidden;
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid #f0f2f5;
@@ -416,13 +418,17 @@ onBeforeUnmount(() => {
 }
 
 .news-list {
+  min-width: 0;
+  overflow: hidden;
   border-top: 1px solid #f0f2f5;
 }
 
 .news-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
+  min-width: 0;
+  overflow: hidden;
   padding: 11px 2px;
   border-bottom: 1px solid #f0f2f5;
   cursor: pointer;
@@ -437,22 +443,33 @@ onBeforeUnmount(() => {
 .news-row__main {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
 .news-row__main h4 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin: 0;
   color: #1f2321;
   font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .news-row__meta {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
   margin-top: 3px;
   color: #9aa09c;
   font-size: 11px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .news-row__side {
@@ -460,9 +477,13 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
+  min-width: 0;
 }
 
 .source-badge {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 6px;
   background: #f2f4f7;
   color: #6b7280;
@@ -599,14 +620,16 @@ onBeforeUnmount(() => {
   color: #b58a68;
 }
 .news-row__summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   margin: 5px 0 0;
   color: #697570;
   font-size: 12px;
   line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .news-row--read h4 {
   color: #9aa6a1;
