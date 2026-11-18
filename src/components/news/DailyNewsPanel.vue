@@ -677,4 +677,43 @@ mark {
   padding: 0 1px;
   border-radius: 2px;
 }
+/* 与首页深海军蓝 + 公安红统一 */
+.search-btn {
+  border-color: #1a365d;
+  background: #1a365d;
+}
+.search-btn:hover {
+  background: #102a47;
+}
+.filter-chip.active {
+  border-color: #1a365d;
+  background: #1a365d;
+}
+.news-row:hover,
+.news-row:focus {
+  background: #f6f9fe;
+}
+.news-row__main h4 {
+  color: #1a2b5f;
+}
+.meta-badge {
+  background: #eef3fb;
+  color: #53657a;
+}
+.meta-badge--business {
+  background: #fff0f2;
+  color: #a83246;
+}
+.source-badge {
+  background: #edf3fb;
+  color: #53657a;
+}
+.topic-chip {
+  border-color: #f0d9dd;
+  background: #fff7f8;
+  color: #a83246;
+}
+.topic-chip small {
+  color: #b56878;
+}
 </style>

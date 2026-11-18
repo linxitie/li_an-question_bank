@@ -550,4 +550,46 @@ onMounted(() => {
     padding: 17px;
   }
 }
+.quote-hero {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #1a365d 0%, #2a5298 100%);
+  box-shadow: 0 10px 28px rgba(16, 42, 71, 0.14);
+}
+.quote-hero h1,
+.quote-hero p,
+.quote-hero .ds-eyebrow,
+.quote-hero .back-btn {
+  color: #fff;
+}
+.quote-hero p {
+  color: rgba(255, 255, 255, 0.78);
+}
+.quote-hero .ds-button {
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.search-btn {
+  background: #1a365d;
+}
+.search-btn:hover {
+  background: #102a47;
+}
+.category-tab.active {
+  background: #1a365d;
+  box-shadow: 0 4px 12px rgba(26, 54, 93, 0.2);
+}
+.quote-card {
+  border-left: 4px solid #c41e3a;
+}
+.quote-card blockquote {
+  color: #1a2b5f;
+  font-family: 'Noto Serif SC', 'STSong', 'Songti SC', serif;
+  font-size: 18px;
+}
+.fav-btn.active {
+  color: #c41e3a;
+  background: #fff1f3;
+}
 </style>

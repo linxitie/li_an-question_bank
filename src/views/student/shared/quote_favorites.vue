@@ -400,4 +400,49 @@ onMounted(() => {
   font-size: 12px;
   text-decoration: none;
 }
+/* 与首页深海军蓝 + 公安红统一 */
+.fav-page {
+  max-width: 1000px;
+  background: #f5f7fa;
+}
+.fav-head {
+  align-items: center;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #1a365d 0%, #2a5298 100%);
+  box-shadow: 0 10px 28px rgba(16, 42, 71, 0.14);
+}
+.fav-head h1,
+.fav-head p,
+.fav-head .back-btn,
+.fav-head .news-fav-link {
+  color: #fff;
+}
+.fav-head p {
+  color: rgba(255, 255, 255, 0.78);
+}
+.fav-head .back-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+}
+.fav-card {
+  border-left: 4px solid #c41e3a;
+  border-color: #e5ebf3;
+  box-shadow: 0 5px 18px rgba(16, 42, 71, 0.06);
+}
+.fav-card blockquote {
+  color: #1a2b5f;
+  font-family: 'Noto Serif SC', 'STSong', 'Songti SC', serif;
+}
+.category-chips button.active,
+.type-tabs button.active {
+  border-color: #1a365d;
+  background: #1a365d;
+}
+.clip-badge {
+  background: #fff0f2;
+  color: #a83246;
+}
 </style>
