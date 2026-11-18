@@ -39,8 +39,10 @@ def _prompt(news: NewsArticle) -> str:
     return (
         "请处理下面这篇新闻，输出 JSON：\n"
         "摘要必须完整成句，控制在 150–220 字，不要截断半句话。\n"
+        "请提取新闻的发布/发稿时间，绝对不要提取正文中提到的合同有效期、历史事件年份或未来计划年份。\n"
         '{"summary":"150-220字完整摘要","exam_points":["申论考点1"],'
         '"official_phrases":["官方表述原文"],'
+        '"publish_time":"YYYY-MM-DD 或 unknown",'
         '"business_category":"政策文件|重大会议|公安要闻|基层治理|英模事迹|法治动态",'
         '"region":"全国|省份|城市","region_level":"national|province|city",'
         '"entities":[{"type":"person|organization|policy|region","name":"..."}],'
@@ -108,6 +110,7 @@ def _normalize(data: dict[str, Any]) -> dict[str, Any]:
         "summary": summary,
         "exam_points": exam_points,
         "official_phrases": official,
+        "publish_time": str(data.get("publish_time") or "").strip()[:20],
         "business_category": str(data.get("business_category") or "").strip(),
         "region": str(data.get("region") or "").strip(),
         "region_level": str(data.get("region_level") or "").strip(),

@@ -21,11 +21,31 @@ from sqlalchemy.orm import Session
 from ..core.news_sources import NEWS_SOURCES, SOURCE_BY_CODE, NewsSourceConfig
 from ..models.models import NewsArticle, NewsImage, NewsSource
 from .news_storage import NewsStorage, get_news_storage
+from .news_time import safe_publish_datetime
 
 logger = logging.getLogger(__name__)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
 _NAV_WORDS = ("登录", "注册", "首页", "更多", "English", "网站地图", "联系我们")
 _BAD_HOST_PREFIXES = ("en.", "mail.", "search.")
+_PUBLISH_META_KEYS = (
+    "article:published_time",
+    "og:published_time",
+    "publishdate",
+    "publish_date",
+    "pubdate",
+    "date",
+    "dcterms.date",
+)
+_PUBLISH_SELECTORS = (
+    "time[datetime]",
+    ".publish-time",
+    ".pubtime",
+    ".release-time",
+    ".article-time",
+    ".article-date",
+    ".publish-date",
+    "#pubtime",
+)
 _CONTENT_SELECTORS = (
     "article",
     ".article-content",
@@ -40,6 +60,8 @@ _CONTENT_SELECTORS = (
     ".detail",
 )
 _DATE_RE = re.compile(r"(20\d{2})[-年/.](\d{1,2})[-月/.](\d{1,2})")
+_URL_DATE_RE = re.compile(r"(?:t|/)(20\d{2})(\d{2})(\d{2})(?:\D|$)")
+
 _NOISE_IMAGE_PARTS = (
     "/template/",
     "logo",
@@ -368,6 +390,80 @@ def _content_paragraphs(node) -> list[str]:
     ]
 
 
+def _parse_publish_value(value: str | None) -> datetime | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    match = _DATE_RE.search(text)
+    if not match:
+        return None
+    try:
+        return datetime(*map(int, match.groups()))
+    except ValueError:
+        return None
+
+
+def _json_publish_date(value) -> str | None:
+    if isinstance(value, dict):
+        for key in ("datePublished", "dateCreated", "uploadDate"):
+            if isinstance(value.get(key), str):
+                return value[key]
+        for child in value.values():
+            found = _json_publish_date(child)
+            if found:
+                return found
+    elif isinstance(value, list):
+        for child in value:
+            found = _json_publish_date(child)
+            if found:
+                return found
+    return None
+
+
+def _extract_published_at(soup: BeautifulSoup, url: str) -> datetime | None:
+    """只从发布元数据/时间节点/URL 路径提取，不扫描正文。"""
+    for meta in soup.find_all("meta"):
+        key = (
+            meta.get("property")
+            or meta.get("name")
+            or meta.get("itemprop")
+            or ""
+        ).strip().lower()
+        if key in _PUBLISH_META_KEYS:
+            parsed = _parse_publish_value(meta.get("content"))
+            if parsed:
+                return safe_publish_datetime(parsed, label=url)
+
+    for selector in _PUBLISH_SELECTORS:
+        for node in soup.select(selector):
+            value = node.get("datetime") or node.get_text(" ", strip=True)
+            parsed = _parse_publish_value(value)
+            if parsed:
+                return safe_publish_datetime(parsed, label=url)
+
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            parsed_json = json.loads(script.string or "")
+        except (TypeError, ValueError):
+            continue
+        parsed = _parse_publish_value(_json_publish_date(parsed_json))
+        if parsed:
+            return safe_publish_datetime(parsed, label=url)
+
+    # URL 路径只作为可信的发布路径提示，例如 t20261113。
+    path = urlparse(url).path
+    match = _URL_DATE_RE.search(path)
+    if not match:
+        match = re.search(r"/(20\d{2})/(\d{1,2})/(\d{1,2})/", path)
+    if match:
+        try:
+            parsed = datetime(*map(int, match.groups()))
+            return safe_publish_datetime(parsed, label=url)
+        except ValueError:
+            pass
+    return None
+
+
 def parse_article(html: str, url: str) -> ArticleData:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript"]):
@@ -420,13 +516,7 @@ def parse_article(html: str, url: str) -> ArticleData:
         body = clean_article_text(title, "\n".join(_content_paragraphs(content_node)))
     else:
         body = clean_article_text(title, body)
-    date_match = _DATE_RE.search(soup.get_text(" ", strip=True))
-    published_at = None
-    if date_match:
-        try:
-            published_at = datetime(*map(int, date_match.groups()))
-        except ValueError:
-            published_at = None
+    published_at = _extract_published_at(soup, url)
     images = []
     image_nodes = []
     seen_images = set()
@@ -671,6 +761,7 @@ def collect_source(
                 if report["inserted"] >= limit:
                     break
                 continue
+            published_at = safe_publish_datetime(article.published_at, label=link)
             news = NewsArticle(
                 title=article.title[:500],
                 url=link[:1000],
@@ -678,8 +769,8 @@ def collect_source(
                 category=source.category,
                 category_code=source.category_code,
                 region_code=source.region_code,
-                publish_date=article.published_at or datetime.now(),
-                event_date=article.published_at.date() if article.published_at else None,
+                publish_date=published_at,
+                event_date=published_at.date(),
                 summary=article.content[:180],
                 content=article.content,
                 content_hash=digest,
