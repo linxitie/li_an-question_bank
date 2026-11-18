@@ -59,7 +59,7 @@
           {{ category }}
         </button>
       </div>
-      <div class="filter-scroll">
+      <div class="filter-scroll filter-scroll--wrap">
         <button
           type="button"
           :class="['filter-chip', { active: !region }]"
@@ -67,12 +67,19 @@
           全部地域
         </button>
         <button
-          v-for="item in regions"
+          v-for="item in visibleRegions"
           :key="item"
           type="button"
           :class="['filter-chip', { active: region === item }]"
           @click="selectRegion(item)">
           {{ item }}
+        </button>
+        <button
+          v-if="regions.length > 8"
+          type="button"
+          class="filter-toggle"
+          @click="regionExpanded = !regionExpanded">
+          {{ regionExpanded ? '收起' : '更多地域' }}
         </button>
       </div>
       <label class="unread-toggle">
@@ -290,9 +297,17 @@ const detailError = ref('');
 const keyword = ref('');
 const businessCategory = ref('');
 const region = ref('');
+const regionExpanded = ref(false);
 const unread = ref(false);
 const businessCategories = NEWS_BUSINESS_CATEGORIES;
 const regions = NEWS_REGIONS;
+const visibleRegions = computed(() => {
+  if (regionExpanded.value) return regions;
+  const preview = Array.from(regions).slice(0, 8);
+  return region.value && !preview.includes(region.value)
+    ? [...preview, region.value]
+    : preview;
+});
 const favoritesPath = computed(() =>
   route.path.startsWith('/tablet')
     ? '/tablet/news/favorites'
@@ -1032,6 +1047,17 @@ onBeforeUnmount(() => {
   gap: 6px;
   overflow-x: auto;
   padding-bottom: 2px;
+}
+.filter-scroll--wrap {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+.filter-toggle {
+  border: 0;
+  background: transparent;
+  color: #2f5d50;
+  padding: 4px 4px;
+  font-size: 12px;
 }
 .filter-chip {
   flex: 0 0 auto;

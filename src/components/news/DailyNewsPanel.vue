@@ -47,12 +47,19 @@
         全部
       </button>
       <button
-        v-for="item in regions"
+        v-for="item in visibleRegions"
         :key="item"
         type="button"
         :class="['filter-chip', { active: region === item }]"
         @click="selectRegion(item)">
         {{ item }}
+      </button>
+      <button
+        v-if="regions.length > 8"
+        type="button"
+        class="filter-toggle"
+        @click="regionExpanded = !regionExpanded">
+        {{ regionExpanded ? '收起' : '更多地域' }}
       </button>
     </div>
 
@@ -150,6 +157,7 @@ const router = useRouter();
 const keyword = ref('');
 const businessCategory = ref('');
 const region = ref('');
+const regionExpanded = ref(false);
 const unread = ref(false);
 const items = ref<NewsItem[]>([]);
 const topics = ref<NewsTopic[]>([]);
@@ -162,6 +170,13 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 const hasFilters = computed(
   () => Boolean(keyword.value.trim() || businessCategory.value || region.value || unread.value)
 );
+const visibleRegions = computed(() => {
+  if (regionExpanded.value) return regions;
+  const preview = Array.from(regions).slice(0, 8);
+  return region.value && !preview.includes(region.value)
+    ? [...preview, region.value]
+    : preview;
+});
 const visibleItems = computed(() =>
   expanded.value ? items.value : items.value.slice(0, 5)
 );
@@ -562,8 +577,8 @@ onBeforeUnmount(() => {
   margin-top: 10px;
 }
 .filter-group--scroll {
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  overflow: visible;
   padding-bottom: 3px;
 }
 .filter-label {
@@ -585,6 +600,18 @@ onBeforeUnmount(() => {
   border-color: #2f5d50;
   background: #2f5d50;
   color: #fff;
+}
+.filter-toggle {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #2f5d50;
+  padding: 4px 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.filter-toggle:hover {
+  text-decoration: underline;
 }
 .filter-tools {
   display: flex;
