@@ -60,6 +60,9 @@ _CONTENT_SELECTORS = (
     ".detail",
 )
 _DATE_RE = re.compile(r"(20\d{2})[-年/.](\d{1,2})[-月/.](\d{1,2})")
+_DATETIME_RE = re.compile(
+    r"(20\d{2})[-年/.](\d{1,2})[-月/.](\d{1,2})\D+(\d{1,2}):(\d{2})"
+)
 _URL_DATE_RE = re.compile(r"(?:t|/)(20\d{2})(\d{2})(\d{2})(?:\D|$)")
 
 _NOISE_IMAGE_PARTS = (
@@ -394,6 +397,12 @@ def _parse_publish_value(value: str | None) -> datetime | None:
     text = (value or "").strip()
     if not text:
         return None
+    datetime_match = _DATETIME_RE.search(text)
+    if datetime_match:
+        try:
+            return datetime(*map(int, datetime_match.groups()))
+        except ValueError:
+            return None
     match = _DATE_RE.search(text)
     if not match:
         return None
