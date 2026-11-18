@@ -17,16 +17,31 @@
       </router-link>
     </header>
 
+    <div class="fav-tools">
+      <input v-model="keyword" type="search" placeholder="搜索标题、来源、摘要" aria-label="搜索新闻收藏" />
+      <div class="category-chips">
+        <button type="button" :class="{ active: !category }" @click="category = ''">全部</button>
+        <button
+          v-for="item in categories"
+          :key="item"
+          type="button"
+          :class="{ active: category === item }"
+          @click="category = item">
+          {{ item }}
+        </button>
+      </div>
+    </div>
+
     <div v-if="error" class="state error">
       <p>{{ error }}</p>
       <button type="button" @click="load">重试</button>
     </div>
     <div v-else-if="loading" class="state">收藏加载中...</div>
-    <div v-else-if="!items.length" class="state">暂无新闻收藏</div>
+    <div v-else-if="!filteredItems.length" class="state">暂无新闻收藏</div>
 
     <div v-else class="fav-list">
       <router-link
-        v-for="item in items"
+        v-for="item in filteredItems"
         :key="item.fav_id"
         class="fav-card"
         :to="`${devicePrefix}/news/${item.news_id}`">
@@ -79,6 +94,21 @@ const quoteFavoritesPath = computed(() =>
 const items = ref<NewsFavorite[]>([]);
 const loading = ref(false);
 const error = ref('');
+const keyword = ref('');
+const category = ref('');
+const categories = computed(() =>
+  Array.from(new Set(items.value.map((item) => item.category).filter(Boolean)))
+);
+const filteredItems = computed(() => {
+  const term = keyword.value.trim().toLowerCase();
+  return items.value.filter((item) => {
+    if (category.value && item.category !== category.value) return false;
+    if (!term) return true;
+    return [item.title, item.content, item.source, item.category]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(term));
+  });
+});
 
 function formatTime(value: string): string {
   return value ? value.slice(0, 10) : '';
@@ -235,5 +265,42 @@ onMounted(() => {
   .fav-page {
     padding: 16px 12px 48px;
   }
+}
+.fav-tools {
+  display: grid;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+.fav-tools input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid #d9d3c8;
+  border-radius: 9px;
+  background: #fff;
+  font-size: 13px;
+  outline: none;
+}
+.fav-tools input:focus {
+  border-color: #2f5d50;
+}
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.category-chips button {
+  padding: 5px 10px;
+  border: 1px solid #e4e8e4;
+  border-radius: 999px;
+  background: #fff;
+  color: #66716b;
+  font-size: 12px;
+  cursor: pointer;
+}
+.category-chips button.active {
+  border-color: #2f5d50;
+  background: #2f5d50;
+  color: #fff;
 }
 </style>

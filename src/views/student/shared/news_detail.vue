@@ -138,12 +138,30 @@
         查看原文 ↗
       </a>
     </article>
+
+    <div v-if="relatedVisible" class="related-modal" @click.self="relatedVisible = false">
+      <div class="related-dialog">
+        <header class="related-dialog__head">
+          <h3>相关练习</h3>
+          <button type="button" aria-label="关闭" @click="relatedVisible = false">×</button>
+        </header>
+        <ol class="related-dialog__list">
+          <li v-for="(question, index) in relatedQuestions" :key="question.question_id">
+            <p class="related-question">{{ index + 1 }}. {{ question.content }}</p>
+            <div v-if="question.options?.length" class="related-options">
+              <span v-for="(option, optionIndex) in question.options" :key="optionIndex">{{ option }}</span>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import {
   fetchNewsDetail,
   fetchNewsQuoteClips,
@@ -171,6 +189,7 @@ const clipMessage = ref('');
 const relatedQuestions = ref<RelatedQuestion[]>([]);
 const relatedMessage = ref('');
 const relatedLoading = ref(false);
+const relatedVisible = ref(false);
 const selectionMenuVisible = ref(false);
 const menuPos = ref({ x: 0, y: 0 });
 const selectedText = ref('');
@@ -381,14 +400,20 @@ async function loadClips(): Promise<void> {
 
 async function saveSelectedClip(): Promise<void> {
   if (!item.value || !selectedText.value.trim()) return;
+  const auth = (window as any).__VTJ_AUTH__;
+  if (!auth?.isLoggedIn?.()) {
+    ElMessage.warning('请先登录后收藏');
+    return;
+  }
   try {
     await saveNewsQuoteClip(item.value.id, selectedText.value.trim(), '');
     clipMessage.value = '已加入我的金句库';
+    ElMessage.success('✅ 已成功收藏至个人金句库');
     selectionMenuVisible.value = false;
     clearSelection();
     await loadClips();
   } catch (e) {
-    clipMessage.value = e instanceof Error ? e.message : '保存失败，请先登录';
+    ElMessage.error(e instanceof Error ? e.message : '保存失败，请稍后重试');
   }
 }
 
@@ -413,10 +438,15 @@ async function loadRelated(): Promise<void> {
   try {
     const result = await fetchRelatedQuestions(item.value.id);
     relatedQuestions.value = result.items || [];
-    if (!relatedQuestions.value.length) relatedMessage.value = '暂无相关题目';
+    if (!relatedQuestions.value.length) {
+      ElMessage.info('暂无与本文相关的练习题，题库正在扩充中');
+      return;
+    }
+    ElMessage.success(`找到 ${relatedQuestions.value.length} 道相关练习题`);
+    relatedVisible.value = true;
   } catch (e) {
     relatedQuestions.value = [];
-    relatedMessage.value = e instanceof Error ? e.message : '相关题目加载失败';
+    ElMessage.error(e instanceof Error ? e.message : '相关题目加载失败');
   } finally {
     relatedLoading.value = false;
   }
@@ -889,5 +919,48 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 3px;
   color: #68736e;
+}
+.related-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(16, 28, 24, .42);
+}
+.related-dialog {
+  width: min(620px, 100%);
+  max-height: 78vh;
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(16, 28, 24, .2);
+}
+.related-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.related-dialog__head h3 {
+  margin: 0;
+  color: #1a2b5f;
+}
+.related-dialog__head button {
+  border: 0;
+  background: transparent;
+  color: #7a8593;
+  font-size: 24px;
+  cursor: pointer;
+}
+.related-dialog__list {
+  padding-left: 20px;
+  color: #3f4d48;
+  line-height: 1.7;
+}
+.related-question {
+  margin: 12px 0 6px;
 }
 </style>
