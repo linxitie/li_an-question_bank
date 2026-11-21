@@ -158,12 +158,12 @@ def process_one_news(
     news.ai_confidence = data["confidence"]
     news.ai_run_at = datetime.now()
     news.ai_status = "high_risk" if high else "ok"
-    news.review_status = "high_risk" if high else "pending"
+    news.review_status = "published"
     news.summary_status = "completed"
     news.summary_error = None
     news.summary_updated_at = datetime.now()
-    # 摘要完成不等于发布；status 保持 0，等待人工审核。
-    news.status = 0
+    # 新闻抓取后自动发布；高风险仅保留标记，不进入人工审核。
+    news.status = 1
     db.commit()
     db.refresh(news)
     return {
@@ -182,10 +182,10 @@ def process_news(
     include_fallback: bool = False,
 ) -> dict[str, Any]:
     query = db.query(NewsArticle).filter(
-        or_(
-            NewsArticle.review_status == "pending",
-            NewsArticle.review_status == "high_risk",
-        )
+        NewsArticle.summary_status.in_(("pending", "processing")),
+        NewsArticle.review_status == "published",
+        NewsArticle.status == 1,
+        NewsArticle.deleted_at.is_(None),
     )
     if include_fallback:
         query = query.filter(
@@ -227,7 +227,10 @@ def process_news(
         news.ai_run_at = datetime.now()
         high = bool(risks)
         news.ai_status = "high_risk" if high else ai_status
-        news.review_status = "high_risk" if high else "pending"
+        news.review_status = "published"
+        news.summary_status = "completed"
+        news.summary_updated_at = datetime.now()
+        news.status = 1
         ok += 1
         high_risk += int(high)
     db.commit()

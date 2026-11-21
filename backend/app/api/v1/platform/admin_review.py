@@ -36,12 +36,8 @@ def pending_count(
 ):
     _require_admin(current_user)
 
-    news = (
-        db.query(func.count(NewsArticle.news_id))
-        .filter(NewsArticle.review_status == "pending")
-        .scalar()
-        or 0
-    )
+    # 新闻抓取后自动发布，不进入人工审核队列。
+    news = 0
     quotes = (
         db.query(func.count(EssayQuote.quote_id))
         .filter(EssayQuote.review_status == "pending")
@@ -56,15 +52,7 @@ def pending_count(
     )
 
     today_start = datetime.combine(datetime.now().date(), time.min)
-    news_today = (
-        db.query(func.count(NewsArticle.news_id))
-        .filter(
-            NewsArticle.review_status == "pending",
-            NewsArticle.create_time >= today_start,
-        )
-        .scalar()
-        or 0
-    )
+    news_today = 0
     quotes_today = (
         db.query(func.count(EssayQuote.quote_id))
         .filter(
@@ -94,12 +82,8 @@ def pending_count(
 
 
 def _pending_totals(db: Session) -> tuple[int, int, int]:
-    news = (
-        db.query(func.count(NewsArticle.news_id))
-        .filter(NewsArticle.review_status == "pending")
-        .scalar()
-        or 0
-    )
+    # 新闻自动发布，审核中心只统计金句和招考。
+    news = 0
     quotes = (
         db.query(func.count(EssayQuote.quote_id))
         .filter(EssayQuote.review_status == "pending")
@@ -168,10 +152,8 @@ def review_stats(
         or 0
     )
     today_new = (
-        db.query(func.count(NewsArticle.news_id))
-        .filter(NewsArticle.review_status == "pending", NewsArticle.create_time >= today_start)
-        .scalar()
-        or 0
+        # 新闻自动发布，不计入待办新增。
+        0
     ) + (
         db.query(func.count(EssayQuote.quote_id))
         .filter(EssayQuote.review_status == "pending", EssayQuote.create_time >= today_start)
@@ -218,33 +200,9 @@ def review_items(
     _require_admin(current_user)
     items: list[dict] = []
 
-    if type in ("all", "news"):
-        for news in (
-            db.query(NewsArticle)
-            .filter(NewsArticle.review_status == "pending")
-            .order_by(NewsArticle.create_time.desc())
-            .limit(limit)
-            .all()
-        ):
-            items.append(
-                {
-                    "type": "news",
-                    "id": news.news_id,
-                    "title": news.title,
-                    "summary": news.ai_summary or "",
-                    "summary_status": news.summary_status or "pending",
-                    "source": news.source,
-                    "url": news.url or "",
-                    "content": news.content or "",
-                    "exam_points": json.loads(news.ai_exam_points or "[]"),
-                    "ai_score": (
-                        round(news.ai_confidence * 100)
-                        if news.summary_status == "completed" and news.ai_confidence is not None
-                        else None
-                    ),
-                    "created_at": news.create_time.isoformat() if news.create_time else "",
-                }
-            )
+    if type == "news":
+        # 新闻抓取后自动发布，不再进入审核列表。
+        return {"total": 0, "items": []}
 
     if type in ("all", "quote"):
         for quote in (

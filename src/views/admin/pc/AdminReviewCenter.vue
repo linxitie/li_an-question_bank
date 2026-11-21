@@ -9,7 +9,7 @@
       <div>
         <p class="eyebrow">CONTENT OPERATIONS</p>
         <h1>审核中心</h1>
-        <p class="subtitle">聚合新闻、金句、招考待审内容，支持批量审核与 AI 评分筛选。</p>
+        <p class="subtitle">聚合金句、招考待审内容，支持批量审核与 AI 评分筛选。</p>
       </div>
       <div class="head-actions">
         <el-button :loading="loading" @click="loadAll">刷新</el-button>
@@ -86,7 +86,6 @@
     <section class="workspace">
       <div ref="queueEl" class="review-list-panel">
         <el-tabs v-model="activeType" class="type-tabs" @tab-change="onTabChange">
-          <el-tab-pane :label="`新闻 (${stats.pending_ratio.news})`" name="news" />
           <el-tab-pane :label="`金句 (${stats.pending_ratio.quotes})`" name="quote" />
           <el-tab-pane :label="`招考 (${stats.pending_ratio.jobs})`" name="job" />
         </el-tabs>
@@ -316,7 +315,7 @@ const minScore = ref(0);
 const selected = ref<string[]>([]);
 const reviewingKeys = ref<string[]>([]);
 const activeKey = ref('');
-const activeType = ref<ReviewType>('news');
+const activeType = ref<ReviewType>('quote');
 const detailVisible = ref(false);
 const detailItem = ref<ReviewItem | null>(null);
 const trendEl = ref<HTMLElement | null>(null);

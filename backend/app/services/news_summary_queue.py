@@ -19,14 +19,14 @@ logger = logging.getLogger(__name__)
 
 
 def pending_summary_query(db: Session, limit: int = 5):
-    """返回可由 worker 处理的新闻；不含已发布/已删除新闻。"""
+    """返回可由 worker 处理的新闻；新闻自动发布后不再依赖待审状态。"""
     size = max(1, min(limit, 50))
     return (
         db.query(NewsArticle)
         .filter(
             NewsArticle.summary_status.in_(("pending", "processing")),
-            NewsArticle.review_status.in_(("pending", "high_risk", "needs_changes")),
-            NewsArticle.status == 0,
+            NewsArticle.review_status == "published",
+            NewsArticle.status == 1,
             NewsArticle.deleted_at.is_(None),
         )
         .order_by(NewsArticle.news_id)

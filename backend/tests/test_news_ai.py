@@ -5,7 +5,7 @@ from app.services.news_ai_service import process_news
 from app.services.news_obsidian_export import export_news_board
 
 
-def _news(db, title="公安新闻", content="这是一篇用于测试的公安新闻正文。" * 5, status="pending"):
+def _news(db, title="公安新闻", content="这是一篇用于测试的公安新闻正文。" * 5, status="published"):
     news = NewsArticle(
         title=title,
         url="https://example.com/news/1",
@@ -14,7 +14,7 @@ def _news(db, title="公安新闻", content="这是一篇用于测试的公安�
         category_code="police_news",
         summary="摘要",
         content=content,
-        status=0,
+        status=1 if status == "published" else 0,
         review_status=status,
     )
     db.add(news)
@@ -42,7 +42,8 @@ def test_ai_process_with_fake_client(db_session):
     assert "枫桥经验" in news.ai_exam_points
     assert news.business_category == "公安要闻"
     assert news.ai_status == "ok"
-    assert news.review_status == "pending"
+    assert news.review_status == "published"
+    assert news.status == 1
 
 
 def test_ai_writes_business_and_region_tags(db_session):
@@ -79,12 +80,12 @@ def test_ai_rule_blocks_high_risk(db_session):
     )
     db_session.refresh(news)
     assert report["high_risk"] == 1
-    assert news.review_status == "high_risk"
+    assert news.review_status == "published"
     assert "暴恐" in news.ai_risk_flags
 
 
 def test_export_news_board(tmp_path, db_session):
-    news = _news(db_session)
+    news = _news(db_session, status="pending")
     process_news(
         db_session,
         limit=5,

@@ -12,8 +12,8 @@ def _news(db, news_id: int, title: str = "测试新闻", status: str = "processi
         source="test",
         content="这是一篇用于测试 AI 摘要队列的新闻正文。" * 5,
         summary=str(news_id),
-        status=0,
-        review_status="pending",
+        status=1,
+        review_status="published",
         summary_status=status,
     )
     db.add(news)
@@ -37,8 +37,8 @@ def test_summary_queue_completes_processing_news(db_session):
     assert report["processed"] == 1
     assert news.summary_status == "completed"
     assert news.ai_summary == "测试摘要"
-    assert news.review_status == "pending"
-    assert news.status == 0
+    assert news.review_status == "published"
+    assert news.status == 1
 
 
 def test_summary_queue_marks_failure(db_session):

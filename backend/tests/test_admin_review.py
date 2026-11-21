@@ -52,11 +52,11 @@ def test_pending_count_admin(client, db_session, admin_headers):
 
     assert response.status_code == 200
     assert response.json() == {
-        "news": 1,
+        "news": 0,
         "quotes": 1,
         "jobs": 1,
-        "total": 3,
-        "today_new": 3,
+        "total": 2,
+        "today_new": 2,
     }
 
 
@@ -73,9 +73,9 @@ def test_review_stats_and_items(client, db_session, admin_headers, auth_headers)
     data = stats.json()
     assert len(data["trend"]) == 7
     assert sum(day["added"] for day in data["trend"]) == 4
-    assert data["pending_ratio"]["total"] == 3
-    assert data["performance"]["remaining"] == 3
-    assert data["performance"]["estimated_minutes"] == 6
+    assert data["pending_ratio"]["total"] == 2
+    assert data["performance"]["remaining"] == 2
+    assert data["performance"]["estimated_minutes"] == 4
 
     items = client.get(
         "/api/v1/admin/review/items?type=all&min_ai_score=0&limit=20",
@@ -83,8 +83,8 @@ def test_review_stats_and_items(client, db_session, admin_headers, auth_headers)
     )
     assert items.status_code == 200
     payload = items.json()
-    assert payload["total"] == 3
-    assert {item["type"] for item in payload["items"]} == {"news", "quote", "job"}
+    assert payload["total"] == 2
+    assert {item["type"] for item in payload["items"]} == {"quote", "job"}
 
     student = client.get("/api/v1/admin/review/stats", headers=auth_headers)
     assert student.status_code == 403
