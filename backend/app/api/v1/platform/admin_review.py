@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ....core.database import get_db
 from ....core.security import get_current_user
 from ....models.models import (
+    ContentSource,
     EssayQuote,
     NewsArticle,
     NewsReview,
@@ -212,6 +213,14 @@ def review_items(
             .limit(limit)
             .all()
         ):
+            source_record = (
+                db.query(ContentSource)
+                .filter(
+                    ContentSource.content_type == "quote",
+                    ContentSource.content_id == quote.quote_id,
+                )
+                .first()
+            )
             items.append(
                 {
                     "type": "quote",
@@ -220,7 +229,7 @@ def review_items(
                     "summary": quote.content or "",
                     "summary_status": "completed",
                     "source": quote.source or "",
-                    "url": "",
+                    "url": source_record.url if source_record else "",
                     "content": quote.content or "",
                     "exam_points": [quote.category] if quote.category else [],
                     "ai_score": round(quote.quality_score) if quote.quality_score is not None else None,
