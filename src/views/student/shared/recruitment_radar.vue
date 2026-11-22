@@ -209,6 +209,22 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { apiClient } from '@/services/api/client';
 
+interface MatchReason {
+  field: string;
+  label: string;
+  result: 'pass' | 'risk' | 'fail';
+  required: string;
+  actual: string;
+  message: string;
+}
+
+interface JobMatch {
+  level: 'green' | 'yellow' | 'red';
+  score: number;
+  reasons: MatchReason[];
+  disclaimer: string;
+}
+
 interface JobItem {
   post_id: number;
   recruitment_id: number | null;
@@ -227,6 +243,10 @@ interface JobItem {
   registration_end: string;
   official_url: string;
   plan_count: number;
+  match?: JobMatch | null;
+  match_score?: number | null;
+  match_level?: string | null;
+  match_reasons?: MatchReason[];
 }
 
 const items = ref<JobItem[]>([]);

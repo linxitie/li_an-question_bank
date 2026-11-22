@@ -26,6 +26,7 @@ from ....models.models import (
     UserJobTask,
     UserProfile,
 )
+from ....services.recruitment_match_service import match_job
 
 router = APIRouter(prefix="/api/recruitment", tags=["招考雷达"])
 
@@ -147,6 +148,24 @@ def _post_dict(post: PolicePost, announcement: RecruitmentInfo | None = None) ->
     }
 
 
+def _match_payload(profile: UserProfile | None, post: PolicePost) -> dict[str, Any]:
+    """把匹配对象同时展开为顶层字段，兼容旧前端。"""
+    if profile is None:
+        return {
+            "match": None,
+            "match_score": None,
+            "match_level": None,
+            "match_reasons": [],
+        }
+    result = match_job(profile, post)
+    return {
+        "match": result,
+        "match_score": result["score"],
+        "match_level": result["level"],
+        "match_reasons": result["reasons"],
+    }
+
+
 def _parse_date(value: str | None) -> datetime | None:
     matches = re.findall(r"20\d{2}[-/年]\d{1,2}[-/月]\d{1,2}", value or "")
     if not matches:
@@ -241,8 +260,10 @@ async def radar(
     keyword: str = Query("", max_length=100),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=50),
+    current_user: SysUser | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
+    profile = _profile(db, current_user.user_id) if current_user else None
     query = db.query(PolicePost).filter(
         PolicePost.status == 1,
         PolicePost.parse_status == "parsed",
@@ -282,7 +303,11 @@ async def radar(
         .filter(RecruitmentInfo.recruitment_id.in_(rec_ids))
         .all()
     } if rec_ids else {}
-    items = [_post_dict(post, rec_map.get(post.recruitment_id)) for post in rows]
+    items = []
+    for post in rows:
+        item = _post_dict(post, rec_map.get(post.recruitment_id))
+        item.update(_match_payload(profile, post))
+        items.append(item)
     total = len(items)
     start = (page - 1) * page_size
     return {
@@ -296,6 +321,7 @@ async def radar(
 @router.get("/jobs/{post_id}")
 async def job_detail(
     post_id: int,
+    current_user: SysUser | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
     post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
@@ -306,7 +332,27 @@ async def job_detail(
         .filter(RecruitmentInfo.recruitment_id == post.recruitment_id)
         .first()
     )
-    return _post_dict(post, rec)
+    profile = _profile(db, current_user.user_id) if current_user else None
+    item = _post_dict(post, rec)
+    item.update(_match_payload(profile, post))
+    return item
+
+
+@router.get("/jobs/{post_id}/match")
+async def job_match(
+    post_id: int,
+    current_user: SysUser | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    if post is None:
+        raise HTTPException(status_code=404, detail="职位不存在")
+    profile = _profile(db, current_user.user_id) if current_user else None
+    return {
+        "post_id": post.post_id,
+        "job_name": post.job_name or "",
+        **_match_payload(profile, post),
+    }
 
 
 @router.get("/jobs/{post_id}/timeline")
