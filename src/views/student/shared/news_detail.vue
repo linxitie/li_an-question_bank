@@ -1,11 +1,36 @@
 <template>
-  <div class="news-detail-page">
+  <div
+    class="news-detail-page"
+    :class="[`reader-theme-${readerTheme}`, `reader-size-${readerFont}`]">
+    <div class="reader-progress" aria-hidden="true">
+      <span :style="{ width: `${progress}%` }"></span>
+    </div>
+
     <header class="detail-head">
       <button class="back-btn" type="button" aria-label="返回" @click="goBack">
         ←
       </button>
       <h1>新闻详情</h1>
     </header>
+
+    <div v-if="item" class="reader-toolbar" role="toolbar" aria-label="阅读设置">
+      <span class="reader-toolbar__time">{{ readingMinutes }} 分钟阅读</span>
+      <span class="reader-toolbar__divider"></span>
+      <div class="reader-font-switch" aria-label="正文字号">
+        <button
+          v-for="option in fontOptions"
+          :key="option.value"
+          type="button"
+          :class="{ active: readerFont === option.value }"
+          :aria-pressed="readerFont === option.value"
+          @click="setReaderFont(option.value)">
+          {{ option.label }}
+        </button>
+      </div>
+      <button type="button" class="reader-theme-btn" @click="toggleReaderTheme">
+        {{ readerTheme === 'dark' ? '☀ 浅色' : '☾ 深色' }}
+      </button>
+    </div>
 
     <div v-if="error" class="state error">
       <p>{{ error }}</p>
@@ -159,7 +184,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
@@ -198,6 +223,45 @@ const noteText = ref('');
 const highlightColor = ref('#FFD700');
 const lineStyle = ref('wavy');
 const colors = ['#FFD700', '#4CAF50', '#2196F3', '#EF4444', '#8B5CF6'];
+const readerTheme = ref<'light' | 'dark'>('light');
+const readerFont = ref<'sm' | 'md' | 'lg'>('md');
+const progress = ref(0);
+const fontOptions = [
+  { value: 'sm' as const, label: '小' },
+  { value: 'md' as const, label: '中' },
+  { value: 'lg' as const, label: '大' }
+];
+
+const readingMinutes = computed(() => {
+  const text = String(item.value?.content || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\[\[IMG:\d+\]\]/g, '')
+    .trim();
+  return Math.max(1, Math.ceil(text.length / 420));
+});
+
+function updateProgress(): void {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  progress.value = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+}
+
+function setReaderFont(value: 'sm' | 'md' | 'lg'): void {
+  readerFont.value = value;
+  try {
+    localStorage.setItem('news-reader-font', value);
+  } catch {
+    // 忽略隐私模式下的存储异常
+  }
+}
+
+function toggleReaderTheme(): void {
+  readerTheme.value = readerTheme.value === 'dark' ? 'light' : 'dark';
+  try {
+    localStorage.setItem('news-reader-theme', readerTheme.value);
+  } catch {
+    // 忽略隐私模式下的存储异常
+  }
+}
 
 const displayImages = computed(() =>
   dedupeNewsImages(item.value?.images || [])
@@ -267,6 +331,8 @@ async function load(): Promise<void> {
     if (item.value) {
       await fetchNotes(item.value.id);
       await loadClips();
+      await nextTick();
+      updateProgress();
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '新闻加载失败';
@@ -477,12 +543,23 @@ async function toggleFavorite(): Promise<void> {
 }
 
 onMounted(() => {
+  try {
+    const savedFont = localStorage.getItem('news-reader-font');
+    const savedTheme = localStorage.getItem('news-reader-theme');
+    if (savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg') readerFont.value = savedFont;
+    if (savedTheme === 'dark' || savedTheme === 'light') readerTheme.value = savedTheme;
+  } catch {
+    // 忽略隐私模式下的存储异常
+  }
   document.addEventListener('selectionchange', handleSelectionChange);
+  window.addEventListener('scroll', updateProgress, { passive: true });
+  updateProgress();
   void load();
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('selectionchange', handleSelectionChange);
+  window.removeEventListener('scroll', updateProgress);
 });
 </script>
 
@@ -962,5 +1039,383 @@ onBeforeUnmount(() => {
 }
 .related-question {
   margin: 12px 0 6px;
+}
+
+/* 沉浸式阅读主题 */
+.news-detail-page {
+  --reader-bg: #f3f0e9;
+  --reader-surface: #fffdf8;
+  --reader-text: #29332e;
+  --reader-muted: #7f8a83;
+  --reader-border: #e8e2d6;
+  --reader-accent: #2f5d50;
+  max-width: 1040px;
+  padding: 28px 24px 88px;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(214, 198, 161, 0.18), transparent 34%),
+    var(--reader-bg);
+  color: var(--reader-text);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+.reader-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: 3px;
+  background: transparent;
+}
+
+.reader-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2f5d50, #c8763f);
+  box-shadow: 0 0 12px rgba(200, 118, 63, 0.45);
+  transition: width 0.12s linear;
+}
+
+.detail-head {
+  width: 800px;
+  max-width: 100%;
+  margin: 0 auto 14px;
+}
+
+.detail-card {
+  max-width: 800px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 42px 54px 52px;
+  border: 1px solid var(--reader-border);
+  border-radius: 20px;
+  background: var(--reader-surface);
+  box-shadow: 0 18px 55px rgba(45, 54, 45, 0.08);
+  transition: background 0.3s ease, border-color 0.3s ease;
+}
+
+.title-row h2 {
+  color: var(--reader-text);
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+
+.meta {
+  color: var(--reader-muted);
+}
+
+.back-btn,
+.detail-head h1,
+.source-link {
+  color: var(--reader-accent);
+}
+
+.detail-head h1 {
+  color: var(--reader-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+
+.reader-toolbar {
+  position: sticky;
+  top: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 20px;
+  padding: 7px 9px;
+  border: 1px solid var(--reader-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--reader-surface) 84%, transparent);
+  box-shadow: 0 8px 26px rgba(29, 42, 34, 0.09);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--reader-muted);
+  font-size: 12px;
+}
+
+.reader-toolbar__time {
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.reader-toolbar__divider {
+  width: 1px;
+  height: 18px;
+  background: var(--reader-border);
+}
+
+.reader-font-switch {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--reader-text) 6%, transparent);
+}
+
+.reader-font-switch button {
+  width: 28px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--reader-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.reader-font-switch button.active {
+  background: var(--reader-surface);
+  color: var(--reader-text);
+  box-shadow: 0 2px 7px rgba(30, 40, 32, 0.12);
+}
+
+.reader-theme-btn {
+  padding: 6px 10px;
+  border: 1px solid var(--reader-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--reader-text);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.content {
+  margin-top: 28px;
+  color: var(--reader-text);
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 17px;
+  line-height: 1.95;
+  letter-spacing: 0.02em;
+  text-align: justify;
+  text-justify: inter-ideograph;
+}
+
+.content :deep(p) {
+  margin: 0 0 1.35em;
+}
+
+.content :deep(p:first-of-type::first-letter) {
+  float: left;
+  margin: 0.08em 0.12em 0 0;
+  color: var(--reader-accent);
+  font-size: 3.1em;
+  line-height: 0.9;
+  font-weight: 700;
+}
+
+.content :deep(h2),
+.content :deep(h3) {
+  margin: 1.6em 0 0.65em;
+  color: var(--reader-text);
+  font-family: inherit;
+}
+
+.content :deep(blockquote) {
+  margin: 1.4em 0;
+  padding: 0.8em 1.1em;
+  border-left: 3px solid var(--reader-accent);
+  background: color-mix(in srgb, var(--reader-text) 5%, transparent);
+  color: var(--reader-muted);
+}
+
+.content :deep(img),
+.images img {
+  display: block;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin: 1.6em auto;
+  border-radius: 12px;
+  object-fit: contain;
+  box-shadow: 0 8px 24px rgba(35, 44, 37, 0.1);
+}
+
+.images {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 100%;
+}
+
+.images img {
+  width: 100%;
+  margin: 0;
+}
+
+.images img:only-child {
+  grid-column: 1 / -1;
+}
+
+.reader-size-sm .content {
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+.reader-size-md .content {
+  font-size: 17px;
+  line-height: 1.95;
+}
+
+.reader-size-lg .content {
+  font-size: 19px;
+  line-height: 2.05;
+}
+
+.reader-theme-dark {
+  --reader-bg: #101713;
+  --reader-surface: #18211c;
+  --reader-text: #e4ebe5;
+  --reader-muted: #99a89f;
+  --reader-border: #2d3b33;
+  --reader-accent: #91c5ad;
+  background:
+    radial-gradient(circle at 85% 0%, rgba(73, 110, 88, 0.2), transparent 35%),
+    var(--reader-bg);
+}
+
+.reader-theme-dark .detail-card {
+  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.24);
+}
+
+.reader-theme-dark .meta-tag {
+  background: #22352b;
+  color: #a7d3bd;
+}
+
+.reader-theme-dark .meta-tag--region {
+  background: #26302b;
+  color: #a4b4aa;
+}
+
+.reader-theme-dark .fav-btn {
+  border-color: var(--reader-border);
+  background: #1e2a23;
+  color: var(--reader-muted);
+}
+
+.reader-theme-dark .fav-btn.active {
+  border-color: #8d684e;
+  background: #34251d;
+  color: #e0a174;
+}
+
+.reader-theme-dark .ai-panel,
+.reader-theme-dark .note-item,
+.reader-theme-dark .clip-item {
+  border-color: var(--reader-border);
+  background: #1d2922;
+  color: var(--reader-text);
+}
+
+.reader-theme-dark :deep(.news-ai-card) {
+  border-color: var(--reader-border);
+  background: #1d2922;
+  color: var(--reader-text);
+}
+
+.reader-theme-dark :deep(.ai-section h3),
+.reader-theme-dark :deep(.ai-summary),
+.reader-theme-dark :deep(.exam-point-list li) {
+  color: var(--reader-text);
+}
+
+.reader-theme-dark :deep(.ai-section) {
+  border-bottom-color: var(--reader-border);
+}
+
+.reader-theme-dark :deep(.exam-point-list li) {
+  background: #22352b;
+}
+
+.reader-theme-dark :deep(.entity-tag) {
+  border-color: var(--reader-border);
+  background: #22352b;
+  color: #b8c9c0;
+}
+
+.reader-theme-dark .ai-block p,
+.reader-theme-dark .ai-block ul,
+.reader-theme-dark .note-item p,
+.reader-theme-dark .note-item blockquote,
+.reader-theme-dark .clip-item blockquote {
+  color: var(--reader-text);
+}
+
+.reader-theme-dark .selection-menu {
+  border-color: var(--reader-border);
+  background: #1b2720;
+}
+
+@media (max-width: 900px) {
+  .detail-card {
+    padding: 32px 32px 42px;
+  }
+
+  .title-row h2 {
+    font-size: 30px;
+  }
+}
+
+@media (max-width: 640px) {
+  .news-detail-page {
+    width: 100%;
+    padding: 0 0 60px;
+    background: var(--reader-bg);
+  }
+
+  .detail-head {
+    padding: 12px 16px 0;
+    margin-bottom: 8px;
+  }
+
+  .detail-card {
+    width: 100%;
+    max-width: none;
+    padding: 24px 18px 42px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .reader-toolbar {
+    top: 8px;
+    margin: 8px 14px 18px auto;
+    padding: 5px 7px;
+  }
+
+  .reader-toolbar__time {
+    display: none;
+  }
+
+  .title-row h2 {
+    font-size: 26px;
+    line-height: 1.45;
+  }
+
+  .content {
+    margin-top: 22px;
+    font-size: 17px;
+    line-height: 1.9;
+    letter-spacing: 0;
+  }
+
+  .content :deep(p:first-of-type::first-letter) {
+    font-size: 2.7em;
+  }
+
+  .images {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

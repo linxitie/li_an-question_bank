@@ -1,5 +1,10 @@
 <template>
-  <div class="mobile-news-page">
+  <div
+    class="mobile-news-page"
+    :class="currentNews ? [`reader-theme-${readerTheme}`, `reader-size-${readerFont}`] : []">
+    <div v-if="currentNews" class="reader-progress" aria-hidden="true">
+      <span :style="{ width: `${progress}%` }"></span>
+    </div>
     <!-- 顶部导航 -->
     <header class="topbar">
       <button class="back-btn" @click="goBack" aria-label="返回">←</button>
@@ -121,6 +126,23 @@
 
     <!-- 新闻详情 -->
     <main v-else-if="currentNews" class="news-detail">
+      <div class="reader-toolbar" role="toolbar" aria-label="阅读设置">
+        <span class="reader-toolbar__time">{{ readingMinutes }} 分钟</span>
+        <div class="reader-font-switch" aria-label="正文字号">
+          <button
+            v-for="option in fontOptions"
+            :key="option.value"
+            type="button"
+            :class="{ active: readerFont === option.value }"
+            :aria-pressed="readerFont === option.value"
+            @click="setReaderFont(option.value)">
+            {{ option.label }}
+          </button>
+        </div>
+        <button type="button" class="reader-theme-btn" @click="toggleReaderTheme">
+          {{ readerTheme === 'dark' ? '☀' : '☾' }}
+        </button>
+      </div>
       <h2 class="detail-title">{{ currentNews.title }}</h2>
       <div class="detail-meta">
         {{ currentNews.source || '' }} ·
@@ -344,6 +366,45 @@ const noteInputVisible = ref(false);
 const noteText = ref('');
 
 const colors = ['#FFD700', '#4CAF50', '#2196F3', '#EF4444', '#8B5CF6'];
+const readerTheme = ref<'light' | 'dark'>('light');
+const readerFont = ref<'sm' | 'md' | 'lg'>('md');
+const progress = ref(0);
+const fontOptions = [
+  { value: 'sm' as const, label: '小' },
+  { value: 'md' as const, label: '中' },
+  { value: 'lg' as const, label: '大' }
+];
+
+const readingMinutes = computed(() => {
+  const text = String(currentNews.value?.content || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\[\[IMG:\d+\]\]/g, '')
+    .trim();
+  return Math.max(1, Math.ceil(text.length / 420));
+});
+
+const updateProgress = () => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  progress.value = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+};
+
+const setReaderFont = (value: 'sm' | 'md' | 'lg') => {
+  readerFont.value = value;
+  try {
+    localStorage.setItem('news-reader-font', value);
+  } catch {
+    // 忽略隐私模式下的存储异常
+  }
+};
+
+const toggleReaderTheme = () => {
+  readerTheme.value = readerTheme.value === 'dark' ? 'light' : 'dark';
+  try {
+    localStorage.setItem('news-reader-theme', readerTheme.value);
+  } catch {
+    // 忽略隐私模式下的存储异常
+  }
+};
 
 const hasInlineMarkers = computed(() => {
   const c = currentNews.value && currentNews.value.content;
@@ -702,8 +763,18 @@ const renderNoteStyle = (note: any) => {
 };
 
 onMounted(() => {
+  try {
+    const savedFont = localStorage.getItem('news-reader-font');
+    const savedTheme = localStorage.getItem('news-reader-theme');
+    if (savedFont === 'sm' || savedFont === 'md' || savedFont === 'lg') readerFont.value = savedFont;
+    if (savedTheme === 'dark' || savedTheme === 'light') readerTheme.value = savedTheme;
+  } catch {
+    // 忽略隐私模式下的存储异常
+  }
   // 文档级选区监听：触屏划线唯一可靠入口
   document.addEventListener('selectionchange', handleSelectionChange);
+  window.addEventListener('scroll', updateProgress, { passive: true });
+  updateProgress();
   const id = route.params.id;
   if (id) {
     // 直接打开指定新闻详情（同样经详情端点上报阅读）
@@ -712,6 +783,7 @@ onMounted(() => {
       if (detail) {
         await fetchNotes(detail.id);
         await loadClips();
+        updateProgress();
       }
     })();
   } else {
@@ -722,6 +794,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('selectionchange', handleSelectionChange);
+  window.removeEventListener('scroll', updateProgress);
 });
 </script>
 
@@ -1270,5 +1343,290 @@ mark {
 }
 .related-question {
   margin: 12px 0 6px;
+}
+
+/* 移动端沉浸式阅读 */
+.mobile-news-page {
+  --reader-bg: #f4f1ea;
+  --reader-surface: #fffdf8;
+  --reader-text: #29332e;
+  --reader-muted: #7f8a83;
+  --reader-border: #e8e2d6;
+  --reader-accent: #2f5d50;
+  background: var(--reader-bg);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+.reader-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  height: 3px;
+}
+.reader-progress span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2f5d50, #c8763f);
+  box-shadow: 0 0 10px rgba(200, 118, 63, 0.45);
+  transition: width 0.12s linear;
+}
+.reader-toolbar {
+  position: sticky;
+  top: 52px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 18px auto;
+  padding: 5px 7px;
+  border: 1px solid var(--reader-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--reader-surface) 86%, transparent);
+  box-shadow: 0 6px 18px rgba(30, 40, 32, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--reader-muted);
+  font-size: 11px;
+}
+.reader-toolbar__time {
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.reader-font-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--reader-text) 6%, transparent);
+}
+.reader-font-switch button {
+  width: 25px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--reader-muted);
+  font-size: 11px;
+}
+.reader-font-switch button.active {
+  background: var(--reader-surface);
+  color: var(--reader-text);
+  box-shadow: 0 2px 6px rgba(30, 40, 32, 0.12);
+}
+.reader-theme-btn {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--reader-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--reader-text);
+  font-size: 14px;
+  line-height: 1;
+}
+.news-detail {
+  width: 100%;
+  max-width: 760px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 22px 18px 96px;
+  background: var(--reader-surface);
+  transition: background 0.3s ease;
+}
+.detail-title {
+  color: var(--reader-text);
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 27px;
+  line-height: 1.42;
+  letter-spacing: 0.01em;
+}
+.detail-meta {
+  color: var(--reader-muted);
+  border-bottom-color: var(--reader-border);
+}
+.detail-tag {
+  background: color-mix(in srgb, var(--reader-accent) 12%, transparent);
+  color: var(--reader-accent);
+}
+.detail-favorite {
+  color: var(--reader-muted);
+}
+.detail-favorite.active {
+  color: #c8763f;
+}
+.detail-content {
+  color: var(--reader-text);
+  font-family: 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 17px;
+  line-height: 1.92;
+  text-align: justify;
+  text-justify: inter-ideograph;
+}
+.detail-content :deep(p) {
+  margin: 0 0 1.3em;
+  color: var(--reader-text);
+  font-size: inherit;
+  line-height: inherit;
+  text-indent: 2em;
+}
+.detail-content :deep(p:first-of-type) {
+  text-indent: 0;
+}
+.detail-content :deep(p:first-of-type::first-letter) {
+  float: left;
+  margin: 0.08em 0.12em 0 0;
+  color: var(--reader-accent);
+  font-size: 3em;
+  line-height: 0.9;
+  font-weight: 700;
+}
+.detail-content :deep(h2),
+.detail-content :deep(h3) {
+  color: var(--reader-text);
+  font-family: inherit;
+}
+.detail-content :deep(blockquote) {
+  margin: 1.4em 0;
+  padding: 0.8em 1em;
+  border-left: 3px solid var(--reader-accent);
+  background: color-mix(in srgb, var(--reader-text) 5%, transparent);
+  color: var(--reader-muted);
+}
+.detail-content :deep(.inline-img),
+.detail-images img {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: auto;
+  margin: 1.4em auto;
+  border-radius: 12px;
+  object-fit: contain;
+  box-shadow: 0 7px 20px rgba(35, 44, 37, 0.1);
+}
+.detail-images {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 100%;
+}
+.detail-images img {
+  width: 100%;
+  margin: 0;
+}
+.detail-images img:only-child {
+  grid-column: 1 / -1;
+}
+.reader-size-sm .detail-content {
+  font-size: 15px;
+  line-height: 1.9;
+}
+.reader-size-md .detail-content {
+  font-size: 17px;
+  line-height: 1.92;
+}
+.reader-size-lg .detail-content {
+  font-size: 19px;
+  line-height: 2.02;
+}
+.reader-theme-dark {
+  --reader-bg: #101713;
+  --reader-surface: #18211c;
+  --reader-text: #e4ebe5;
+  --reader-muted: #99a89f;
+  --reader-border: #2d3b33;
+  --reader-accent: #91c5ad;
+  background: var(--reader-bg);
+}
+.reader-theme-dark .topbar {
+  border-bottom-color: var(--reader-border);
+  background: #141d18;
+}
+.reader-theme-dark .title,
+.reader-theme-dark .back-btn,
+.reader-theme-dark .fav-link,
+.reader-theme-dark .spacer {
+  color: #dce7df;
+}
+.reader-theme-dark .detail-meta {
+  color: var(--reader-muted);
+}
+.reader-theme-dark .detail-tag {
+  background: #22352b;
+  color: #a7d3bd;
+}
+.reader-theme-dark .detail-tag--region {
+  background: #26302b;
+  color: #a4b4aa;
+}
+.reader-theme-dark .ai-panel {
+  border-color: var(--reader-border);
+  background: #1d2922;
+}
+.reader-theme-dark :deep(.news-ai-card) {
+  border-color: var(--reader-border);
+  background: #1d2922;
+  color: var(--reader-text);
+}
+.reader-theme-dark :deep(.ai-section) {
+  border-bottom-color: var(--reader-border);
+}
+.reader-theme-dark :deep(.ai-section h3),
+.reader-theme-dark :deep(.ai-summary),
+.reader-theme-dark :deep(.exam-point-list li) {
+  color: var(--reader-text);
+}
+.reader-theme-dark :deep(.exam-point-list li) {
+  background: #22352b;
+}
+.reader-theme-dark :deep(.entity-tag) {
+  border-color: var(--reader-border);
+  background: #22352b;
+  color: #b8c9c0;
+}
+.reader-theme-dark .ai-block p,
+.reader-theme-dark .ai-block ul {
+  color: var(--reader-text);
+}
+.reader-theme-dark .ai-empty {
+  border-color: var(--reader-border);
+  background: #1d2922;
+  color: var(--reader-muted);
+}
+.reader-theme-dark .note-item,
+.reader-theme-dark .clip-item {
+  background: #1d2922;
+}
+.reader-theme-dark .note-item p,
+.reader-theme-dark .note-quote,
+.reader-theme-dark .clip-item blockquote {
+  color: var(--reader-text);
+}
+.reader-theme-dark .selection-menu {
+  background: #24382d;
+}
+@media (min-width: 768px) {
+  .news-detail {
+    margin: 20px auto;
+    border-radius: 18px;
+    box-shadow: 0 16px 45px rgba(29, 42, 34, 0.1);
+  }
+}
+@media (max-width: 420px) {
+  .news-detail {
+    padding: 18px 16px 92px;
+  }
+  .detail-title {
+    font-size: 24px;
+  }
+  .reader-toolbar__time {
+    display: none;
+  }
+  .detail-images {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
