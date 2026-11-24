@@ -1,7 +1,16 @@
 <template>
   <div class="mc-page">
     <header class="mc-head">
-      <h1>创建卡片</h1>
+      <div class="mc-head-row">
+        <h1>创建卡片</h1>
+        <!-- P2（2026-11-22）：上传页也挂同一份格式说明，学生不用猜表头怎么写 -->
+        <MaterialFormatHelp
+          label="卡片上传格式说明"
+          title="卡片上传说明"
+          subtitle="逐张创建保存即公开；Excel 批量导入先进待审队列，管理员上架后才公开"
+          only="card"
+        />
+      </div>
       <p class="mc-sub">
         学生端两种建卡方式并存：<b>逐张创建</b>（人工填写，保存即公开展示，免审批）与
         <b>Excel 批量导入</b>（表格一次多行，提交后进待审队列，管理员上架后公开）。
@@ -127,6 +136,7 @@ import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import CardCreateForm from '@/components/materials/CardCreateForm.vue';
+import MaterialFormatHelp from '@/components/materials/MaterialFormatHelp.vue';
 
 type Tab = 'manual' | 'excel';
 
@@ -506,5 +516,14 @@ const submitExcel = async () => {
   button {
     min-height: 44px;
   }
+}
+</style>
+
+<style scoped>
+/* P2（2026-11-22）：标题行右侧放「?」说明 */
+.mc-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 </style>

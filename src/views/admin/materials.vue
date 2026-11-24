@@ -20,6 +20,8 @@
         <button class="adm-btn adm-btn--line" :disabled="loading" @click="cardXlsxOpen = true">
           卡片导入（xlsx）
         </button>
+        <!-- P2（2026-11-22）：三个导入入口共用一个「?」格式说明，避免各写一份说明漂移 -->
+        <MaterialFormatHelp label="导入格式说明（卡片 / 讲义 / 试卷）" />
         <!-- S2（2026-11-12）：手写文章/讲义正文、卡片正反面 —— 旧版「＋新建资料」的替代 -->
         <button class="adm-btn" :disabled="loading" @click="openEditor()">＋ 新建资料</button>
       </template>
@@ -508,7 +510,8 @@ import {
   ParseDraftDrawer,
   AnswerDraftDrawer,
   CardXlsxImportDialog,
-  MaterialEditorDialog
+  MaterialEditorDialog,
+  MaterialFormatHelp
 } from '@/components/admin';
 import {
   MATERIAL_PLACEMENTS,

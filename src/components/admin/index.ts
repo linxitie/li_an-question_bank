@@ -36,3 +36,6 @@ export { default as AnswerDraftDrawer } from './AnswerDraftDrawer.vue';
 export { default as CardXlsxImportDialog } from './CardXlsxImportDialog.vue';
 // S2（2026-11-12）：手写资料弹窗（文章/讲义富文本正文、卡片正反面；旧版「＋新建资料」的替代）
 export { default as MaterialEditorDialog } from './MaterialEditorDialog.vue';
+
+// P2（2026-11-22）：资料导入/上传的「格式说明」浮层，管理端与学生端共用
+export { default as MaterialFormatHelp } from '../materials/MaterialFormatHelp.vue';

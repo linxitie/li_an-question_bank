@@ -11,6 +11,18 @@
       <div class="mp-title">
         <h1>{{ theme.label }} · 备考资料</h1>
         <p class="mp-sub">讲义看原件，试卷给原卷；能不能在线考，看它有没有投到「考试」页。</p>
+        <!-- P2（2026-11-22）：学生端补上传入口（后端 /my/upload 早已为学生准备：待审 + 配额） -->
+        <div class="mp-upload-row">
+          <button class="mp-upload" type="button" @click="go('/materials/upload')">
+            ＋ 上传我的卡片
+          </button>
+          <MaterialFormatHelp
+            label="上传格式说明"
+            title="上传卡片说明"
+            subtitle="学生可以逐张建卡，也可以整表导入；导入的卡片先进待审队列，管理员上架后才公开展示"
+            only="card"
+          />
+        </div>
       </div>
       <nav class="mp-tabs">
         <button
@@ -260,6 +272,7 @@ import {
   type LibrarySubject,
   type MaterialFileItem
 } from '@/modules/library/api';
+import MaterialFormatHelp from '@/components/materials/MaterialFormatHelp.vue';
 import { sanitizeHtml } from '@/utils/questionRender';
 import {
   COLLAPSED,
@@ -959,5 +972,35 @@ onMounted(loadAll);
   .mp-cards {
     grid-template-columns: 1fr;
   }
+}
+</style>
+
+<style scoped>
+/* P2（2026-11-22）：学生端资料页「上传我的卡片」动作行。
+   颜色走 var(--c)（本页三科主题色）并带 fallback，后续做主题对齐时只改这一处。 */
+.mp-upload-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mp-upload {
+  border: 1px solid var(--c, #2c58be);
+  background: var(--c, #2c58be);
+  color: #fff;
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.mp-upload:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(44, 88, 190, 0.22);
+}
+@media (max-width: 640px) {
+  .mp-upload { padding: 7px 12px; font-size: 13px; }
 }
 </style>
