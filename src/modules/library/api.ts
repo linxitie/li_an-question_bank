@@ -675,6 +675,56 @@ async function fetchAuthedBlob(url: string, signal?: AbortSignal): Promise<Blob>
   return res.blob();
 }
 
+// ==================== 上传前临时预览（P1-d/P1-e，2026-11-24）====================
+//
+// 为什么不能用 `/files/{id}/docx`：文件还没入库，没有 file_id。
+// 后端为此开了 `POST /api/materials/admin/preview/tmp`：收 multipart，落临时目录，
+// 当场解析返回，**不写任何表**，1 小时后自动清理。
+
+/** 上传前临时预览的返回体（与正式预览契约同形，便于复用同一个渲染器） */
+export interface MaterialTmpPreview {
+  token: string;
+  file_name: string;
+  ext: string;
+  /** 字节 */
+  size: number;
+  /** `docx` / `pdf` */
+  kind: string;
+  pages: number | null;
+  pages_source: string | null;
+  page_count?: number | null;
+  page_url?: string;
+  /** 带 `{page_no}` 占位符的页图地址模板 */
+  page_url_tpl?: string;
+  expires_in?: number;
+  /** docx 才有 */
+  html?: string;
+  word_count?: number | null;
+  chapters?: MaterialChapter[];
+  /** 解析不了时后端给的人话（此时不该报错，只是没得看） */
+  notice?: string;
+}
+
+/** 上传前预览一个本地文件（docx/pdf，≤10MB） */
+export async function previewMaterialFileTmp(file: File): Promise<MaterialTmpPreview> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await libraryClient.request<MaterialTmpPreview>({
+    url: '/api/materials/admin/preview/tmp',
+    method: 'POST',
+    baseURL: '',
+    data: form,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000
+  });
+  return res.data;
+}
+
+/** 临时预览的 PDF 第 n 页地址（要带 token，用 `fetchAuthedDataUrl()` 取） */
+export function materialTmpPageUrl(token: string, pageNo: number): string {
+  return `/api/materials/admin/preview/tmp/${token}/pdf/page/${pageNo}`;
+}
+
 /**
  * 批量导入：单个文件的上传结果（B2，2026-11-07）。
  *

@@ -50,7 +50,11 @@
                   {{ g.kind === 'pair' ? '合并 1 条' : '1 条' }}
                 </span>
                 <span class="mbu-group__name">{{ g.primary.name }}</span>
-                <span v-if="g.attachment" class="mbu-group__attach">+ 附件 {{ g.attachment.name }}</span>
+                <button class="mbu-preview" type="button" :disabled="running" @click="openPreviewByName(g.primary.name)">预览</button>
+                <template v-if="g.attachment">
+                  <span class="mbu-group__attach">+ 附件 {{ g.attachment.name }}</span>
+                  <button class="mbu-preview" type="button" :disabled="running" @click="openPreviewByName(g.attachment.name)">预览</button>
+                </template>
                 <span class="mbu-group__size">{{ humanBytes(g.primary.size + (g.attachment?.size || 0)) }}</span>
               </div>
             </div>
@@ -150,6 +154,9 @@
           </button>
         </footer>
       </section>
+
+      <!-- P1-d（2026-11-24）：选中文件即可逐条预览，走临时预览端点，不落库 -->
+      <MaterialUploadPreview :open="previewOpen" :file="previewFile" @close="previewOpen = false" />
     </div>
   </Teleport>
 </template>
@@ -170,6 +177,7 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import MaterialUploadPreview from '@/components/materials/MaterialUploadPreview.vue';
 import { uploadMaterialFile, type LibrarySubject } from '@/modules/library/api';
 import { MATERIAL_PLACEMENTS } from '@/modules/library/materialTypes';
 import {
@@ -218,6 +226,26 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const picked = ref<File[]>([]);
 const rows = ref<QueueRow[]>([]);
 const running = ref(false);
+
+/** P1-d：上传前预览（本地 File → `/admin/preview/tmp`，不落库） */
+const previewOpen = ref(false);
+const previewFile = ref<File | null>(null);
+
+/**
+ * 点某条文件名后的「预览」：把该文件交给临时预览弹窗。
+ *
+ * 分组数据（`PickedFile`）只带 name/size、不带 File 引用，所以按文件名回查 `picked`；
+ * 回查不到（用户又改了选择）就给一句提示，不静默失败。
+ */
+function openPreviewByName(name: string): void {
+  const file = picked.value.find((x) => x.name === name);
+  if (!file) {
+    ElMessage.warning('找不到该文件，请重新选择');
+    return;
+  }
+  previewFile.value = file;
+  previewOpen.value = true;
+}
 
 const form = reactive({
   subject: 'gongzhuan' as LibrarySubject,
@@ -494,6 +522,21 @@ defineExpose({ buildRows });
 .mbu-group__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mbu-group__attach { color: var(--adm-text-weak); }
 .mbu-group__size { flex-shrink: 0; color: var(--adm-text-weak); }
+/* P1-d：每条文件名后的「预览」小按钮（上传前就能看内容） */
+.mbu-preview {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--adm-primary);
+  border-radius: var(--adm-r-tag);
+  background: var(--adm-primary-weak, #eef1fe);
+  color: var(--adm-primary);
+  font-family: var(--adm-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mbu-preview:hover:not(:disabled) { background: var(--adm-primary); color: #fff; }
+.mbu-preview:disabled { opacity: 0.5; cursor: not-allowed; }
 .mbu-form { display: flex; gap: 12px; flex-wrap: wrap; }
 .mbu-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--adm-text-mid); }
 /* L4：投放位三选一（仅试卷显示） */

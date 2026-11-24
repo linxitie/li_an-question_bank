@@ -40,6 +40,17 @@
             <ul v-if="issues.length" class="abu-issues">
               <li v-for="(i, k) in issues" :key="k">{{ i }}</li>
             </ul>
+
+            <!-- P1-e（2026-11-24）：把选中的文件名逐条列出来，每条后面给「预览」。
+                 以前这里只有一句「N 个文件」，看不到选了哪些、也没法先看内容。 -->
+            <ul v-if="picked.length" class="abu-picklist">
+              <li v-for="(f, i) in picked" :key="`${f.name}-${i}`" class="abu-pickrow">
+                <span class="abu-pickrow__ext">{{ fileExt(f.name) }}</span>
+                <span class="abu-pickrow__name" :title="f.name">{{ f.name }}</span>
+                <span class="abu-pickrow__size">{{ humanBytes(f.size) }}</span>
+                <button class="abu-preview" type="button" :disabled="running" @click="openPreview(f)">预览</button>
+              </li>
+            </ul>
           </div>
 
           <div class="abu-block">
@@ -97,6 +108,9 @@
           </button>
         </footer>
       </section>
+
+      <!-- P1-e（2026-11-24）：上传前预览，走临时预览端点，不落库 -->
+      <MaterialUploadPreview :open="previewOpen" :file="previewFile" @close="previewOpen = false" />
     </div>
   </Teleport>
 </template>
@@ -125,6 +139,7 @@ import {
   type LibrarySubject
 } from '@/modules/library/api';
 import { MAX_BATCH_BYTES, MAX_BATCH_FILES, humanBytes } from '@/utils/batchUploadPlan';
+import MaterialUploadPreview from '@/components/materials/MaterialUploadPreview.vue';
 import { errorMessage } from '@/utils/apiError';
 import { forEachConcurrent } from '@/utils/concurrency';
 import { ocrProgressText, ocrResultNote, type OcrProgress } from '@/utils/ocrProgress';
@@ -163,6 +178,21 @@ const running = ref(false);
 const subject = ref<LibrarySubject>(props.defaultSubject);
 /** 2026-11-12：本批是否直接上架（默认 false = 沿用"上架即审批"的安全默认） */
 const publishNow = ref(false);
+
+/** P1-e：上传前预览（本地 File → `/admin/preview/tmp`，不落库） */
+const previewOpen = ref(false);
+const previewFile = ref<File | null>(null);
+
+function openPreview(file: File): void {
+  previewFile.value = file;
+  previewOpen.value = true;
+}
+
+/** 取扩展名大写（列表左侧的类型徽标） */
+function fileExt(name: string): string {
+  const i = (name || '').lastIndexOf('.');
+  return i >= 0 ? name.slice(i + 1).toUpperCase() : 'FILE';
+}
 
 const totalBytes = computed(() => picked.value.reduce((n, f) => n + f.size, 0));
 
@@ -411,6 +441,50 @@ async function start(): Promise<void> {
 .abu-hint { font-size: 12px; color: var(--adm-text-weak); }
 .abu-clear { border: none; background: none; color: var(--adm-blue); font-size: 12px; cursor: pointer; }
 .abu-issues { margin: 8px 0 0; padding-left: 18px; color: var(--adm-warn); font-size: 12px; }
+/* P1-e：选中的文件名列表 + 每条「预览」 */
+.abu-picklist {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.abu-pickrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--adm-line-soft);
+  border-radius: var(--adm-r-ctl);
+  background: #fbfcff;
+  font-size: 12px;
+}
+.abu-pickrow__ext {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--adm-r-tag);
+  background: var(--adm-primary-weak, #eef1fe);
+  color: var(--adm-primary);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.abu-pickrow__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.abu-pickrow__size { flex-shrink: 0; color: var(--adm-text-weak); }
+.abu-preview {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--adm-primary);
+  border-radius: var(--adm-r-tag);
+  background: var(--adm-primary-weak, #eef1fe);
+  color: var(--adm-primary);
+  font-family: var(--adm-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.abu-preview:hover:not(:disabled) { background: var(--adm-primary); color: #fff; }
+.abu-preview:disabled { opacity: 0.5; cursor: not-allowed; }
 .abu-form { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .abu-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--adm-text-mid); }
 .abu-check {
