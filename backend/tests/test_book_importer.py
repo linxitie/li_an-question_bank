@@ -17,16 +17,27 @@ def test_import_books_creates_pending_classics(tmp_path, db_session):
         encoding="utf-8",
     )
 
-    report = import_books(db_session, tmp_path, apply=True)
+    def fake(_prompt):
+        return (
+            '{"translation":"学到知识后按时温习，不也是一件愉快的事吗？",'
+            '"explanation":"强调学习与实践结合，体现勤学笃行的作风。",'
+            '"exam_points":["学习作风","基层治理","法治建设"]}'
+        )
+
+    report = import_books(db_session, tmp_path, apply=True, client=fake)
 
     rows = db_session.query(EssayQuote).all()
     assert report["inserted"] == 2
+    assert report["llm_processed"] == 2
     assert len(rows) == 2
     assert all(row.category == "经典名著" for row in rows)
     assert all(row.review_status == "pending" for row in rows)
     assert all(row.status == 0 for row in rows)
     assert all(row.source == "论语" for row in rows)
+    assert all(row.translation for row in rows)
+    assert all(row.explanation for row in rows)
+    assert all(row.exam_points for row in rows)
 
-    duplicate = import_books(db_session, tmp_path, apply=True)
+    duplicate = import_books(db_session, tmp_path, apply=True, client=fake)
     assert duplicate["inserted"] == 0
     assert duplicate["duplicates"] == 2

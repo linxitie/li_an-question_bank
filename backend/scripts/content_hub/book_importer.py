@@ -15,11 +15,13 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from typing import Callable
 
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
 from app.models.models import EssayQuote
+from app.services.quote_enrich_service import enrich_quote
 
 CATEGORY = "经典名著"
 MIN_CHARS = 8
@@ -89,6 +91,7 @@ def import_books(
     *,
     apply: bool = False,
     limit: int | None = None,
+    client: Callable[[str], str] | None = None,
 ) -> dict:
     if not input_dir.is_dir():
         return {"ok": False, "error": "input_not_found", "input": str(input_dir)}
@@ -98,10 +101,12 @@ def import_books(
         "apply": apply,
         "files": 0,
         "sentences": 0,
+        "llm_processed": 0,
         "would_insert": 0,
         "inserted": 0,
         "duplicates": 0,
         "skipped": 0,
+        "errors": [],
         "samples": [],
     }
     seen_hashes: set[str] = set()
@@ -127,9 +132,23 @@ def import_books(
             if db.query(EssayQuote).filter(EssayQuote.quote_uid == uid).first():
                 report["duplicates"] += 1
                 continue
+            try:
+                enriched = enrich_quote(sentence, path.stem, client=client)
+            except Exception as exc:
+                report["errors"].append(f"{path.name}: {sentence[:30]}: {exc}")
+                continue
+            report["llm_processed"] += 1
             report["would_insert"] += 1
             if len(report["samples"]) < 5:
-                report["samples"].append({"source": relative, "content": sentence[:80]})
+                report["samples"].append(
+                    {
+                        "source": relative,
+                        "content": sentence,
+                        "translation": enriched["translation"],
+                        "explanation": enriched["explanation"],
+                        "exam_points": enriched["exam_points"],
+                    }
+                )
             if apply:
                 db.add(
                     EssayQuote(
@@ -138,6 +157,11 @@ def import_books(
                         source=path.stem,
                         category=CATEGORY,
                         normalized_hash=digest,
+                        translation=enriched["translation"],
+                        explanation=enriched["explanation"],
+                        exam_points=json.dumps(
+                            enriched["exam_points"], ensure_ascii=False
+                        ),
                         review_status="pending",
                         status=0,
                     )

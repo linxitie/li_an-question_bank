@@ -2142,6 +2142,9 @@ class EssayQuote(Base):
     review_status = Column(String(20), nullable=False, default="published", index=True, comment="审核状态")
     source_id = Column(Integer, ForeignKey("content_source.source_id"), nullable=True, comment="主来源")
     quality_score = Column(Float, comment="质量分 0-100")
+    translation = Column(Text, comment="白话文翻译")
+    explanation = Column(Text, comment="核心释义")
+    exam_points = Column(Text, comment="申论考点 JSON 数组")
     deleted_at = Column(DateTime, comment="软删除时间")
 
     __table_args__ = (
