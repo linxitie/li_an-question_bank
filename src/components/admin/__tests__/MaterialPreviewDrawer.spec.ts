@@ -1,12 +1,24 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import MaterialPreviewDrawer from '../MaterialPreviewDrawer.vue';
 import type { MaterialPreview } from '@/modules/library/api';
 // B1：点「下载」会走鉴权 fetch，这里整体替掉，只验组件调不调
+// P1-a/P1-c（2026-11-24）：抽屉里嵌了原件查看器，那两条网络也要替掉
 vi.mock('@/modules/library/api', async (orig) => {
   const actual = await orig<typeof import('@/modules/library/api')>();
-  return { ...actual, downloadMaterialFile: vi.fn(async () => undefined) };
+  return {
+    ...actual,
+    downloadMaterialFile: vi.fn(async () => undefined),
+    fetchMaterialDocxHtml: vi.fn(async () => ({
+      html: '<h2>第一章 公安执法依据</h2><p>讲义正文</p>',
+      word_count: 14119,
+      chapters: [],
+      pages: null,
+      pages_source: null
+    })),
+    fetchAuthedDataUrl: vi.fn(async () => 'data:image/png;base64,AAAA')
+  };
 });
 
 /**
@@ -198,8 +210,7 @@ describe('B1 原件清单', () => {
   });
 });
 
-describe('C2/C4 试卷信息', () => {
-  it('试卷资料显示编号/年份/地区/题量/时长与「已关联 · 可考」', async () => {
+describe('C2/C4 试卷信息', () => {  it('试卷资料显示编号/年份/地区/题量/时长与「已关联 · 可考」', async () => {
     document.body.innerHTML = '';
     mountDrawer({
       open: true,
@@ -250,5 +261,97 @@ describe('C2/C4 试卷信息', () => {
     document.body.innerHTML = '';
     mountDrawer({ open: true, preview: base({ paper: null }) });
     expect(body().querySelector('.mpd-paper')).toBeNull();
+  });
+});
+
+/**
+ * P1-c（2026-11-24）：「该类型暂无预览内容」的正解——正文为空时直接落原件。
+ *
+ * 现场：143 条资料里 14 条只有原件没有正文（127/128/141~151 等），
+ * 改之前点预览只有一行空态文案，用户以为"不能预览"。
+ */
+const docxFile = {
+  file_id: 7,
+  file_name: '2017年多省联考《公安专业科目》考试.docx',
+  file_ext: 'docx',
+  mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  size: 728000,
+  size_label: '711 KB',
+  sha256_short: 'abc123def456',
+  role: 'primary' as const,
+  role_label: '主文件',
+  source: 'import',
+  download_url: '/api/materials/files/7/download',
+  uploaded_at: '2026-11-24 10:00',
+  preview_kind: 'docx'
+};
+
+describe('P1-c 内容 / 原件 双 Tab', () => {
+  it('正文为空但有原件 → 自动落到原件，不再显示「该类型暂无预览内容」', async () => {
+    document.body.innerHTML = '';
+    mountDrawer({
+      open: true,
+      preview: base({
+        type: 'lecture',
+        type_label: '讲义',
+        card: null,
+        content_html: '',
+        files: [docxFile],
+        doc: { word_count: 14119, word_count_label: '1.41 万字', chapter_count: 1, pages: 15, pages_source: 'libreoffice' }
+      })
+    });
+    await flushPromises();
+    expect(body().textContent).not.toContain('该类型暂无预览内容');
+    expect(body().querySelector('.mdv')).toBeTruthy();
+    expect(body().querySelector('.mdv-html')?.innerHTML).toContain('第一章 公安执法依据');
+    // 页数只写数字，来源挂 title（2026-11-24 用户要求去掉括号后缀）
+    expect(body().querySelector('.mdv-info')?.textContent).toContain('15 页');
+    expect(body().querySelector('.mdv-info')?.textContent).not.toContain('LibreOffice 排版');
+    expect(body().querySelector('.mdv-info__item[title]')?.getAttribute('title')).toContain('LibreOffice');
+  });
+
+  it('正文与原件都有 → 出双 Tab，默认内容；点「原件」切过去', async () => {
+    document.body.innerHTML = '';
+    mountDrawer({
+      open: true,
+      preview: base({
+        type: 'lecture',
+        type_label: '讲义',
+        card: null,
+        content_html: '<p>讲义正文</p>',
+        files: [docxFile]
+      })
+    });
+    const tabs = Array.from(body().querySelectorAll('.mpd-tab')).map((el) => el.textContent?.trim());
+    expect(tabs).toEqual(['内容', '原件（1）']);
+    expect(body().querySelector('.mpd-html')?.innerHTML).toContain('讲义正文');
+    expect(body().querySelector('.mdv')).toBeNull();
+
+    (body().querySelectorAll('.mpd-tab')[1] as HTMLElement).click();
+    await flushPromises();
+    expect(body().querySelector('.mdv')).toBeTruthy();
+  });
+
+  it('原件行有独立「预览」按钮，点击切到原件并指定该文件', async () => {
+    document.body.innerHTML = '';
+    const second = { ...docxFile, file_id: 8, file_name: '第二份.docx', role: 'attachment' as const };
+    mountDrawer({
+      open: true,
+      preview: base({ type: 'lecture', type_label: '讲义', card: null, content_html: '', files: [docxFile, second] })
+    });
+    await flushPromises();
+    const views = body().querySelectorAll('.mpd-file__view');
+    expect(views.length).toBe(2);
+    (views[1] as HTMLElement).click();
+    await flushPromises();
+
+    const { fetchMaterialDocxHtml } = await import('@/modules/library/api');
+    expect(vi.mocked(fetchMaterialDocxHtml)).toHaveBeenLastCalledWith(8);
+  });
+
+  it('既无正文也无原件时仍然给空态（不白屏）', () => {
+    document.body.innerHTML = '';
+    mountDrawer({ open: true, preview: base({ type: 'paper', type_label: '试卷', card: null, content_html: '', files: [] }) });
+    expect(body().textContent).toContain('该类型暂无预览内容');
   });
 });

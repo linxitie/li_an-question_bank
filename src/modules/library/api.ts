@@ -125,6 +125,8 @@ interface LibraryRequestConfig {
   method: 'GET' | 'POST';
   params?: Record<string, unknown>;
   data?: Record<string, unknown>;
+  /** 2026-11-24：慢接口（docx 解析可能要几秒）单独放宽超时；不传走 axios 默认 */
+  timeout?: number;
 }
 
 async function request<T>(config: LibraryRequestConfig): Promise<T> {
@@ -257,6 +259,18 @@ export interface MaterialFileItem {
   source: string;
   download_url: string;
   uploaded_at: string | null;
+  /**
+   * 可预览形态（2026-11-24，P1-b）：`docx` / `pdf` / `image` / `other`。
+   * 老接口没有这个字段，取值一律走 `materialPreviewKind()` 兜底。
+   */
+  preview_kind?: string;
+}
+
+/** 试卷题型分布的一行（2026-11-24，P1-b）：单选题 70 题共 70 分 */
+export interface MaterialPaperTypeRow {
+  type_label: string;
+  count: number;
+  score: number;
 }
 
 /**
@@ -288,6 +302,11 @@ export interface MaterialPaperMeta {
   exam?: LibraryExamState | null;
   /** P2：不能考时的一句话（后端已翻成人话；能考时为空串） */
   exam_hint?: string;
+  /**
+   * 题型分布（2026-11-24，P1-b）：按题型聚合的题量与分值，如
+   * `[{ type_label: '单选题', count: 70, score: 70 }]`。无关联卷/非试卷时为空数组。
+   */
+  type_breakdown?: MaterialPaperTypeRow[];
 }
 
 /**
@@ -431,7 +450,18 @@ export interface MaterialPreview {
   /** 讲义章节树（C1）；非讲义或未抽到大纲时为 [] */
   chapters: MaterialChapter[];
   /** 讲义规模（C1）：字数/章节数；非讲义时 word_count 为 null */
-  doc?: { word_count: number | null; word_count_label: string; chapter_count: number };
+  doc?: {
+    word_count: number | null;
+    word_count_label: string;
+    chapter_count: number;
+    /**
+     * 准确页数（2026-11-24，P1-b）：pdf 为文件真实页数、docx 为 LibreOffice 排版页数；
+     * 取不到为 null（前端显示「页数未记录」，**不估算**——Q7）。
+     */
+    pages?: number | null;
+    /** `pdf` / `libreoffice` / `word_meta`（最后一档已证伪，仅老数据可能出现） */
+    pages_source?: string | null;
+  };
   /** 原件清单（B1）：主文件在前、附件在后 */
   files: MaterialFileItem[];
   /** 试卷元数据（C2/C4）；非试卷类为 null */
@@ -543,6 +573,106 @@ export async function downloadMaterialFile(file: MaterialFileItem): Promise<void
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+}
+
+// ==================== 原件"系统内查看"（P1-a，2026-11-24）====================
+//
+// 需求：讲义/试卷的正文为空时，点预览要能**直接看原件**，且不能把 pdf/docx 甩给浏览器
+// 原生阅读器（用户裁定 Q8/Q9：一律系统内查看）。所以后端准备了三条只给"内容"的接口：
+//   · `/files/{id}/docx`        → docx 转好的 HTML（复用导入链路解析器 + 消毒）
+//   · `/files/{id}/pdf/page/{n}` → 单页 PNG（服务端 fitz 渲染）
+//   · 图片类 → 复用 `/download` 的鉴权取流
+// 这三条都要 token，`<img src>` 带不了自定义头，所以统一"先取 blob → ObjectURL"。
+
+/** 原件可预览形态；与后端 `doc_preview.preview_kind()` 同口径 */
+export type MaterialPreviewKind = 'docx' | 'pdf' | 'image' | 'other';
+
+/**
+ * 判定一份原件怎么预览。
+ *
+ * 优先用后端回显的 `preview_kind`（单一事实来源），老接口没有该字段时按扩展名兜底，
+ * 保证"后端加字段前/后"都不会崩。
+ */
+export function materialPreviewKind(f: MaterialFileItem): MaterialPreviewKind {
+  const k = (f.preview_kind || '').toLowerCase();
+  if (k === 'docx' || k === 'pdf' || k === 'image') return k;
+  const ext = (f.file_ext || '').toLowerCase().replace(/^\./, '');
+  if (ext === 'docx') return 'docx';
+  if (ext === 'pdf') return 'pdf';
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return 'image';
+  return 'other';
+}
+
+/** docx → HTML 的返回体（后端 `/files/{id}/docx`） */
+export interface MaterialDocPayload {
+  html: string;
+  word_count: number | null;
+  chapters: MaterialChapter[];
+  /** 2026-11-24 起恒为 null：docx 页数改由资料级 `doc.pages` 给（LibreOffice 真实排版） */
+  pages: number | null;
+  pages_source: string | null;
+}
+
+/** 取 docx 正文 HTML（服务端已 sanitize；不要在调用方再拼 HTML） */
+export function fetchMaterialDocxHtml(fileId: number): Promise<MaterialDocPayload> {
+  return request<MaterialDocPayload>({
+    url: `/api/materials/files/${fileId}/docx`,
+    method: 'GET',
+    timeout: 60000
+  });
+}
+
+/** PDF 单页图地址（要带 token，用 `fetchAuthedDataUrl()` 取；别直接用 `<img src>`） */
+export function materialPdfPageUrl(fileId: number, pageNo: number): string {
+  return `/api/materials/files/${fileId}/pdf/page/${pageNo}`;
+}
+
+/**
+ * 带鉴权把受保护资源取成 ObjectURL（下载等非渲染场景用）。
+ *
+ * 调用方负责在换页/关闭时 `URL.revokeObjectURL()`，否则每翻一页泄一个 blob。
+ * 出错时把服务端 JSON 里的 `detail` 原样抛出——最常见是 422「该 PDF 无法渲染」。
+ */
+export async function fetchAuthedObjectUrl(url: string, signal?: AbortSignal): Promise<string> {
+  const blob = await fetchAuthedBlob(url, signal);
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * 带鉴权取 `data:` URL（**渲染到 `<img>` 必须用这个**）。
+ *
+ * 为什么不用 blob URL：`index.html` 的 CSP 是 `img-src 'self' data:`，
+ * **不包含 blob:** —— 用 `blob:` 会被 CSP 拦掉，页面上表现为一个裂图（实测见
+ * `_run/shots/` 的验收记录）。改成 base64 的 data URL 既能过 CSP，也不用管撤销。
+ * 代价是体积涨约 1/3（一页 PNG 300KB → 400KB 字符串），单页渲染可以接受。
+ */
+export async function fetchAuthedDataUrl(url: string, signal?: AbortSignal): Promise<string> {
+  const blob = await fetchAuthedBlob(url, signal);
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取原件内容失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function fetchAuthedBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(url, {
+    headers: await authHeadersForDownload(),
+    cache: 'no-store',
+    signal
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      detail = body?.error?.message || body?.detail || detail;
+    } catch {
+      /* 非 JSON 错误体，保留状态码 */
+    }
+    throw new Error(detail);
+  }
+  return res.blob();
 }
 
 /**
