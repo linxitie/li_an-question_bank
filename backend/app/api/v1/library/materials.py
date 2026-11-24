@@ -869,16 +869,35 @@ async def material_detail(material_id: int,
     try:
         from ....services import material_files as _mf
         files = [dict(_mf.serialize(f),
-                      download_url=f"/api/materials/files/{f.file_id}/download")
+                      download_url=f"/api/materials/files/{f.file_id}/download",
+                      preview_kind=doc_preview.preview_kind(getattr(f, "file_ext", "")))
                  for f in _mf.list_for_material(db, m.material_id)]
     except Exception:  # noqa: BLE001 — 读原件失败不能拖垮详情
         logger.warning("[materials] 详情读取原件清单失败 material=%s", material_id, exc_info=True)
+
+    # P1-A（2026-11-24）：学生端"在线查看"要的三样，与管理员预览同一口径：
+    #   · content_html —— 正文 HTML，**服务端已 sanitize**（学生端不再直接 v-html 原始 content）；
+    #   · doc          —— 字数/章节/页数（页数取 doc_meta，缺失才现算；不估算）；
+    #   · files[].preview_kind —— 前端据此决定这份原件怎么预览（docx / pdf / image）。
+    meta = _doc_meta_of(m)
+    is_card_like = m.type == "card"
+    pages = {"pages": None, "pages_source": None} if is_card_like else _pages_of_material(db, m)
+    word_count = meta.get("word_count")
     d.update({
         "files": files,
         "has_files": bool(files),
         "file_count": len(files),
         "placement": _placement_of(m),
-        "doc_meta": _doc_meta_of(m) or None,
+        "doc_meta": meta or None,
+        "content_html": None if is_card_like else sanitize_html(m.content or ""),
+        "doc": {
+            "word_count": word_count,
+            "word_count_label": doc_outline.human_word_count(word_count),
+            "chapter_count": meta.get("chapter_count", 0),
+            "chapters": meta.get("chapters", []),
+            "pages": pages.get("pages"),
+            "pages_source": pages.get("pages_source"),
+        },
     })
     return d
 

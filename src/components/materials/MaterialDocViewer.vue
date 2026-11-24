@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="mdv">
     <!-- 资料信息卡：抽屉只有 560px 宽，所以不做"右侧悬浮卡"，改成置顶紧凑条（滚动时吸顶） -->
     <div v-if="infoRows.length" class="mdv-info">
@@ -22,15 +22,27 @@
       </button>
     </div>
 
+    <!-- 放大/缩小工具条（P1-M2，2026-11-24）：手机/平板看 PDF 页图与 docx 正文都要能放大 -->
+    <div v-if="canZoom" class="mdv-zoom">
+      <button type="button" class="mdv-zoom__btn" :disabled="zoom <= ZOOM_MIN" aria-label="缩小" @click="zoomOut">
+        −
+      </button>
+      <button type="button" class="mdv-zoom__val" :title="zoomHint" @click="fitWidth">{{ zoomLabel }}</button>
+      <button type="button" class="mdv-zoom__btn" :disabled="zoom >= ZOOM_MAX" aria-label="放大" @click="zoomIn">
+        ＋
+      </button>
+      <button v-if="zoom !== 1" type="button" class="mdv-zoom__reset" @click="fitWidth">适应宽度</button>
+    </div>
+
     <div class="mdv-stage" :style="stageStyle">
       <p v-if="!files.length" class="mdv-empty">这份资料没有可预览的原件</p>
       <p v-else-if="loading" class="mdv-empty">正在解析原件…</p>
       <p v-else-if="error" class="mdv-error">{{ error }}</p>
 
-      <!-- docx：服务端转好的 HTML，当纸面正文渲染 -->
+      <!-- docx：服务端转好的 HTML，当纸面正文渲染（放大 = 只放大正文字号，纸面不溢出） -->
       <div v-else-if="kind === 'docx'" class="mdv-paper">
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <article class="mdv-html" v-html="docHtml" />
+        <article class="mdv-html" :style="textZoomStyle" v-html="docHtml" />
         <p class="mdv-foot-hint">
           原件正文 · 服务端解析并消毒
           <span v-if="docPages" :title="pagesSourceLabel"> · 共 {{ docPages }} 页</span>
@@ -53,16 +65,22 @@
             下一页 ›
           </button>
         </div>
-        <div class="mdv-pagebox">
-          <img v-if="pageUrl" :src="pageUrl" alt="PDF 页面" class="mdv-pageimg" />
+        <div class="mdv-pagebox" :class="{ 'is-zoomed': zoom > 1 }" @dblclick="toggleZoom">
+          <img
+            v-if="pageUrl"
+            :src="pageUrl"
+            alt="PDF 页面"
+            class="mdv-pageimg"
+            :style="imageZoomStyle"
+          />
           <p v-else class="mdv-empty">正在渲染第 {{ pageNo }} 页…</p>
         </div>
-        <p class="mdv-foot-hint">服务端渲染页图（dpi 130）· 不走浏览器 PDF 阅读器</p>
+        <p class="mdv-foot-hint">服务端渲染页图（dpi 130）· 不走浏览器 PDF 阅读器 · 双击页图可放大</p>
       </div>
 
       <!-- 图片：系统内 <img> -->
-      <div v-else-if="kind === 'image'" class="mdv-pagebox">
-        <img v-if="pageUrl" :src="pageUrl" alt="原件图片" class="mdv-pageimg" />
+      <div v-else-if="kind === 'image'" class="mdv-pagebox" :class="{ 'is-zoomed': zoom > 1 }" @dblclick="toggleZoom">
+        <img v-if="pageUrl" :src="pageUrl" alt="原件图片" class="mdv-pageimg" :style="imageZoomStyle" />
         <p v-else class="mdv-empty">正在加载图片…</p>
       </div>
 
@@ -137,6 +155,50 @@ const pageNo = ref(1);
 /** 当前页图/图片的 ObjectURL —— 换页必须撤销，否则每页泄一个 blob */
 const pageUrl = ref('');
 
+// ==================== 放大 / 缩小（P1-M2，2026-11-24）====================
+//
+// 手机上看 A4 页图字太小，用户要求能放大。做法分两种：
+//   · pdf / 图片：`<img>` 按容器宽度的百分比放大（100% = 适应宽度），超出后在页框内
+//     横向+纵向滚动，不破坏页面布局；
+//   · docx：只放大**正文字号**（纸面宽度不变），避免整页横向溢出。
+// 双击页图 = 在 1x 与 2x 之间切换（手机上单手就能用），工具条给精确档位。
+const ZOOM_STEPS = [0.8, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
+const ZOOM_MIN = ZOOM_STEPS[0];
+const ZOOM_MAX = ZOOM_STEPS[ZOOM_STEPS.length - 1];
+const zoom = ref(1);
+
+const canZoom = computed(() => kind.value === 'docx' || kind.value === 'pdf' || kind.value === 'image');
+
+const zoomLabel = computed(() => `${Math.round(zoom.value * 100)}%`);
+const zoomHint = computed(() => `点击回到适应宽度（当前 ${zoomLabel.value}）`);
+
+/** pdf/图片：100% 时按容器宽度自适应；>100% 时按比例撑开（父级滚动查看） */
+const imageZoomStyle = computed(() =>
+  zoom.value === 1 ? {} : { width: `${Math.round(zoom.value * 100)}%`, maxWidth: 'none' }
+);
+
+/** docx：只动字号（基准 13.5px 与样式表一致） */
+const textZoomStyle = computed(() => (zoom.value === 1 ? {} : { fontSize: `${(13.5 * zoom.value).toFixed(1)}px` }));
+
+function zoomIn(): void {
+  const next = ZOOM_STEPS.find((s) => s > zoom.value + 0.001);
+  zoom.value = next ?? ZOOM_MAX;
+}
+
+function zoomOut(): void {
+  const prev = [...ZOOM_STEPS].reverse().find((s) => s < zoom.value - 0.001);
+  zoom.value = prev ?? ZOOM_MIN;
+}
+
+function fitWidth(): void {
+  zoom.value = 1;
+}
+
+/** 双击页图：1x ↔ 2x */
+function toggleZoom(): void {
+  zoom.value = zoom.value > 1 ? 1 : 2;
+}
+
 /** 资料级页数（pdf 真实页数 / docx LibreOffice 排版页数） */
 const docPages = computed(() => {
   const n = Number(props.doc?.pages || 0);
@@ -183,7 +245,8 @@ const infoRows = computed<{ key: string; value: string; hint?: string }[]>(() =>
   }
 
   const words = props.doc?.word_count_label;
-  if (words && words !== '0 字') rows.push({ key: '字数', value: words });
+  // PDF 没有字数（后端给 '—'），别在信息条里摆一个「字数 —」
+  if (words && words !== '0 字' && words !== '—') rows.push({ key: '字数', value: words });
   rows.push({ key: '页数', value: pageText, hint: pageHint });
   const chapters = Number(props.doc?.chapter_count || 0);
   if (chapters > 0) rows.push({ key: '章节', value: `${chapters} 章` });
@@ -208,6 +271,7 @@ function select(fileId: number): void {
   pageNo.value = 1;
   docHtml.value = '';
   error.value = '';
+  zoom.value = 1; // 换原件回到适应宽度，避免上一份的 3x 带过来
   activeId.value = fileId;
 }
 
@@ -316,6 +380,52 @@ onBeforeUnmount(revokePage);
 }
 .mdv-tab.is-on { border-color: var(--adm-primary); color: var(--adm-primary); background: var(--adm-primary-weak, #eef1fe); }
 
+/* P1-M2（2026-11-24）：放大/缩小工具条 */
+.mdv-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--adm-line-soft);
+  border-radius: var(--adm-r-card);
+  background: var(--adm-head-bg);
+}
+.mdv-zoom__btn {
+  width: 30px;
+  height: 28px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-r-ctl);
+  background: #fff;
+  color: var(--adm-text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mdv-zoom__btn:hover:not(:disabled) { border-color: var(--adm-primary); color: var(--adm-primary); }
+.mdv-zoom__btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.mdv-zoom__val {
+  min-width: 54px;
+  padding: 3px 8px;
+  border: none;
+  background: none;
+  color: var(--adm-text-mid);
+  font-family: var(--adm-font);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mdv-zoom__reset {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-r-tag);
+  background: #fff;
+  color: var(--adm-primary);
+  font-family: var(--adm-font);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
 .mdv-stage {
   border: 1px solid var(--adm-line);
   border-radius: var(--adm-r-card);
@@ -390,4 +500,38 @@ onBeforeUnmount(revokePage);
   padding: 8px;
 }
 .mdv-pageimg { max-width: 100%; border-radius: 4px; box-shadow: 0 1px 3px rgba(17, 24, 39, 0.12); }
+/* 放大后：页框自己滚（横向+纵向），不再居中挤压 */
+.mdv-pagebox.is-zoomed {
+  justify-content: flex-start;
+  overflow: auto;
+}
+.mdv-pagebox.is-zoomed .mdv-pageimg { max-width: none; }
+
+/* P1-M（2026-11-24）：手机/窄平板适配——同一套查看器在 375–768px 下也要能读。
+   只调尺寸，不改结构，保证三端观感一致。 */
+@media (max-width: 768px) {
+  .mdv { gap: 8px; }
+  .mdv-info {
+    gap: 4px 10px;
+    padding: 8px 10px;
+  }
+  .mdv-info__item { font-size: 11.5px; gap: 6px; }
+  .mdv-stage {
+    max-height: 58vh;
+    padding: 6px;
+  }
+  .mdv-paper { padding: 12px 12px 6px; }
+  .mdv-html { font-size: 13px; line-height: 1.9; }
+  .mdv-html :deep(h1), .mdv-html :deep(h2), .mdv-html :deep(h3) { font-size: 14px; }
+  .mdv-tab { font-size: 11px; padding: 4px 8px; }
+  .mdv-pg { font-size: 11.5px; padding: 4px 8px; }
+  .mdv-pg__now { font-size: 11.5px; }
+  .mdv-pagebox { padding: 4px; min-height: 160px; }
+  .mdv-foot-hint { font-size: 10.5px; }
+  /* 手机上放大按钮要够大好点（44px 是 iOS 推荐最小触控尺寸的一半，这里 34px 折中） */
+  .mdv-zoom { gap: 6px; padding: 5px 8px; }
+  .mdv-zoom__btn { width: 34px; height: 34px; font-size: 18px; }
+  .mdv-zoom__val { min-width: 48px; font-size: 12.5px; }
+  .mdv-zoom__reset { font-size: 11px; padding: 5px 10px; }
+}
 </style>

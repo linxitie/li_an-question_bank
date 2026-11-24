@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="page" :class="`theme-${activeSubject}`">
     <header class="topbar">
       <button class="back-btn" @click="goBack" aria-label="返回">←</button>
@@ -125,6 +125,15 @@
               <button class="shelf-btn primary" :disabled="!m.has_files" @click="downloadOriginals(m)">
                 下载原卷
               </button>
+              <!-- P1-M（2026-11-24）：与电脑端对齐，试卷也能在线看卷面（系统内渲染页图） -->
+              <button
+                class="shelf-btn"
+                :disabled="!m.has_files && !m.read_time"
+                title="在线查看卷面（系统内渲染，可上下翻页）"
+                @click="openDetail(m)"
+              >
+                在线阅读
+              </button>
               <button
                 :class="['shelf-btn', canExam(m) ? 'go' : 'off']"
                 :disabled="!canExam(m)"
@@ -208,13 +217,49 @@
             <p v-else-if="detailData.type === 'lecture' && lectureMetaLine(detailData)" class="summary">
               {{ lectureMetaLine(detailData) }}
             </p>
-            <div class="detail-content" v-html="renderQuestionContent(detailData.content)"></div>
+            <!-- P1-M（2026-11-24）：与电脑端同款——正文有「内容」、原件有「原件」，
+                 正文为空时**直接落到原件查看器**。以前手机端只有正文 + 下载按钮，
+                 讲义/试卷在手机上等于看不到内容。 -->
+            <div v-if="detailHasBody" class="detail-tabs">
+              <button
+                v-if="detailHtml"
+                type="button"
+                class="detail-tab"
+                :class="{ 'is-on': detailTab === 'content' }"
+                @click="detailTab = 'content'"
+              >
+                内容
+              </button>
+              <button
+                v-if="(detailData.files || []).length"
+                type="button"
+                class="detail-tab"
+                :class="{ 'is-on': detailTab === 'orig' }"
+                @click="detailTab = 'orig'"
+              >
+                原件（{{ detailData.files!.length }}）
+              </button>
+            </div>
+
+            <div
+              v-if="detailTab === 'content' && detailHtml"
+              class="detail-content"
+              v-html="renderQuestionContent(detailHtml)"
+            />
+            <MaterialDocViewer
+              v-else-if="(detailData.files || []).length"
+              :files="detailData.files || []"
+              :doc="detailDoc"
+            />
+            <div v-else class="empty">这份资料暂时没有可读内容。</div>
+
             <div v-if="detailData.card_back" class="detail-card-back" v-html="renderQuestionContent(detailData.card_back)"></div>
             <div v-if="(detailData.files || []).length" class="modal-files">
               <p class="modal-files-title">原件（{{ detailData.files!.length }}）</p>
               <div v-for="f in detailData.files" :key="f.file_id" class="modal-file-row">
                 <span class="modal-file-name">{{ f.file_name }}</span>
                 <em>{{ f.size_label }}</em>
+                <button class="shelf-btn" @click="detailTab = 'orig'">预览</button>
                 <button class="shelf-btn" @click="downloadFile(f)">下载</button>
               </div>
             </div>
@@ -282,6 +327,7 @@ import {
 } from '@/modules/library/api';
 import CardCreateForm from '@/components/materials/CardCreateForm.vue';
 import ImageLightbox from '@/components/materials/ImageLightbox.vue';
+import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -326,6 +372,20 @@ const detailLoading = ref(false);
 const detailError = ref('');
 const currentMaterial = ref<any>(null);
 
+/**
+ * P1-M（2026-11-24）：详情弹层的「内容 / 原件」页签。
+ *
+ * 电脑端 `views/student/materials.vue` 用的是同一套交互；手机端以前只渲染正文，
+ * 正文为空（14 条讲义/试卷）时等于什么都看不到，所以这里补同款查看器。
+ * 正文优先用服务端消毒过的 `content_html`，老接口回落 `content`。
+ */
+const detailTab = ref<'content' | 'orig'>('content');
+const detailHtml = computed(() => String(detailData.value?.content_html || detailData.value?.content || ''));
+const detailHasBody = computed(
+  () => Boolean(detailHtml.value) || (detailData.value?.files || []).length > 0
+);
+const detailDoc = computed(() => detailData.value?.doc || null);
+
 const closeDetail = () => {
   detailVisible.value = false;
   detailError.value = '';
@@ -336,10 +396,14 @@ const closeDetail = () => {
 const loadDetail = async (id: number) => {
   detailLoading.value = true;
   detailError.value = '';
+  detailTab.value = 'content';
   try {
     const detail = await library.openMaterial(id);
     if (!detail) {
       detailError.value = library.error || '资料加载失败，请检查网络后重试';
+    } else {
+      // 正文为空但有原件 → 直接落到原件（与电脑端一致）
+      detailTab.value = detailHtml.value ? 'content' : 'orig';
     }
   } finally {
     detailLoading.value = false;
@@ -897,6 +961,28 @@ onMounted(fetchMaterials);
   color: #5a6488;
   line-height: 1.7;
   margin: 10px 0;
+}
+/* P1-M（2026-11-24）：详情弹层「内容 / 原件」页签（与电脑端同款交互） */
+.detail-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 10px;
+}
+.detail-tab {
+  padding: 6px 16px;
+  border: 1px solid #dbe2ee;
+  border-radius: 999px;
+  background: #f3f6fb;
+  color: #5a6488;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.detail-tab.is-on {
+  border-color: #1a2b5f;
+  background: #fff;
+  color: #1a2b5f;
+  font-weight: 700;
 }
 .detail-content {
   font-size: 14px;

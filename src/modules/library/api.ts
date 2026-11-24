@@ -81,6 +81,23 @@ export interface LibraryMaterialDetail extends LibraryMaterial {
   content: string;
   card_back: string;
   video_url: string;
+  /**
+   * 正文 HTML（2026-11-24，P1-A）：**服务端已 sanitize**，学生端在线查看用这个，
+   * 别再拿 `content` 直接 v-html。卡片类为 null。
+   */
+  content_html?: string | null;
+  /**
+   * 资料级元信息（2026-11-24，P1-A）：字数/章节/页数。
+   * 页数取 `doc_meta.pages`（pdf 真实页数 / docx LibreOffice 排版页数），取不到为 null。
+   */
+  doc?: {
+    word_count: number | null;
+    word_count_label: string;
+    chapter_count: number;
+    chapters: Array<{ level: number; title: string }>;
+    pages?: number | null;
+    pages_source?: string | null;
+  } | null;
   /** L2：原件清单（含 download_url），讲义/试卷抽屉的"下载原件"用 */
   files?: MaterialFileItem[];
   /** L2：讲义大纲快照（字数/章节数/章节列表），没抽到大纲时为 null */

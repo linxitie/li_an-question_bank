@@ -195,3 +195,83 @@ describe('MaterialDocViewer 边缘情形', () => {
     expect(vi.mocked(api.fetchMaterialDocxHtml)).toHaveBeenCalledWith(8);
   });
 });
+
+/**
+ * P1-M2（2026-11-24）放大/缩小：手机上要能把 A4 页图放大看。
+ *
+ * 口径：
+ *  · 默认 100% = 适应宽度；＋/− 走固定档位（0.8/1/1.25/1.5/1.75/2/2.5/3），到顶到底禁用；
+ *  · pdf/图片放大 = 改图宽百分比（父框内滚动）；docx 放大 = 只放大字号；
+ *  · 双击页图在 1x ↔ 2x 之间切换；点百分比回到 100%。
+ */
+describe('放大 / 缩小', () => {
+  it('pdf：100% 起步，点两次「＋」到 150% 且图宽变 150%', async () => {
+    const w = mount(MaterialDocViewer, {
+      props: { files: [pdfFile()], doc: { pages: 29, pages_source: 'pdf' } }
+    });
+    await flushPromises();
+    expect(w.find('.mdv-zoom__val').text()).toBe('100%');
+
+    const plus = w.findAll('.mdv-zoom__btn')[1];
+    await plus.trigger('click');
+    await plus.trigger('click');
+    expect(w.find('.mdv-zoom__val').text()).toBe('150%');
+    expect(w.find('.mdv-pageimg').attributes('style') || '').toContain('width: 150%');
+    // 放大后页框可滚动
+    expect(w.find('.mdv-pagebox').classes()).toContain('is-zoomed');
+  });
+
+  it('点百分比回到适应宽度；±按钮在两端禁用', async () => {
+    const w = mount(MaterialDocViewer, {
+      props: { files: [pdfFile()], doc: { pages: 3, pages_source: 'pdf' } }
+    });
+    await flushPromises();
+    const minus = w.findAll('.mdv-zoom__btn')[0];
+    // 100% → 80% → 已到最小，再点仍然是 80%
+    await minus.trigger('click');
+    expect(w.find('.mdv-zoom__val').text()).toBe('80%');
+    await minus.trigger('click');
+    expect(w.find('.mdv-zoom__val').text()).toBe('80%');
+    expect(minus.attributes('disabled')).toBeDefined();
+
+    await w.find('.mdv-zoom__val').trigger('click');
+    expect(w.find('.mdv-zoom__val').text()).toBe('100%');
+    expect(w.find('.mdv-pagebox').classes()).not.toContain('is-zoomed');
+  });
+
+  it('双击页图在 100% 与 200% 之间切换', async () => {
+    const w = mount(MaterialDocViewer, {
+      props: { files: [pdfFile()], doc: { pages: 5, pages_source: 'pdf' } }
+    });
+    await flushPromises();
+    await w.find('.mdv-pagebox').trigger('dblclick');
+    expect(w.find('.mdv-zoom__val').text()).toBe('200%');
+    await w.find('.mdv-pagebox').trigger('dblclick');
+    expect(w.find('.mdv-zoom__val').text()).toBe('100%');
+  });
+
+  it('docx：放大只改字号，不动纸面宽度', async () => {
+    const w = mount(MaterialDocViewer, {
+      props: { files: [file()], doc: { word_count_label: '1.41 万字', pages: 15, pages_source: 'libreoffice' } }
+    });
+    await flushPromises();
+    const plus = w.findAll('.mdv-zoom__btn')[1];
+    await plus.trigger('click');
+    await plus.trigger('click'); // 150%
+    const style = w.find('.mdv-html').attributes('style') || '';
+    expect(style).toContain('font-size: 20.3px'); // 13.5 × 1.5
+    expect(w.find('.mdv-paper').attributes('style') || '').not.toContain('width');
+  });
+
+  it('切换原件时缩放回到 100%', async () => {
+    const w = mount(MaterialDocViewer, {
+      props: { files: [pdfFile(), pdfFile({ file_id: 9, file_name: '第二份.pdf' })], doc: { pages: 9, pages_source: 'pdf' } }
+    });
+    await flushPromises();
+    await w.findAll('.mdv-zoom__btn')[1].trigger('click'); // 125%
+    expect(w.find('.mdv-zoom__val').text()).toBe('125%');
+    await w.findAll('.mdv-tab')[1].trigger('click');
+    await flushPromises();
+    expect(w.find('.mdv-zoom__val').text()).toBe('100%');
+  });
+});

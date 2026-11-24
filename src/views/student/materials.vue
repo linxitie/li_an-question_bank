@@ -122,10 +122,20 @@
                 </button>
                 <button class="mp-btn" :disabled="!it.has_files" @click="download(it)">下载原件</button>
               </template>
-              <!-- 试卷：下载原卷 + 去考试 -->
+              <!-- 试卷：下载原卷 + 在线阅读 + 去考试
+                   P1-A（2026-11-24）：以前试卷只有「下载原卷」，学生看不到卷面内容；
+                   补「在线阅读」入口，进阅读器后直接渲染 PDF 页图（系统内查看，不走浏览器阅读器）。 -->
               <template v-else-if="it.type === 'paper'">
                 <button class="mp-btn mp-btn--primary" :disabled="!it.has_files" @click="download(it)">
                   下载原卷
+                </button>
+                <button
+                  class="mp-btn"
+                  :disabled="!it.has_files && !it.read_time"
+                  title="在线查看卷面（系统内渲染，可上下翻页）"
+                  @click="openReader(it)"
+                >
+                  在线阅读
                 </button>
                 <button
                   :class="['mp-btn', canExam(it) ? 'mp-btn--go' : 'mp-btn--off']"
@@ -188,16 +198,49 @@
             <div v-if="reader.loading" class="mp-reader-loading">加载中…</div>
             <template v-else>
               <div v-if="reader.meta" class="mp-reader-meta">{{ reader.meta }}</div>
-              <div v-if="reader.html" class="mp-article" v-html="sanitizeHtml(reader.html)" />
-              <div v-else class="mp-reader-empty">
-                这篇资料只有原件、没有正文。点下面的「下载原件」拿到 PDF/Word 后阅读。
+              <!-- P1-A（2026-11-24）：正文有就给「内容」，原件有就给「原件」；
+                   正文为空时**直接落到原件**——以前这里只有一句"只有原件、请下载"，
+                   学生端等于看不了内容。 -->
+              <div v-if="readerHasBody" class="mp-reader-tabs">
+                <button
+                  v-if="reader.html"
+                  type="button"
+                  class="mp-reader-tab"
+                  :class="{ 'is-on': readerTab === 'content' }"
+                  @click="readerTab = 'content'"
+                >
+                  内容
+                </button>
+                <button
+                  v-if="reader.files.length"
+                  type="button"
+                  class="mp-reader-tab"
+                  :class="{ 'is-on': readerTab === 'orig' }"
+                  @click="readerTab = 'orig'"
+                >
+                  原件（{{ reader.files.length }}）
+                </button>
               </div>
+
+              <div
+                v-if="readerTab === 'content' && reader.html"
+                class="mp-article"
+                v-html="sanitizeHtml(reader.html)"
+              />
+              <MaterialDocViewer
+                v-else-if="reader.files.length"
+                :files="reader.files"
+                :doc="reader.doc"
+              />
+              <div v-else class="mp-reader-empty">这份资料暂时没有可读内容。</div>
+
               <div v-if="reader.files.length" class="mp-reader-files">
                 <p class="mp-reader-files-title">原件（{{ reader.files.length }}）</p>
                 <ul>
                   <li v-for="f in reader.files" :key="f.file_id">
                     <span>{{ f.file_name }}</span>
                     <em>{{ f.size_label }}</em>
+                    <button class="mp-btn mp-btn--mini" @click="readerTab = 'orig'">预览</button>
                     <button class="mp-btn mp-btn--mini" @click="downloadFile(f)">下载</button>
                   </li>
                 </ul>
@@ -273,6 +316,7 @@ import {
   type MaterialFileItem
 } from '@/modules/library/api';
 import MaterialFormatHelp from '@/components/materials/MaterialFormatHelp.vue';
+import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
 import { sanitizeHtml } from '@/utils/questionRender';
 import {
   COLLAPSED,
@@ -387,9 +431,20 @@ const reader = reactive({
   html: '',
   meta: '',
   files: [] as MaterialFileItem[],
+  /** P1-A：资料级页数/字数，给原件查看器的信息条用（取不到就是 null，不估算） */
+  doc: null as null | {
+    word_count_label?: string;
+    chapter_count?: number | null;
+    pages?: number | null;
+    pages_source?: string | null;
+  },
   materialId: 0,
   marked: false
 });
+
+/** P1-A：阅读器「内容 / 原件」页签；正文为空时默认落到原件 */
+const readerTab = ref<'content' | 'orig'>('content');
+const readerHasBody = computed(() => Boolean(reader.html) || reader.files.length > 0);
 
 async function openReader(it: LibraryMaterial) {
   reader.open = true;
@@ -398,12 +453,24 @@ async function openReader(it: LibraryMaterial) {
   reader.html = '';
   reader.meta = '';
   reader.files = [];
+  reader.doc = null;
   reader.materialId = it.id;
   reader.marked = Boolean(it.is_studied);
   try {
     const d: LibraryMaterialDetail = await fetchLibraryDetail(it.id);
-    reader.html = d.content || '';
+    // P1-A：优先用服务端已消毒的 content_html（与管理员预览同一份内容），老接口回落 content
+    reader.html = d.content_html || d.content || '';
     reader.files = d.files || [];
+    reader.doc = d.doc
+      ? {
+          word_count_label: d.doc.word_count_label,
+          chapter_count: d.doc.chapter_count,
+          pages: d.doc.pages ?? null,
+          pages_source: d.doc.pages_source ?? null
+        }
+      : null;
+    // 正文空但有原件 → 直接给原件视图（不再让学生为了看内容去下载）
+    readerTab.value = reader.html ? 'content' : 'orig';
     if (it.type === 'lecture') {
       const doc = d.doc_meta;
       const bits: string[] = [];
@@ -411,7 +478,7 @@ async function openReader(it: LibraryMaterial) {
       if (doc?.word_count) bits.push(`${doc.word_count} 字`);
       reader.meta = bits.join(' · ');
     }
-    if (!d.content && !reader.files.length) {
+    if (!readerHasBody.value) {
       reader.meta = '这份资料暂时没有可读内容。';
     }
   } catch (e: any) {
@@ -875,6 +942,28 @@ onMounted(loadAll);
   padding: 40px;
   text-align: center;
   color: #8896ab;
+}
+/* P1-A（2026-11-24）：阅读器「内容 / 原件」页签 */
+.mp-reader-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mp-reader-tab {
+  padding: 5px 16px;
+  border: 1px solid #dbe2ee;
+  border-radius: 999px;
+  background: #f5f7fb;
+  color: #5b6b82;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.mp-reader-tab.is-on {
+  border-color: #2c58be;
+  background: #fff;
+  color: #2c58be;
+  font-weight: 700;
 }
 .mp-reader-files {
   margin-top: 16px;
