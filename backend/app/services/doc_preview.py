@@ -114,16 +114,25 @@ def pdf_page_png(path: Path, page_no: int, sha256: str, dpi: int = 130) -> Optio
 
 
 # ---------------- docx：转 HTML（带 sha256 磁盘缓存） ----------------
+#: 缓存版本：2026-11-24 起 `pages/pages_source` 不再取 app.xml（已被证伪），
+#: 换版本号让旧缓存自然失效，避免继续吐出 21 这种模板值。
+_DOCX_CACHE_VER = "v2"
+
+
 def docx_html(path: Path, sha256: str) -> Optional[dict]:
-    """docx → {html, word_count, chapters, pages, words}；按 sha256 缓存 JSON。
+    """docx → {html, word_count, chapters, pages, pages_source}；按 sha256 缓存 JSON。
 
     复用 `material_parser.parse_docx()`（导入链路同一个解析器），保证
     "上传后预览" 与 "入库后预览" 看到的是同一份内容。
     HTML 一律过 `material_sanitizer.sanitize_html()`（全站唯一信任边界）。
+
+    **这里故意不算页数**（pages/pages_source 恒为 None）：LibreOffice 转一次要 1–10 秒，
+    上传前预览不该为页数卡这么久；真正入库的页数由 `doc_pages_with_fallback()`
+    在回填/预览时算好落 `doc_meta`。前端信息卡缺页数时显示「页数未记录」。
     """
     d = cache_root() / "docx"
     d.mkdir(parents=True, exist_ok=True)
-    cache = d / (f"{sha256 or path.stem}.json")
+    cache = d / (f"{_DOCX_CACHE_VER}-{sha256 or path.stem}.json")
     if cache.exists() and cache.stat().st_size > 0:
         try:
             data = json.loads(cache.read_text(encoding="utf-8"))
@@ -135,13 +144,13 @@ def docx_html(path: Path, sha256: str) -> Optional[dict]:
         from .material_parser import parse_docx
         from .material_sanitizer import sanitize_html
         parsed = parse_docx(str(path))
-        pages, words = docx_word_pages(path)
+        _, words = docx_word_pages(path)
         data = {
             "html": sanitize_html(parsed.get("html") or ""),
             "word_count": (words or parsed.get("word_count") or 0) or None,
             "chapters": parsed.get("chapters") or [],
-            "pages": pages,
-            "pages_source": "word_meta" if pages else None,
+            "pages": None,
+            "pages_source": None,
         }
         cache.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         return data
@@ -150,7 +159,7 @@ def docx_html(path: Path, sha256: str) -> Optional[dict]:
 
 
 def doc_pages_for_file(path: Path, ext: str) -> tuple[Optional[int], str]:
-    """统一取页数：pdf 精确；docx 用 Word 元数据；其它 None。返回 (pages, source)。"""
+    """**只看文件自身元数据**的页数：pdf 精确；docx 读 `app.xml`（不可信，仅诊断用）。"""
     e = (ext or "").lower().lstrip(".")
     if e == "pdf":
         n = pdf_page_count(path)
@@ -159,3 +168,88 @@ def doc_pages_for_file(path: Path, ext: str) -> tuple[Optional[int], str]:
         pages, _ = docx_word_pages(path)
         return (pages, "word_meta") if pages else (None, "")
     return None, ""
+
+
+# ---------------- docx：LibreOffice 兜底页数（app.xml 不可信时） ----------------
+# 2026-11-24 实测结论（详见 specs/备考资料_docx页数口径失效与LibreOffice安装记录_v1.md）：
+# 10 个 WPS 产出的 docx，`app.xml` 的 `<Pages>` 恒为 21、`<Words>` 恒为 17123 ——
+# 模板固定值，不是逐文件统计。所以 docx 页数**以 LibreOffice 真实排版为准**，
+# `app.xml` 只作最后兜底；LibreOffice 的排版引擎与 Word 不同，可能与 Word 差 ±1 页，
+# 因此落库时把来源标成 `libreoffice`，界面要能显示这个标签。
+LO_PAGES_ENV = "MATERIAL_DOCX_LO_PAGES"
+
+
+def lo_pages_enabled() -> bool:
+    """默认启用（D1 裁定后）；设 `MATERIAL_DOCX_LO_PAGES=0` 可关掉，回落 app.xml。"""
+    return os.environ.get(LO_PAGES_ENV, "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def soffice_path() -> Optional[Path]:
+    """找 soffice.exe：先环境变量 LO_SOFFICE，再常见安装路径。找不到返回 None。"""
+    env = os.environ.get("LO_SOFFICE", "").strip()
+    cands = [Path(env)] if env else []
+    cands += [
+        Path(r"C:\Program Files\LibreOffice\program\soffice.exe"),
+        Path(r"C:\Program Files (x86)\LibreOffice\program\soffice.exe"),
+        Path(os.environ.get("LOCALAPPDATA", "")) / "LibreOffice" / "program" / "soffice.exe",
+        Path(r"C:\Program Files\LibreOfficePortable\App\libreoffice\program\soffice.exe"),
+    ]
+    for c in cands:
+        try:
+            if c.is_file():
+                return c
+        except OSError:
+            continue
+    return None
+
+
+def docx_pages_via_lo(path: Path, timeout: int = 180) -> Optional[int]:
+    """docx → PDF（headless 转换）→ 数 PDF 页数。找不到 soffice 或转换失败返回 None。
+
+    `stdout/stderr` 一律 DEVNULL：沙箱里给子进程建管道会被拒绝（EPERM），
+    而这里也不需要看转换日志。
+    `-env:UserInstallation` 把 LibreOffice 的用户配置固定在预览缓存目录里：
+    一是避免往 `%APPDATA%` 写（工作区外，可能被拒），二是复用同一份配置，
+    第二次转换不再花时间初始化 profile。
+    """
+    exe = soffice_path()
+    if not exe:
+        return None
+    import subprocess
+    import tempfile
+
+    profile = cache_root() / "lo_profile"
+    profile.mkdir(parents=True, exist_ok=True)
+    profile_uri = profile.as_uri()  # file:///C:/...
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            cmd = [str(exe), f"-env:UserInstallation={profile_uri}",
+                   "--headless", "--norestore", "--nolockcheck",
+                   "--convert-to", "pdf", "--outdir", td, str(path)]
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.run(cmd, timeout=timeout, check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           creationflags=flags)
+            outs = sorted(Path(td).glob("*.pdf"))
+            if not outs:
+                return None
+            return pdf_page_count(outs[0])
+    except Exception:
+        return None
+
+
+def doc_pages_with_fallback(path: Path, ext: str) -> tuple[Optional[int], str]:
+    """页数取值顺序（D1 裁定 2026-11-24）：pdf 直接数；docx 先 LibreOffice 真实排版，
+    再回落 `app.xml`；都没有 → (None, '')，前端显示「页数未记录」（Q7 不估算）。
+    """
+    e = (ext or "").lower().lstrip(".")
+    if e == "pdf":
+        return doc_pages_for_file(path, ext)
+    if e == "docx":
+        if lo_pages_enabled():
+            n = docx_pages_via_lo(path)
+            if n:
+                return n, "libreoffice"
+        return doc_pages_for_file(path, ext)
+    return None, ""
+

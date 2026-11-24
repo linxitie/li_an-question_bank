@@ -1626,11 +1626,12 @@ def _doc_meta_of(m) -> dict:
 
 
 def _pages_of_material(db, m) -> dict:
-    """页数口径（Q7：只要准确值，不估算）。
+    """页数口径（Q7 只要准确值、不估算；D1 裁定 2026-11-24 后改过一次）。
 
     取值顺序：
-      1. `doc_meta.pages`（入库/上次预览时已算好 → **换机器、推远端都能直接显示**）；
-      2. 现算一次并**回写 doc_meta**：pdf 用 PyPDF2 数页；docx 读 `docProps/app.xml`；
+      1. `doc_meta.pages`（回填/上次预览已算好 → **换机器、推远端都能直接显示**）；
+      2. 现算一次并**回写 doc_meta**：pdf 用 PyPDF2 数页；docx 先 LibreOffice 真实排版，
+         失败才回落 `docProps/app.xml`（该字段实测被 WPS 写成模板固定值，只能兜底）；
       3. 都拿不到 → pages=None（前端显示「页数未记录」，绝不显示估算值）。
     """
     meta = _doc_meta_of(m)
@@ -1650,7 +1651,7 @@ def _pages_of_material(db, m) -> dict:
         p = material_files.resolve_abs_path(primary)
     except FileNotFoundError:
         return {"pages": None, "pages_source": None}
-    pages, source = doc_preview.doc_pages_for_file(p, primary.file_ext)
+    pages, source = doc_preview.doc_pages_with_fallback(p, primary.file_ext)
     if pages:
         meta["pages"] = pages
         meta["pages_source"] = source
@@ -2003,6 +2004,134 @@ async def file_pdf_page(file_id: int, page_no: int,
     out = doc_preview.pdf_page_png(path, page_no, getattr(row, "sha256", "") or "")
     if not out:
         raise HTTPException(422, "该 PDF 无法渲染（可能已损坏或加密），请下载原件")
+    return FileResponse(str(out), media_type="image/png",
+                        headers={"Cache-Control": "private, max-age=3600",
+                                 "X-Content-Type-Options": "nosniff"})
+
+
+# ==================== T1（2026-11-24）：上传前的临时预览 ====================
+# 为什么必须单独做临时端点：
+#   · 上传弹窗里文件还没入库——没有 material_file 行、没有 sha256，/files/{id}/docx 这类
+#     "按主键取原件"的接口此时一律 404，前端无预览可调；
+#   · 不能为了预览先落库：用户点了预览再取消，库里就多一条脏数据；
+#   · 也不能把 docx/pdf 直接甩给浏览器（Q9 要系统内看、Q8 明令不接受浏览器原生 PDF）。
+# 所以：落到 preview_cache/tmp/<token>/ 这个"可随手丢弃"的目录，接口当场解析返回，
+# 1 小时后惰性清理（只在创建/取页时扫一遍，不引后台定时任务）。
+TMP_PREVIEW_MAX = 10 * 1024 * 1024   # 10MB：预览只解决"看一眼是不是这份"，超大文件请入库后看
+TMP_PREVIEW_TTL = 3600               # 秒
+TMP_TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
+
+import time as _time  # noqa: E402
+
+
+def _tmp_root() -> _Path:
+    root = doc_preview.cache_root() / "tmp"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _tmp_cleanup(root: _Path) -> None:
+    """惰性清理超时目录（幂等；失败不影响主流程）。"""
+    now = _time.time()
+    try:
+        for d in root.iterdir():
+            if d.is_dir() and now - d.stat().st_mtime > TMP_PREVIEW_TTL:
+                _shutil.rmtree(d, ignore_errors=True)
+    except Exception:  # noqa: BLE001 - 清理失败绝不能挡住预览
+        logger.warning("[materials] 临时预览目录清理失败", exc_info=True)
+
+
+def _tmp_dir(token: str) -> _Path:
+    if not TMP_TOKEN_RE.match(token or ""):
+        raise HTTPException(400, "预览标识无效")
+    d = _tmp_root() / token
+    if not d.is_dir():
+        raise HTTPException(404, "预览已过期（有效期 1 小时），请重新选择文件后预览")
+    return d
+
+
+@router.post("/admin/preview/tmp", summary="上传前临时预览（docx/pdf，不落库）")
+async def admin_preview_tmp(file: UploadFile = File(...),
+                            current_user: SysUser = Depends(get_current_user)):
+    """上传弹窗里"还没上传就先看一眼"用：只解析文件，不写 `study_material` / `material_file`。
+
+    返回形态与预览契约对齐，前端拿到后可以直接塞进同一个预览器：
+      · pdf → `{kind:'pdf', pages, page_url_tpl}`，前端按页请求 PNG；
+      · docx → `{kind:'docx', html, word_count, chapters, pages}`，前端当正文渲染。
+    解析不了（损坏/加密/程序生成的空壳 docx）**不报错**，返回 `notice` 让前端显示
+    "该文件无法上传前预览，请上传后在详情里查看或下载原件"——上传流程不能被预览卡死。
+    """
+    _require_admin(current_user)
+    ext = _os.path.splitext(file.filename or "")[1].lower()
+    kind = doc_preview.preview_kind(ext)
+    if kind not in ("docx", "pdf"):
+        raise HTTPException(400, "上传前预览只支持 docx / pdf")
+    content = await file.read()
+    if not content:
+        raise HTTPException(400, "文件内容为空")
+    if len(content) > TMP_PREVIEW_MAX:
+        raise HTTPException(413, "文件超过 10MB，暂不提供上传前预览")
+    magic = MAGIC_BYTES.get(ext)
+    if magic and not content.startswith(magic):
+        raise HTTPException(400, "文件实际格式与扩展名不符")
+
+    root = _tmp_root()
+    _tmp_cleanup(root)
+    token = _uuid.uuid4().hex
+    d = root / token
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"src{ext}"
+    path.write_bytes(content)
+    sha = _hashlib.sha256(content).hexdigest()
+    (d / "meta.json").write_text(json.dumps(
+        {"file_name": file.filename, "ext": ext, "sha256": sha, "size": len(content)},
+        ensure_ascii=False), encoding="utf-8")
+
+    resp = {"token": token, "file_name": file.filename, "ext": ext.lstrip("."),
+            "size": len(content), "kind": kind, "pages": None, "pages_source": None,
+            "expires_in": TMP_PREVIEW_TTL}
+    if kind == "pdf":
+        pages, src = doc_preview.doc_pages_for_file(path, ext)
+        resp.update({"pages": pages, "pages_source": src or None, "page_count": pages,
+                     "page_url": f"/api/materials/admin/preview/tmp/{token}/pdf/page/1",
+                     "page_url_tpl": f"/api/materials/admin/preview/tmp/{token}/pdf/page/{{page_no}}"})
+        if not pages:
+            resp["notice"] = "该 PDF 无法读取页数（可能已损坏或加密），上传前无法预览"
+        return resp
+
+    data = doc_preview.docx_html(path, sha)
+    if not data:
+        resp["notice"] = "该 docx 无法解析为可读正文，上传前无法预览"
+        return resp
+    resp.update({"html": data.get("html") or "",
+                 "word_count": data.get("word_count"),
+                 "chapters": data.get("chapters") or [],
+                 "pages": data.get("pages"),
+                 "pages_source": data.get("pages_source")})
+    return resp
+
+
+@router.get("/admin/preview/tmp/{token}/pdf/page/{page_no}",
+            summary="上传前临时预览 PDF 单页 PNG")
+async def admin_preview_tmp_pdf_page(token: str, page_no: int,
+                                     current_user: SysUser = Depends(get_current_user)):
+    """临时预览的页图，口径同 `/files/{id}/pdf/page/{n}`：服务端渲染 PNG，不走浏览器阅读器。"""
+    from fastapi.responses import FileResponse
+
+    _require_admin(current_user)
+    if page_no < 1 or page_no > 500:
+        raise HTTPException(400, "页码超出范围")
+    d = _tmp_dir(token)
+    src = d / "src.pdf"
+    if not src.is_file():
+        raise HTTPException(400, "该临时预览不是 pdf")
+    try:
+        meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - meta 缺失仍可用文件名兜底
+        meta = {}
+    out = doc_preview.pdf_page_png(src, page_no, meta.get("sha256") or "")
+    if not out:
+        raise HTTPException(422, "该 PDF 无法渲染（可能已损坏或加密）")
     return FileResponse(str(out), media_type="image/png",
                         headers={"Cache-Control": "private, max-age=3600",
                                  "X-Content-Type-Options": "nosniff"})
