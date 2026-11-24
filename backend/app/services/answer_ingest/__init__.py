@@ -9,17 +9,20 @@
   · `update_items(...)`   人工改/补
   · `apply_draft(...)`    写入 `question_bank.answer` / `answer_analysis`
   · `discard_draft(...)` / `cleanup_expired(...)`
+  · `check_paper_match(...)`  A4（2026-11-24）：判断答案是不是这张卷的（不符则不予通过）
 
 `extractor.py` 是纯函数实现细节（四层取答案 + 幻影题号），测试可单独 import。
 """
-from .service import (AnswerIngestError, apply_draft, cleanup_expired,
+from .service import (MAX_CONFLICT_RATIO, MIN_COVER_RATIO, AnswerIngestError,
+                      apply_draft, check_paper_match, cleanup_expired,
                       create_answer_draft, discard_draft, draft_brief,
                       draft_payload, fill_answer_draft, items_of, latest_of,
                       paper_brief, paper_questions, parse_answers,
                       pdf_text_layer_empty, update_items)
 
 __all__ = [
-    "AnswerIngestError", "apply_draft", "cleanup_expired", "create_answer_draft",
+    "MAX_CONFLICT_RATIO", "MIN_COVER_RATIO", "AnswerIngestError", "apply_draft",
+    "check_paper_match", "cleanup_expired", "create_answer_draft",
     "discard_draft", "draft_brief", "draft_payload", "fill_answer_draft",
     "items_of", "latest_of", "paper_brief", "paper_questions", "parse_answers",
     "pdf_text_layer_empty", "update_items",

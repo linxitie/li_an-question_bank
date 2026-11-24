@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
@@ -28,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from ...models.models import (ExamPaper, PaperAnswerDraft, PaperQuestionRelation,
                               QuestionBank)
+from .. import paper_meta_parser as _meta
 from . import extractor
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,160 @@ RETENTION_DAYS = 30
 SUPPORTED_EXTS = ("pdf", "docx", "xlsx", "xls", "txt", "csv")
 #: 题型 id → 中文（实测库里只有 1=单选 / 2=多选）
 TYPE_NAME = {1: "单选", 2: "多选"}
+
+# ==================== 「传错卷」一致性校验（A4，2026-11-24）====================
+#
+# 用户需求：**系统检测到上传的答案和试卷不符时，不予通过并提示"答案与试卷不符"**。
+# 只做高置信度判定（宁可放过、不可错杀），三条硬规则 + 两条软提示：
+#   H1 年份矛盾：答案里写 2018、卷是 2019 → 不符
+#   H2 地区矛盾：答案里写「浙江」、卷是「北京」→ 不符
+#   H3 覆盖率过低：识别题数 < 卷题数 60% → 疑似截断/传错卷
+#   H4 冲突率过高：卷已有答案覆盖 ≥80% 且新答案冲突 ≥50% → 疑似传错卷
+#   W1 冲突 20%–50% / W2 题号缺失 10%–40% → 放行但提示
+# 判定结果写进草稿 message，硬规则命中则 status=failed（不能 apply）。
+#: 题号覆盖率低于此值 → 判定不符
+MIN_COVER_RATIO = 0.60
+#: 卷已有答案覆盖率高于此值才启用"冲突率"判定（否则库里没答案，冲突无意义）
+EXISTING_COVER_RATIO = 0.80
+#: 与已有答案冲突率 ≥ 此值 → 判定不符
+MAX_CONFLICT_RATIO = 0.50
+#: 冲突率 ≥ 此值（但未到硬阈值）→ 软提示
+WARN_CONFLICT_RATIO = 0.20
+
+#: 标题窗口里取年份（4 位、1990–2100）
+_YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+
+
+def _first_year(probe: str) -> Optional[int]:
+    """取标题窗口里**第一个**年份（不取最后一个：正文里的「1997年刑法」会带歪）。"""
+    for m in _YEAR_RE.finditer(probe or ""):
+        year = int(m.group(1))
+        if 1990 <= year <= 2100:
+            return year
+    return None
+
+
+def _first_region(probe: str) -> tuple:
+    """取标题窗口里**最早出现**的地区（按出现位置，而不是按映射表顺序）。
+
+    为什么不能直接用 `paper_meta_parser.parse_region`：它按 REGIONS 固定顺序匹配，
+    只要正文里出现"北京市公安局"就会把浙江答案判成北京。这里改成"谁先出现算谁"。
+    """
+    text = probe or ""
+    best = None
+    for code, name, pattern in _meta.REGIONS:
+        m = pattern.search(text)
+        if m and (best is None or m.start() < best[0]):
+            best = (m.start(), code, name)
+    return (best[1], best[2]) if best else (None, None)
+
+
+def _paper_identity(db: Session, paper_id: int) -> dict:
+    """取卷的"身份三件套"：编号 / 年份 / 地区，供一致性校验比对。"""
+    row = db.query(ExamPaper).filter(ExamPaper.paper_id == paper_id).first()
+    if row is None:
+        return {"code": "", "year": None, "region_code": None, "region_name": None, "name": ""}
+    code = (row.paper_code or "").strip()
+    year = None
+    region_code = None
+    for seg in code.split("-"):
+        seg = seg.strip().upper()
+        if len(seg) == 4 and seg.isdigit():
+            year = int(seg)
+        elif seg in _meta.REGION_BY_CODE:
+            region_code = seg
+    return {
+        "code": code,
+        "year": year,
+        "region_code": region_code,
+        "region_name": _meta.REGION_BY_CODE.get(region_code or "", ""),
+        "name": (row.paper_name or "").strip(),
+    }
+
+
+def check_paper_match(db: Session, *, paper_id: int, text: str, source_name: str,
+                      items: List[dict], questions: Dict[int, dict]) -> dict:
+    """判断"这份答案是不是这张卷的"。
+
+    返回 `{"ok": bool, "reason": str, "warnings": [str], "detail": dict}`。
+    `ok=False` 时调用方把草稿置 failed 并把 reason 写进 message（用户可见"答案与试卷不符"）。
+    全部信号都在**解析得到的文本 + 文件名 + 卷编号/卷名 + 题号集合**上判断，不猜内容。
+    """
+    ident = _paper_identity(db, paper_id)
+    # **只看"标题窗口"**（文件名 + 正文前 220 字）：
+    # 答案 PDF 的标题一般就写着「2018年浙江省…答案及解析」；正文里的"1997年刑法""北京市公安局"
+    # 属于题目内容，不能拿来判年份/地区（第一版就是因为扫全文，把 2018 浙江答案判成了 1997）。
+    probe = f"{source_name}\n{text[:220]}"
+    ans_year = _first_year(probe)
+    ans_region_code, ans_region_name = _first_region(probe)
+
+    detail = {
+        "paper_code": ident["code"],
+        "paper_year": ident["year"],
+        "paper_region": ident["region_name"],
+        "answer_year": ans_year,
+        "answer_region": ans_region_name,
+        "recognized": len({it["no"] for it in items}),
+        "questions": len(questions),
+    }
+
+    # H1 年份矛盾（两者都有值且不相等）
+    if ident["year"] and ans_year and ident["year"] != ans_year:
+        return {"ok": False,
+                "reason": f"答案年份 {ans_year} 与试卷年份 {ident['year']} 不符"
+                          f"（卷 {ident['code']}）",
+                "warnings": [], "detail": detail}
+
+    # H2 地区矛盾（两者都有值且不相等；国考/联考与省份互斥）
+    if ident["region_code"] and ans_region_code and ident["region_code"] != ans_region_code:
+        return {"ok": False,
+                "reason": f"答案地区「{ans_region_name}」与试卷地区「{ident['region_name']}」不符"
+                          f"（卷 {ident['code']}）",
+                "warnings": [], "detail": detail}
+
+    # H3 题号覆盖率过低
+    covered = detail["recognized"]
+    total_q = len(questions)
+    if total_q and covered / total_q < MIN_COVER_RATIO:
+        return {"ok": False,
+                "reason": f"只识别到 {covered} 题、卷共 {total_q} 题"
+                          f"（不足 {int(MIN_COVER_RATIO * 100)}%），疑似截断或传错卷",
+                "warnings": [], "detail": detail}
+
+    # H4 / W1 与卷内已有答案的冲突率
+    warnings: List[str] = []
+    with_answer = [q for q in questions.values() if q["current_answer"]]
+    if total_q and len(with_answer) / total_q >= EXISTING_COVER_RATIO:
+        same = 0
+        differ = 0
+        for it in items:
+            q = questions.get(it["no"])
+            if not q or not q["current_answer"] or not it.get("answer"):
+                continue
+            if q["current_answer"].upper() == (it.get("answer") or "").upper():
+                same += 1
+            else:
+                differ += 1
+        compared = same + differ
+        if compared:
+            ratio = differ / compared
+            detail["conflict_ratio"] = round(ratio, 3)
+            if ratio >= MAX_CONFLICT_RATIO:
+                return {"ok": False,
+                        "reason": f"与卷内已有答案冲突 {differ}/{compared} 题"
+                                  f"（{int(ratio * 100)}%），疑似传错卷",
+                        "warnings": [], "detail": detail}
+            if ratio >= WARN_CONFLICT_RATIO:
+                warnings.append(f"与卷内已有答案冲突 {differ}/{compared} 题"
+                                f"（{int(ratio * 100)}%），请重点核对是否传错卷")
+
+    # W2 题号缺失（有缺失但未到硬阈值）
+    miss = total_q - covered
+    if total_q and miss > 0 and miss / total_q >= 0.10:
+        warnings.append(f"还差 {miss} 题没在这份文件里（{int(miss / total_q * 100)}%）")
+
+    return {"ok": True, "reason": "", "warnings": warnings, "detail": detail}
+
 
 
 class AnswerIngestError(ValueError):
@@ -339,6 +495,20 @@ def fill_answer_draft(db: Session, draft: PaperAnswerDraft, *, ext: str, abs_pat
         return draft
 
     items, conflict, empty = _validate(items, questions)
+
+    # A4（2026-11-24）：先判"是不是这张卷的答案"——不符就不予通过（草稿置 failed，不能 apply）
+    match = check_paper_match(db, paper_id=draft.paper_id, text=text,
+                              source_name=draft.source_name or "", items=items,
+                              questions=questions)
+    if not match["ok"]:
+        draft.status = "failed"
+        draft.message = f"答案与试卷不符：{match['reason']}"[:500]
+        draft.item_count = len(items)
+        draft.update_time = datetime.now()
+        logger.info("[answer_ingest] 答案与试卷不符 paper=%s: %s",
+                    draft.paper_id, match["reason"])
+        return draft
+
     covered = len({it["no"] for it in items})
     draft.items_json = json.dumps(items, ensure_ascii=False)
     draft.item_count = len(items)
@@ -354,6 +524,9 @@ def fill_answer_draft(db: Session, draft: PaperAnswerDraft, *, ext: str, abs_pat
         msgs.append(f"还差 {next_yet} 题没在这份文件里")
     if conflict:
         msgs.append(f"{conflict} 题需确认")
+    # A4：软提示（冲突较多 / 缺题较多）——放行但要人重点看
+    for w in match.get("warnings") or []:
+        msgs.append(w)
     draft.status = "pending"
     draft.message = "；".join(msgs)[:500]
     draft.update_time = datetime.now()

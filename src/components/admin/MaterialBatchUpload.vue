@@ -102,6 +102,34 @@
                 </label>
               </div>
             </div>
+            <!-- A3（2026-11-24）：试卷+答案一次传。选一份答案文件，上传完成后自动解析成答案草稿；
+                 留着不选 = 保持原来的"两步走"（先传卷，之后在列表里点「补答案」）。 -->
+            <div v-if="form.type === 'paper'" class="mbu-answer">
+              <div class="mbu-answer__label">答案文件（可选，一次一份）</div>
+              <div class="mbu-answer__row">
+                <input
+                  ref="answerInput"
+                  class="mbu-file"
+                  type="file"
+                  accept=".pdf,.docx,.xlsx,.xls,.txt,.csv"
+                  :disabled="running"
+                  @change="onPickAnswer"
+                />
+                <button class="adm-btn adm-btn--line" type="button" :disabled="running" @click="answerInput?.click()">
+                  选择答案文件
+                </button>
+                <span v-if="answerFile" class="mbu-answer__name" :title="answerFile.name">
+                  {{ answerFile.name }} · {{ humanBytes(answerFile.size) }}
+                </span>
+                <span v-else class="mbu-hint">不选 = 只传试卷，之后在列表点「补答案」</span>
+                <button v-if="answerFile && !running" class="mbu-clear" type="button" @click="clearAnswer">移除</button>
+              </div>
+              <p class="mbu-answer__hint">
+                支持 pdf / docx / xlsx / xls / txt / csv；PDF 最准。上传后会自动解析成答案草稿，
+                和试卷不符会被拦下（提示「答案与试卷不符」）。批量多份试卷时请逐张用「补答案」。
+              </p>
+            </div>
+
             <!-- W2（2026-11-09）：默认不立即上架。以前"上传即上架"是三处直写 PUBLISHED 的来源之一，
                  现在统一成显式开关：只有勾了才以已上架状态入库（试卷还会同步卷状态）。 -->
             <div class="mbu-block" style="margin-top: 10px">
@@ -178,7 +206,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import MaterialUploadPreview from '@/components/materials/MaterialUploadPreview.vue';
-import { uploadMaterialFile, type LibrarySubject } from '@/modules/library/api';
+import { parseAnswerFile, uploadMaterialFile, type LibrarySubject } from '@/modules/library/api';
 import { MATERIAL_PLACEMENTS } from '@/modules/library/materialTypes';
 import {
   MAX_BATCH_BYTES,
@@ -230,6 +258,20 @@ const running = ref(false);
 /** P1-d：上传前预览（本地 File → `/admin/preview/tmp`，不落库） */
 const previewOpen = ref(false);
 const previewFile = ref<File | null>(null);
+
+/** A3（2026-11-24）：试卷+答案一次传——答案文件只挂 1 份，随第一张卷一起解析 */
+const answerInput = ref<HTMLInputElement | null>(null);
+const answerFile = ref<File | null>(null);
+
+function onPickAnswer(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  answerFile.value = input.files?.[0] || null;
+}
+
+function clearAnswer(): void {
+  answerFile.value = null;
+  if (answerInput.value) answerInput.value.value = '';
+}
 
 /**
  * 点某条文件名后的「预览」：把该文件交给临时预览弹窗。
@@ -302,7 +344,9 @@ function onPick(e: Event): void {
 function reset(): void {
   picked.value = [];
   rows.value = [];
+  answerFile.value = null;
   if (fileInput.value) fileInput.value.value = '';
+  if (answerInput.value) answerInput.value.value = '';
 }
 
 /** 把编排结果物化成队列行（id 与 File 的对应按 base 名 + 扩展名匹配） */
@@ -399,6 +443,39 @@ async function start(): Promise<void> {
       row.status = 'ok';
       row.percent = 100;
       created += 1;
+
+      // A3（2026-11-24）：试卷+答案一次传——只有"这一批就一张卷"且卷已建好、有题时才自动解析答案。
+      //   · 多张卷时不猜哪份答案配哪张（宁可不做，也不要配对错）；
+      //   · 答案解析失败**不影响试卷上传成功**：把原因写进那一行，管理员可回列表用「补答案」重试。
+      if (answerFile.value && form.type === 'paper') {
+        const only = groups.value.length === 1;
+        const paperId = res.paper?.paper_id;
+        if (!only) {
+          row.paperNote = [row.paperNote, '答案：本批多张卷，请逐张用「补答案」']
+            .filter(Boolean).join(' · ');
+        } else if (!paperId) {
+          row.paperNote = [row.paperNote, '答案：卷未建好，暂不能解析（先补编号建卷再补答案）']
+            .filter(Boolean).join(' · ');
+        } else {
+          try {
+            const draft = await parseAnswerFile(paperId, answerFile.value);
+            if (draft.status === 'pending') {
+              row.paperNote = [row.paperNote,
+                `答案草稿 ${draft.item_count} 题${draft.conflict_count ? `（${draft.conflict_count} 题需确认）` : ''}`]
+                .filter(Boolean).join(' · ');
+            } else if (draft.status === 'parsing') {
+              row.paperNote = [row.paperNote, '答案：扫描件转后台 OCR，稍后回列表「补答案」看结果']
+                .filter(Boolean).join(' · ');
+            } else {
+              row.paperNote = [row.paperNote, `答案未通过：${draft.message || '解析失败'}`]
+                .filter(Boolean).join(' · ');
+            }
+          } catch (e) {
+            row.paperNote = [row.paperNote, `答案未通过：${errorMessage(e, '答案解析失败')}`]
+              .filter(Boolean).join(' · ');
+          }
+        }
+      }
     } catch (e) {
       row.status = 'failed';
       row.error = errorMessage(e, '上传失败');
@@ -537,6 +614,12 @@ defineExpose({ buildRows });
 }
 .mbu-preview:hover:not(:disabled) { background: var(--adm-primary); color: #fff; }
 .mbu-preview:disabled { opacity: 0.5; cursor: not-allowed; }
+/* A3（2026-11-24）：试卷+答案一次传 */
+.mbu-answer { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--adm-line); border-radius: var(--adm-r-ctl); background: #fbfcff; }
+.mbu-answer__label { font-size: 11.5px; font-weight: 700; color: var(--adm-text-sub); margin-bottom: 6px; }
+.mbu-answer__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mbu-answer__name { font-size: 12px; color: var(--adm-text); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mbu-answer__hint { margin: 6px 0 0; font-size: 11px; color: var(--adm-text-weak); line-height: 1.6; }
 .mbu-form { display: flex; gap: 12px; flex-wrap: wrap; }
 .mbu-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--adm-text-mid); }
 /* L4：投放位三选一（仅试卷显示） */

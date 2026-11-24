@@ -250,6 +250,12 @@ async function loadExisting(): Promise<void> {
   try {
     const data = await fetchLatestAnswerDraft(props.paperId);
     if (!data?.exists) return;
+    // A4（2026-11-24）：上一次被"传错卷"拦下的草稿，打开抽屉时也要把原因亮出来，
+    // 否则关掉抽屉再打开就"看起来什么都没发生过"，管理员会反复传同一份错答案。
+    if (data.status === 'failed' && /不符/.test(data.message || '')) {
+      error.value = data.message || '答案与试卷不符';
+      return;
+    }
     // P4：parsing 也要续上——扫描件 OCR 期间关掉抽屉再打开，应该还能看到进度
     if (data.status !== 'pending' && data.status !== 'parsing') return;
     setDraft(data);
