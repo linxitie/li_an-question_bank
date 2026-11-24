@@ -95,3 +95,31 @@ def paper_block(db: Session, material: StudyMaterial) -> dict:
         "exam": state,
         "exam_hint": contract.exam_block_message(state),
     }
+
+
+def type_breakdown(db: Session, exam) -> list:
+    """按题型统计一张卷的题量与总分（预览信息卡用）。
+
+    为什么不做成 exam_paper 的字段：题型分布是**派生数据**，卷内题目一变就得重算，
+    存字段必然漂移；这里一次 group by 只要毫秒级。
+    """
+    if exam is None or db is None:
+        return []
+    from sqlalchemy import func as _f
+
+    from ..models.models import PaperQuestionRelation, QuestionBank, QuestionType
+    # 必须显式 select_from(PaperQuestionRelation)：否则 SQLAlchemy 把 QuestionType 当主表，
+    # ON 条件引用了尚未进入 FROM 的表 → SQLite 报错，分组结果为空（实测踩过）。
+    rows = (db.query(QuestionType.type_name,
+                     _f.count(PaperQuestionRelation.relation_id),
+                     _f.coalesce(_f.sum(PaperQuestionRelation.question_score), 0))
+            .select_from(PaperQuestionRelation)
+            .join(QuestionBank, QuestionBank.question_id == PaperQuestionRelation.question_id)
+            .join(QuestionType, QuestionType.type_id == QuestionBank.type_id)
+            .filter(PaperQuestionRelation.paper_id == exam.paper_id)
+            .group_by(QuestionType.type_name)
+            .all())
+    out = [{"type_label": name, "count": int(cnt or 0), "score": float(score or 0)}
+           for name, cnt, score in rows]
+    out.sort(key=lambda x: -x["count"])
+    return out

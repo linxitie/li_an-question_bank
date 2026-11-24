@@ -4,6 +4,7 @@
         POST "/{id}/favorite" / GET "/favorites"
 管理组：见同文件下半部（admin/import 组，Task3/T6 追加）。
 """
+import json
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -903,6 +904,7 @@ from ....services.material_monitor import import_monitor  # noqa: E402
 from ....services import material_files  # noqa: E402  B1：原件留档（存储+下载路径）
 from ....services import paper_registry  # noqa: E402  C2/C4：试卷↔可作答卷只读桥（避免 library 直接 import ExamPaper）
 from ....services import doc_outline  # noqa: E402  C1：讲义大纲（字数/章节）
+from ....services import doc_preview  # noqa: E402  P1-b：预览页数/docx→HTML/PDF 页图
 from ....services import material_paper_link  # noqa: E402  P1：上传即建卷（资料→可作答卷）
 from ....services.material_paper_sync import EXAM_PLACEMENTS  # noqa: E402  P1：考试相关投放位
 from ....core.config import settings  # noqa: E402
@@ -1623,6 +1625,44 @@ def _doc_meta_of(m) -> dict:
     return doc_outline.loads(getattr(m, "doc_meta", None)) or {}
 
 
+def _pages_of_material(db, m) -> dict:
+    """页数口径（Q7：只要准确值，不估算）。
+
+    取值顺序：
+      1. `doc_meta.pages`（入库/上次预览时已算好 → **换机器、推远端都能直接显示**）；
+      2. 现算一次并**回写 doc_meta**：pdf 用 PyPDF2 数页；docx 读 `docProps/app.xml`；
+      3. 都拿不到 → pages=None（前端显示「页数未记录」，绝不显示估算值）。
+    """
+    meta = _doc_meta_of(m)
+    if meta.get("pages"):
+        return {"pages": meta.get("pages"), "pages_source": meta.get("pages_source")}
+    files = material_files.list_for_material(db, m.material_id)
+    primary = None
+    for f in files:
+        if (getattr(f, "role", "") or "") == "primary":
+            primary = f
+            break
+    if primary is None and files:
+        primary = files[0]
+    if primary is None:
+        return {"pages": None, "pages_source": None}
+    try:
+        p = material_files.resolve_abs_path(primary)
+    except FileNotFoundError:
+        return {"pages": None, "pages_source": None}
+    pages, source = doc_preview.doc_pages_for_file(p, primary.file_ext)
+    if pages:
+        meta["pages"] = pages
+        meta["pages_source"] = source
+        try:
+            m.doc_meta = doc_outline.dumps(meta) if hasattr(doc_outline, "dumps") else json.dumps(meta, ensure_ascii=False)
+            db.add(m)
+            db.commit()
+        except Exception:
+            db.rollback()
+    return {"pages": pages, "pages_source": source or None}
+
+
 def _paper_meta_for_filter(m) -> dict:
     """C3：筛选用的元数据 = `paper_meta` 订正 > 文件名解析。与预览同一口径。"""
     from ....services import paper_meta_edit
@@ -1833,6 +1873,20 @@ async def admin_preview(material_id: int,
 
     is_card = m.type == "card"
     is_video = m.type in ("video_intro", "video_advanced")
+    # P1-b：页数（读 doc_meta，缺失则现算并回写，保证远端也能显示）
+    _pages = {"pages": None, "pages_source": None} if is_card else _pages_of_material(db, m)
+    _paper = paper_registry.paper_block(db, m) if m.type == "paper" else None
+    if _paper is not None:
+        try:
+            exam = None
+            if _paper.get("exam_paper_id"):
+                from ....models.models import ExamPaper
+                exam = db.query(ExamPaper).filter(ExamPaper.paper_id == _paper["exam_paper_id"]).first()
+            _paper["type_breakdown"] = paper_registry.type_breakdown(db, exam) if exam else []
+        except Exception as exc:  # noqa: BLE001 - 题型分布失败不能拖垮预览
+            logger.warning("[materials] type_breakdown 计算失败 material=%s: %r",
+                           m.material_id, exc)
+            _paper["type_breakdown"] = []
     return {
         "id": m.material_id,
         "type": m.type,
@@ -1868,16 +1922,90 @@ async def admin_preview(material_id: int,
             "word_count": _doc_meta_of(m).get("word_count"),
             "word_count_label": doc_outline.human_word_count(_doc_meta_of(m).get("word_count")),
             "chapter_count": _doc_meta_of(m).get("chapter_count", 0),
+            # P1-b（2026-11-24）：准确页数（docx=Word 元数据 / pdf=真实页数；取不到为 None）
+            "pages": _pages.get("pages"),
+            "pages_source": _pages.get("pages_source"),
         },
         # B1（2026-11-07）：原件留档已落地，这里回真实清单（主文件在前、附件在后）。
         # 没有留档的老资料返回 []，前端按"无原件"渲染，契约不变。
-        "files": [material_files.serialize(f)
+        "files": [dict(material_files.serialize(f),
+                       preview_kind=doc_preview.preview_kind(getattr(f, "file_ext", "")))
                   for f in material_files.list_for_material(db, m.material_id)],
         # C2/C4（2026-11-08）：试卷类资料回元数据 + 关联的可作答卷。
         # 关联口径 = `study_material.paper_code == exam_paper.paper_code`（方案 §2.3，一对一）。
         # 非试卷类返回 None，前端分支不变。
-        "paper": paper_registry.paper_block(db, m) if m.type == "paper" else None,
+        "paper": _paper,
     }
+
+
+@router.get("/files/{file_id}/docx", summary="原件 docx 转 HTML（系统内查看）")
+async def file_docx_html(file_id: int,
+                         inline: bool = Query(True, description="保留参数对齐前端调用"),
+                         current_user: SysUser = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """把 docx 原件转成 HTML 给前端"系统内查看"（Q9）。
+
+    权限与下载完全一致（管理员不限；他人仅 status=1），**不新增放行面**。
+    产物经 `sanitize_html()` 消毒，且按 `material_file.sha256` 磁盘缓存。
+    """
+    row = db.query(MaterialFile).filter(MaterialFile.file_id == file_id).first()
+    if not row:
+        raise HTTPException(404, "原件不存在")
+    material = db.query(StudyMaterial).filter(
+        StudyMaterial.material_id == row.material_id).first()
+    if not material:
+        raise HTTPException(404, "原件不存在")
+    if not material_files.can_download(is_admin=_own_or_admin(current_user),
+                                       material_status=material.status,
+                                       placement=_placement_of(material)):
+        raise HTTPException(403, "该资料未上架或不对资料库开放，原件不可预览")
+    if doc_preview.preview_kind(row.file_ext) != "docx":
+        raise HTTPException(400, "该原件不是 docx")
+    try:
+        path = material_files.resolve_abs_path(row)
+    except FileNotFoundError:
+        raise HTTPException(404, "原件文件已丢失，请联系管理员")
+    data = doc_preview.docx_html(path, getattr(row, "sha256", "") or "")
+    if not data:
+        raise HTTPException(422, "该 docx 无法解析为可读正文，请下载原件")
+    return data
+
+
+@router.get("/files/{file_id}/pdf/page/{page_no}", summary="PDF 原件单页 PNG（系统内查看）")
+async def file_pdf_page(file_id: int, page_no: int,
+                        current_user: SysUser = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    """把 PDF 某页渲染成 PNG（Q8：不接受浏览器原生 PDF 查看器，改系统内页图）。
+
+    权限同下载；页图按 sha256 缓存，二次访问直接命中。
+    """
+    from fastapi.responses import FileResponse
+
+    if page_no < 1 or page_no > 500:
+        raise HTTPException(400, "页码超出范围")
+    row = db.query(MaterialFile).filter(MaterialFile.file_id == file_id).first()
+    if not row:
+        raise HTTPException(404, "原件不存在")
+    material = db.query(StudyMaterial).filter(
+        StudyMaterial.material_id == row.material_id).first()
+    if not material:
+        raise HTTPException(404, "原件不存在")
+    if not material_files.can_download(is_admin=_own_or_admin(current_user),
+                                       material_status=material.status,
+                                       placement=_placement_of(material)):
+        raise HTTPException(403, "该资料未上架或不对资料库开放，原件不可预览")
+    if doc_preview.preview_kind(row.file_ext) != "pdf":
+        raise HTTPException(400, "该原件不是 pdf")
+    try:
+        path = material_files.resolve_abs_path(row)
+    except FileNotFoundError:
+        raise HTTPException(404, "原件文件已丢失，请联系管理员")
+    out = doc_preview.pdf_page_png(path, page_no, getattr(row, "sha256", "") or "")
+    if not out:
+        raise HTTPException(422, "该 PDF 无法渲染（可能已损坏或加密），请下载原件")
+    return FileResponse(str(out), media_type="image/png",
+                        headers={"Cache-Control": "private, max-age=3600",
+                                 "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/files/{file_id}/download", summary="下载资料原件(登录+可见性校验)")
