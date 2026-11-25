@@ -174,7 +174,7 @@ def _ensure_post(db: Session, rec: RecruitmentInfo) -> PolicePost | None:
         category=(rec.category or "")[:50],
         registration_start=rec.registration_start or None,
         registration_end=rec.registration_end or rec.deadline or None,
-        official_url=rec.url or None,
+        official_url=rec.source_url or rec.url or None,
         source=rec.source_name or "招考来源",
         status=1,
         parse_status="pending",
@@ -206,6 +206,13 @@ def collect_source(
         report["links"] = len(links)
         for link in links:
             try:
+                parsed_link = urlparse(link)
+                if parsed_link.scheme not in ("http", "https") or parsed_link.netloc in {
+                    "rszk.net",
+                    "www.rszk.net",
+                }:
+                    report["errors"].append(f"{link[:100]}: invalid source host")
+                    continue
                 html, used = _fetch(link, source)
                 title, content, published = _parse_detail(html, link, source)
                 category = classify_recruitment(title, content)
@@ -224,6 +231,7 @@ def collect_source(
                         region=source.name.replace("人事考试网", "").replace("省", "")[:50],
                         content=content,
                         url=link,
+                        source_url=link,
                         source_key=source.code,
                         source_name=source.name,
                         raw_hash=hashlib.sha256(content.encode("utf-8")).hexdigest(),

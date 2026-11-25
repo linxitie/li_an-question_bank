@@ -264,7 +264,7 @@ def review_items(
                     "summary": (job.content or "")[:200],
                     "summary_status": "completed",
                     "source": job.source_name or job.organization or "",
-                    "url": job.url or "",
+                    "url": job.source_url or job.url or "",
                     "content": job.content or "",
                     "category": job.category or "",
                     "organization": job.organization or "",

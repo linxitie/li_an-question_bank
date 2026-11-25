@@ -6,9 +6,10 @@ GET /api/recruitment/{id} — 获取招考详情
 import logging
 import re
 from typing import Optional, List
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Query, HTTPException, Response
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from ....core.database import get_db
@@ -18,6 +19,31 @@ from ....services.recruitment_classifier import CATEGORIES
 
 router = APIRouter(prefix="/api/recruitment", tags=["招考信息"])
 logger = logging.getLogger(__name__)
+
+DEAD_SOURCE_HOSTS = {"www.rszk.net", "rszk.net"}
+
+
+def _safe_source_url(value: str | None) -> str:
+    """只返回可用的绝对官网链接；历史聚合站死链不交给前端。"""
+    url = (value or "").strip()
+    if not url:
+        return ""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    if parsed.netloc.lower() in DEAD_SOURCE_HOSTS:
+        return ""
+    return url
+
+
+def _valid_link_filter():
+    return and_(
+        RecruitmentInfo.parse_status == "published",
+        RecruitmentInfo.source_url.isnot(None),
+        RecruitmentInfo.source_url != "",
+        ~RecruitmentInfo.source_url.like("%rszk.net%"),
+    )
+
 
 
 # 状态标签颜色映射（前端胶囊徽标用）
@@ -98,6 +124,7 @@ async def get_recruitment(
         # 单独用它排序等于"插入顺序的逆序"，会把最旧内容排在最前。
         # 无发布日期的历史数据（回填前）统一沉底，不会污染顶部。
         records = db.query(RecruitmentInfo).filter(
+            _valid_link_filter(),
             RecruitmentInfo.status == 1,
             RecruitmentInfo.category == cat
         ).order_by(
@@ -110,10 +137,12 @@ async def get_recruitment(
         cat_items = []
         for r in records:
             label = _compute_status_label(r)
+            source_url = _safe_source_url(r.source_url or r.url)
             cat_items.append({
                 "id": r.recruitment_id,
                 "title": r.title,
-                "url": r.url or "",
+                "url": source_url,
+                "source_url": source_url,
                 "category": r.category,
                 "organization": r.organization or "",
                 "region": r.region or "",
@@ -169,7 +198,7 @@ async def get_recruitment(
             "last_updated": last_updated,
             "latest_publish_date": latest_pd,
             "total": sum(len(v) for v in items.values()),
-            "source": "rszk.net",
+            "source": "database",
             "sort_by": "publish_date",
         },
     }
@@ -192,12 +221,14 @@ async def get_recruitment_detail(
     """获取单条招考信息详情（含HTML正文、图片、考试方式、联系方式）"""
     rec = db.query(RecruitmentInfo).filter(
         RecruitmentInfo.recruitment_id == recruitment_id,
-        RecruitmentInfo.status == 1
+        RecruitmentInfo.status == 1,
+        _valid_link_filter(),
     ).first()
     if not rec:
         raise HTTPException(status_code=404, detail="招考信息不存在")
     rec.view_count = (rec.view_count or 0) + 1
     db.commit()
+    source_url = _safe_source_url(rec.source_url or rec.url)
     return {
         "id": rec.recruitment_id,
         "title": rec.title,
@@ -211,7 +242,8 @@ async def get_recruitment_detail(
         "registration_end": rec.registration_end or "",
         "exam_format": rec.exam_format or "",
         "contact_info": rec.contact_info or "",
-        "url": rec.url or "",
+        "url": source_url,
+        "source_url": source_url,
         "tag": rec.tag or "",
         "status_label": _compute_status_label(rec),
         "status_color": _compute_status_color(_compute_status_label(rec)),

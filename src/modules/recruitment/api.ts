@@ -18,6 +18,7 @@ export interface RecruitmentItem {
   id: number;
   title: string;
   url: string;
+  source_url?: string;
   category: string;
   organization: string;
   region: string;

@@ -1518,6 +1518,7 @@ class RecruitmentInfo(Base):
     tag_color = Column(String(20), comment="标签颜色")
     view_count = Column(Integer, default=0, comment="浏览量")
     url = Column(String(500), comment="原始链接")
+    source_url = Column(String(500), comment="官网原文链接（规范化）")
     source_key = Column(String(40), comment="来源代码")
     source_name = Column(String(100), comment="来源显示名")
     raw_hash = Column(String(64), comment="正文归一化哈希")
