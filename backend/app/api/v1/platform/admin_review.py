@@ -30,6 +30,14 @@ def _require_admin(user: SysUser) -> None:
         raise HTTPException(status_code=403, detail="仅管理员可查看审核统计")
 
 
+def _parse_points(value: str | None) -> list[str]:
+    try:
+        data = json.loads(value or "[]")
+        return [str(item) for item in data if str(item).strip()][:3] if isinstance(data, list) else []
+    except (TypeError, ValueError):
+        return [item.strip() for item in (value or "").split(",") if item.strip()][:3]
+
+
 @router.get("/pending-count", summary="待审核内容数量")
 def pending_count(
     current_user: SysUser = Depends(get_current_user),
@@ -231,7 +239,10 @@ def review_items(
                     "source": quote.source or "",
                     "url": source_record.url if source_record else "",
                     "content": quote.content or "",
-                    "exam_points": [quote.category] if quote.category else [],
+                    "translation": quote.translation or "",
+                    "explanation": quote.explanation or "",
+                    "category": quote.category or "",
+                    "exam_points": _parse_points(quote.exam_points),
                     "ai_score": round(quote.quality_score) if quote.quality_score is not None else None,
                     "created_at": quote.create_time.isoformat() if quote.create_time else "",
                 }

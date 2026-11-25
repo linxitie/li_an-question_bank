@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import hashlib
+import json
 from pathlib import Path
 from ....services.event_consumer import record_user_action
 from ....core.trigger_types import TRIGGER_LEGACY_QUOTE_FAVORITE
@@ -28,6 +29,14 @@ from ....services import daily_quote_service, quote_filter_service
 
 router = APIRouter(prefix="/api/quotes", tags=["申论金句"])
 logger = logging.getLogger(__name__)
+
+
+def _parse_exam_points(value: str | None) -> list[str]:
+    try:
+        data = json.loads(value or "[]")
+        return [str(item) for item in data if str(item).strip()][:3] if isinstance(data, list) else []
+    except (TypeError, ValueError):
+        return [item.strip() for item in re.split(r"[,，、;；]+", value or "") if item.strip()][:3]
 
 # Obsidian 金句独立 Vault；不再与新闻共用根目录。
 _OB_ENV_PATH = os.environ.get("VAULT_PATH_QUOTE", "") or settings.VAULT_PATH_QUOTE
@@ -215,6 +224,9 @@ async def get_daily_quote(
         'source': quote.source or '',
         'category': quote.category or '',
         'author': quote.author or '',
+        'translation': quote.translation or '',
+        'explanation': quote.explanation or '',
+        'exam_points': _parse_exam_points(quote.exam_points),
         'favorited': favorited,
         'source_type': 'database',
     }
@@ -259,6 +271,9 @@ async def get_quotes(
             'source': q.source or '',
             'category': q.category or '',
             'author': q.author or '',
+            'translation': q.translation or '',
+            'explanation': q.explanation or '',
+            'exam_points': _parse_exam_points(q.exam_points),
             'create_time': q.create_time.isoformat() if q.create_time else '',
             'favorited': q.quote_id in favorited_ids,
         })
@@ -292,6 +307,9 @@ def _format_db_quote(quote, favorited: bool = False) -> dict:
         'source': quote.source or '',
         'category': quote.category or '',
         'author': quote.author or '',
+        'translation': quote.translation or '',
+        'explanation': quote.explanation or '',
+        'exam_points': _parse_exam_points(quote.exam_points),
         'favorited': favorited,
         'source_type': 'database',
     }

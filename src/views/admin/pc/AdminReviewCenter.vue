@@ -153,17 +153,48 @@
                     {{ item.ai_score === null ? '未评分' : `AI ${item.ai_score} 分` }}
                   </el-tag>
                 </div>
+                <div v-if="item.type === 'quote'" class="quote-review-card">
+                  <div class="quote-review-row">
+                    <span class="quote-review-label">原句</span>
+                    <p class="quote-review-text">{{ item.content || '暂无原句' }}</p>
+                  </div>
+                  <div class="quote-review-row">
+                    <span class="quote-review-label">翻译</span>
+                    <p class="quote-review-text">{{ item.translation || '暂无翻译' }}</p>
+                  </div>
+                  <div class="quote-review-row">
+                    <span class="quote-review-label">释义</span>
+                    <p class="quote-review-text">{{ item.explanation || '暂无释义' }}</p>
+                  </div>
+                  <div class="quote-review-row quote-review-row--tags">
+                    <span class="quote-review-label">申论考点</span>
+                    <div class="quote-review-points">
+                      <el-tag
+                        v-for="point in item.exam_points"
+                        :key="point"
+                        size="small"
+                        type="success"
+                        effect="plain">
+                        {{ point }}
+                      </el-tag>
+                      <span v-if="!item.exam_points?.length" class="muted">暂无考点</span>
+                    </div>
+                  </div>
+                </div>
                 <p v-if="item.type === 'job'" class="item-summary">
                   {{ item.organization || item.source || '未知单位' }}
                   <template v-if="item.region"> · {{ item.region }}</template>
                   <template v-if="item.registration_end"> · 截止 {{ item.registration_end }}</template>
+                </p>
+                <p v-else-if="item.type === 'quote'" class="quote-source-line">
+                  {{ item.source || '未知来源' }} · {{ formatDate(item.created_at) }}
                 </p>
                 <p v-else-if="item.summary_status === 'processing'" class="processing">
                   <span class="pulse-dot"></span>AI 正在火速生成摘要...
                 </p>
                 <p v-else-if="item.summary_status === 'failed'" class="failed">AI 摘要生成失败，可重试</p>
                 <p v-else class="item-summary">{{ item.summary || '暂无摘要' }}</p>
-                <div class="item-meta">
+                <div v-if="item.type !== 'quote'" class="item-meta">
                   <span>{{ item.source || '未知来源' }}</span>
                   <span>{{ formatDate(item.created_at) }}</span>
                 </div>
@@ -206,7 +237,7 @@
           <a :href="detailItem.url" target="_blank" rel="noopener">打开原文链接 ↗</a>
         </p>
 
-        <h3 class="detail-heading">{{ detailItem.type === 'job' ? '公告详情' : 'AI 摘要' }}</h3>
+        <h3 class="detail-heading">{{ detailItem.type === 'job' ? '公告详情' : detailItem.type === 'quote' ? '金句加工详情' : 'AI 摘要' }}</h3>
         <template v-if="detailItem.type === 'job'">
           <div class="detail-meta job-meta">
             <span>分类：{{ detailItem.category || '未分类' }}</span>
@@ -215,6 +246,27 @@
             <span>报名：{{ detailItem.registration_start || '未公布' }} 至 {{ detailItem.registration_end || '未公布' }}</span>
           </div>
           <p class="detail-summary job-content">{{ detailItem.content || '暂无公告正文' }}</p>
+        </template>
+        <template v-else-if="detailItem.type === 'quote'">
+          <div class="detail-quote-block">
+            <span class="detail-quote-label">原句</span>
+            <p>{{ detailItem.content || '暂无原句' }}</p>
+          </div>
+          <div class="detail-quote-block">
+            <span class="detail-quote-label">翻译</span>
+            <p>{{ detailItem.translation || '暂无翻译' }}</p>
+          </div>
+          <div class="detail-quote-block">
+            <span class="detail-quote-label">释义</span>
+            <p>{{ detailItem.explanation || '暂无释义' }}</p>
+          </div>
+          <h3 class="detail-heading">申论考点</h3>
+          <div class="detail-tags">
+            <el-tag v-for="point in detailItem.exam_points" :key="point" type="success" effect="plain">
+              {{ point }}
+            </el-tag>
+            <span v-if="!detailItem.exam_points?.length" class="muted">暂无考点</span>
+          </div>
         </template>
         <template v-else>
           <p v-if="detailItem.summary_status === 'processing'" class="processing">
@@ -289,6 +341,8 @@ interface ReviewItem {
   source: string;
   url: string;
   content: string;
+  translation?: string;
+  explanation?: string;
   exam_points: string[];
   category?: string;
   organization?: string;
@@ -662,4 +716,68 @@ h1 { margin: 0; color: #163a5f; font-size: 30px; letter-spacing: -.03em; }
 .detail-actions { display: flex; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid #e7ebe9; }
 @media (max-width: 1100px) { .charts-grid, .workspace { grid-template-columns: 1fr; } .performance-panel { order: -1; } }
 @media (max-width: 800px) { .metric-grid { grid-template-columns: repeat(2, 1fr); } .review-head { align-items: flex-start; flex-direction: column; } }
+.quote-review-card {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 9px;
+  background: #fbfcff;
+}
+.quote-review-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+}
+.quote-review-row--tags {
+  align-items: center;
+}
+.quote-review-label {
+  color: #7a8593;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.quote-review-text {
+  margin: 0;
+  color: #33413a;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.quote-review-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.quote-source-line {
+  margin: 7px 0 0;
+  color: #9aa6a1;
+  font-size: 11px;
+}
+.detail-quote-block {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f7faf8;
+}
+.detail-quote-label {
+  color: #2f5d50;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.8;
+}
+.detail-quote-block p {
+  margin: 0;
+  color: #3f4d48;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
 </style>

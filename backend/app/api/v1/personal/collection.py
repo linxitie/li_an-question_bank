@@ -5,6 +5,7 @@ POST   /api/collection/favorite     - 添加/取消收藏
 DELETE /api/collection/{fav_id}     - 删除收藏
 """
 import logging
+import json
 from ....services.event_consumer import record_user_action
 from ....core.trigger_types import TRIGGER_FAVORITE_ADDED
 from datetime import datetime
@@ -249,6 +250,9 @@ async def get_news_favorites(
                     'source': quote.source or '',
                     'category': quote.category or '',
                     'author': quote.author or '',
+                    'translation': quote.translation or '',
+                    'explanation': quote.explanation or '',
+                    'exam_points': json.loads(quote.exam_points or '[]'),
                     'create_time': fav.create_time.isoformat() if fav.create_time else '',
                     'source_type': 'database',
                 })
