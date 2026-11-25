@@ -30,6 +30,19 @@ from ....services.recruitment_match_service import match_job
 
 router = APIRouter(prefix="/api/recruitment", tags=["招考雷达"])
 
+# 雷达只展示公安、政法、公务员、事业单位相关岗位；
+# 纯企业招聘、教师、医疗等公告由招考信息模块承载，不进入雷达。
+RADAR_CATEGORIES = (
+    "公安招警",
+    "公安联考",
+    "国考省考",
+    "省考",
+    "国考",
+    "事业单位",
+    "政法",
+    "公务员",
+)
+
 CORE_FIELDS = ("degree", "major_name", "fresh_grad", "political_status", "gender")
 DEAD_SOURCE_HOSTS = {"www.rszk.net", "rszk.net"}
 
@@ -267,6 +280,7 @@ async def radar(
     query = db.query(PolicePost).filter(
         PolicePost.status == 1,
         PolicePost.parse_status == "parsed",
+        PolicePost.category.in_(RADAR_CATEGORIES),
     )
     if keyword.strip():
         kw = f"%{keyword.strip()}%"
@@ -324,7 +338,14 @@ async def job_detail(
     current_user: SysUser | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     rec = (
@@ -344,7 +365,14 @@ async def job_match(
     current_user: SysUser | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     profile = _profile(db, current_user.user_id) if current_user else None
@@ -360,7 +388,14 @@ async def job_timeline(
     post_id: int,
     db: Session = Depends(get_db),
 ):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     nodes = (
@@ -441,7 +476,14 @@ async def list_tasks(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     tasks = _ensure_tasks(db, current_user.user_id, post)
@@ -466,7 +508,14 @@ async def add_task(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     task = UserJobTask(
@@ -557,7 +606,14 @@ async def remove_compare(
 
 @router.get("/jobs/{post_id}/history")
 async def job_history(post_id: int, db: Session = Depends(get_db)):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     rows = (
@@ -595,7 +651,14 @@ async def job_history(post_id: int, db: Session = Depends(get_db)):
 
 @router.get("/jobs/{post_id}/reminder-suggestion")
 async def reminder_suggestion(post_id: int, db: Session = Depends(get_db)):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     deadline, source = _deadline_for_post(db, post)
@@ -624,7 +687,14 @@ async def create_reminder(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    post = db.query(PolicePost).filter(PolicePost.post_id == post_id).first()
+    post = (
+        db.query(PolicePost)
+        .filter(
+            PolicePost.post_id == post_id,
+            PolicePost.category.in_(RADAR_CATEGORIES),
+        )
+        .first()
+    )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
     supplied = _parse_datetime(body.remind_at if body else None)

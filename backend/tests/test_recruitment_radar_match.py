@@ -41,7 +41,8 @@ def test_radar_returns_three_match_levels(client, db_session, test_user):
     perfect = _post("派出所民警")
     risk = _post("法制支队民警", major_req="法学类")
     fail = _post("女子监所民警", sex_require="女")
-    db_session.add_all([perfect, risk, fail])
+    enterprise = _post("企业招聘岗位", category="国企招聘")
+    db_session.add_all([perfect, risk, fail, enterprise])
     db_session.commit()
 
     token = create_access_token(
@@ -53,6 +54,8 @@ def test_radar_returns_three_match_levels(client, db_session, test_user):
     )
     assert response.status_code == 200
     items = {item["job_name"]: item for item in response.json()["items"]}
+    assert "企业招聘岗位" not in items
+    assert len(items) == 3
     assert items["派出所民警"]["match_level"] == "green"
     assert items["派出所民警"]["match_score"] >= 90
     assert items["法制支队民警"]["match_level"] == "yellow"

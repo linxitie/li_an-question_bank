@@ -52,6 +52,18 @@
         <h2>{{ item.job_name }}</h2>
         <p class="employer">{{ item.employer }}</p>
         <p class="region">{{ item.province }}{{ item.city }}</p>
+        <div v-if="item.match_level" class="match-summary">
+          <span class="match-badge" :class="`match-badge--${item.match_level}`">
+            {{ item.match_score }} 分
+          </span>
+          <span
+            v-for="reason in item.match_reasons?.filter((row) => row.result !== 'pass') || []"
+            :key="reason.field"
+            class="match-reason"
+            :class="`match-reason--${reason.result}`">
+            {{ reason.label }}：{{ reason.message }}
+          </span>
+        </div>
         <div class="chips">
           <span>专业：{{ item.major_req || '未写明' }}</span>
           <span>政治面貌：{{ item.political_req || '未写明' }}</span>
@@ -146,6 +158,23 @@
             <dd>{{ detail.registration_end || '未写明' }}</dd>
           </div>
         </dl>
+        <div v-if="detail.match_level" class="detail-match">
+          <div class="detail-match__head">
+            <strong>资格匹配诊断</strong>
+            <span class="match-badge" :class="`match-badge--${detail.match_level}`">
+              {{ detail.match_score }} 分
+            </span>
+          </div>
+          <div
+            v-for="reason in detail.match_reasons || []"
+            :key="reason.field"
+            class="detail-match__row"
+            :class="`detail-match__row--${reason.result}`">
+            <span class="detail-match__label">{{ reason.label }}</span>
+            <span>{{ reason.message }}</span>
+          </div>
+          <p class="detail-match__note">{{ detail.match?.disclaimer }}</p>
+        </div>
         <h3>对应公告</h3>
         <p class="announcement">
           {{ detail.announcement_title || '未关联公告' }}
@@ -595,5 +624,93 @@ onMounted(() => {
     max-width: 760px;
     margin: 0 auto;
   }
+}
+
+.match-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.match-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.match-badge--green {
+  background: #eaf7ef;
+  color: #1f7a4d;
+}
+
+.match-badge--yellow {
+  background: #fff5df;
+  color: #966713;
+}
+
+.match-badge--red {
+  background: #ffebee;
+  color: #b52b3a;
+}
+
+.match-reason {
+  flex-basis: 100%;
+  color: #7a633c;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.match-reason--fail {
+  color: #b52b3a;
+}
+
+.detail-match {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid #e5ebf3;
+  border-radius: 10px;
+  background: #fbfcff;
+}
+
+.detail-match__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  color: #1a2b5f;
+  font-size: 12px;
+}
+
+.detail-match__row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 7px;
+  padding: 5px 0;
+  border-top: 1px solid #eef2f7;
+  color: #53657a;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.detail-match__row--fail {
+  color: #b52b3a;
+}
+
+.detail-match__label {
+  color: #1a2b5f;
+  font-weight: 700;
+}
+
+.detail-match__note {
+  margin: 7px 0 0;
+  color: #9aa6a1;
+  font-size: 10px;
+  line-height: 1.5;
 }
 </style>

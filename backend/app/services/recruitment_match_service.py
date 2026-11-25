@@ -18,6 +18,7 @@ _LABELS = {
     "grassroots": "基层经历",
     "age": "年龄",
     "physical": "体能/体检",
+    "data_quality": "岗位条件",
 }
 
 
@@ -288,6 +289,33 @@ def match_job(profile: UserProfile | None, post: PolicePost) -> dict[str, Any]:
                     "risk",
                     "尚未填写资格卡，无法完成精准匹配",
                     required="完整资格卡",
+                )
+            ],
+            "disclaimer": "本结果为资格预筛，不构成官方资格审核结论。",
+        }
+    has_structured_requirement = any(
+        _has_requirement(value)
+        for value in (
+            post.education_req or post.education,
+            post.major_req or post.profession,
+            post.political_req,
+            post.fresh_grad_req,
+            post.sex_require,
+            post.grassroots_years,
+            post.age_req,
+            post.physical_req,
+        )
+    )
+    if not has_structured_requirement:
+        return {
+            "level": "yellow",
+            "score": 60,
+            "reasons": [
+                _reason(
+                    "data_quality",
+                    "risk",
+                    "岗位条件尚未结构化，暂无法完成精准匹配",
+                    required="结构化岗位条件",
                 )
             ],
             "disclaimer": "本结果为资格预筛，不构成官方资格审核结论。",

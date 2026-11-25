@@ -49,6 +49,7 @@
             <th>公告</th>
             <th>招录单位</th>
             <th>岗位</th>
+            <th>匹配</th>
             <th>地区</th>
             <th>学历</th>
             <th>专业</th>
@@ -71,6 +72,21 @@
             </td>
             <td>{{ item.employer || '未写明' }}</td>
             <td class="job-name">{{ item.job_name }}</td>
+            <td class="match-cell">
+              <span
+                v-if="item.match_level"
+                class="match-badge"
+                :class="`match-badge--${item.match_level}`">
+                {{ item.match_score }} 分
+              </span>
+              <small
+                v-for="reason in item.match_reasons?.filter((row) => row.result !== 'pass') || []"
+                :key="reason.field"
+                :class="`match-reason match-reason--${reason.result}`">
+                {{ reason.label }}：{{ reason.message }}
+              </small>
+              <small v-if="!item.match_level" class="match-muted">完善资格卡后生成匹配</small>
+            </td>
             <td>{{ item.province }}{{ item.city }}</td>
             <td>{{ item.education_req || '未写明' }}</td>
             <td>{{ item.major_req || '未写明' }}</td>
@@ -139,6 +155,24 @@
             <span>报名截止</span
             ><strong>{{ detail.registration_end || '未写明' }}</strong>
           </div>
+        </div>
+
+        <div v-if="detail.match_level" class="detail-match">
+          <div class="detail-match__head">
+            <strong>资格匹配诊断</strong>
+            <span :class="`match-badge match-badge--${detail.match_level}`">
+              {{ detail.match_score }} 分
+            </span>
+          </div>
+          <div
+            v-for="reason in detail.match_reasons || []"
+            :key="reason.field"
+            class="detail-match__row"
+            :class="`detail-match__row--${reason.result}`">
+            <span class="detail-match__label">{{ reason.label }}</span>
+            <span>{{ reason.message }}</span>
+          </div>
+          <p class="detail-match__note">{{ detail.match?.disclaimer }}</p>
         </div>
 
         <h3>对应招考公告</h3>
@@ -697,5 +731,97 @@ onMounted(() => {
   .fact-grid {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+.match-cell {
+  min-width: 170px;
+  max-width: 250px;
+}
+
+.match-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.match-badge--green {
+  background: #eaf7ef;
+  color: #1f7a4d;
+}
+
+.match-badge--yellow {
+  background: #fff5df;
+  color: #966713;
+}
+
+.match-badge--red {
+  background: #ffebee;
+  color: #b52b3a;
+}
+
+.match-reason {
+  display: block;
+  margin-top: 4px;
+  color: #7a633c;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.match-reason--fail {
+  color: #b52b3a;
+}
+
+.match-muted {
+  color: #9aa6a1;
+  font-size: 11px;
+}
+
+.detail-match {
+  margin-top: 18px;
+  padding: 13px 14px;
+  border: 1px solid #e5ebf3;
+  border-radius: 10px;
+  background: #fbfcff;
+}
+
+.detail-match__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+  color: #1a2b5f;
+  font-size: 13px;
+}
+
+.detail-match__row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid #eef2f7;
+  color: #53657a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.detail-match__row--fail {
+  color: #b52b3a;
+}
+
+.detail-match__label {
+  color: #1a2b5f;
+  font-weight: 700;
+}
+
+.detail-match__note {
+  margin: 8px 0 0;
+  color: #9aa6a1;
+  font-size: 10px;
+  line-height: 1.5;
 }
 </style>
