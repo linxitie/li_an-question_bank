@@ -9,7 +9,7 @@ from typing import Optional, List
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Query, HTTPException, Response
-from sqlalchemy import and_, or_
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ....core.database import get_db
@@ -36,12 +36,9 @@ def _safe_source_url(value: str | None) -> str:
     return url
 
 
-def _valid_link_filter():
-    return and_(
-        RecruitmentInfo.parse_status == "published",
-        RecruitmentInfo.source_url.isnot(None),
-        RecruitmentInfo.source_url != "",
-        ~RecruitmentInfo.source_url.like("%rszk.net%"),
+def _publish_time(rec: RecruitmentInfo) -> str:
+    return rec.publish_date or (
+        rec.create_time.isoformat() if rec.create_time else ""
     )
 
 
@@ -124,7 +121,7 @@ async def get_recruitment(
         # 单独用它排序等于"插入顺序的逆序"，会把最旧内容排在最前。
         # 无发布日期的历史数据（回填前）统一沉底，不会污染顶部。
         records = db.query(RecruitmentInfo).filter(
-            _valid_link_filter(),
+            RecruitmentInfo.parse_status == "published",
             RecruitmentInfo.status == 1,
             RecruitmentInfo.category == cat
         ).order_by(
@@ -143,6 +140,9 @@ async def get_recruitment(
                 "title": r.title,
                 "url": source_url,
                 "source_url": source_url,
+                "source_name": r.source_name or r.organization or "",
+                "publish_time": _publish_time(r),
+                "link_valid": bool(source_url),
                 "category": r.category,
                 "organization": r.organization or "",
                 "region": r.region or "",
@@ -222,7 +222,7 @@ async def get_recruitment_detail(
     rec = db.query(RecruitmentInfo).filter(
         RecruitmentInfo.recruitment_id == recruitment_id,
         RecruitmentInfo.status == 1,
-        _valid_link_filter(),
+        RecruitmentInfo.parse_status == "published",
     ).first()
     if not rec:
         raise HTTPException(status_code=404, detail="招考信息不存在")
@@ -244,6 +244,9 @@ async def get_recruitment_detail(
         "contact_info": rec.contact_info or "",
         "url": source_url,
         "source_url": source_url,
+        "source_name": rec.source_name or rec.organization or "",
+        "publish_time": _publish_time(rec),
+        "link_valid": bool(source_url),
         "tag": rec.tag or "",
         "status_label": _compute_status_label(rec),
         "status_color": _compute_status_color(_compute_status_label(rec)),

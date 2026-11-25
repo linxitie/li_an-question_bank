@@ -19,6 +19,9 @@ export interface RecruitmentItem {
   title: string;
   url: string;
   source_url?: string;
+  source_name?: string;
+  publish_time?: string;
+  link_valid?: boolean;
   category: string;
   organization: string;
   region: string;

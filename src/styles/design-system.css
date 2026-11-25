@@ -103,3 +103,16 @@
     padding: 22px 14px 48px;
   }
 }
+
+/* 招考历史数据详情：保留入库换行，并隐藏失效原文按钮 */
+.recruit-modal .detail-content-html,
+.recruit-modal .recruit-modal-section p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.recruit-modal-link[href=""],
+.recruit-modal-link[href="#"] {
+  display: none !important;
+}
+

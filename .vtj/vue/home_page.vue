@@ -258,6 +258,19 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
             '/api/recruitment?limit=20&_ts=' + ((ctx && ctx.ts) || Date.now()), opts);
           const data = await res.json();
           if (res.ok && data.items) {
+            for (var catKey in data.items) {
+              var catRows = data.items[catKey] || [];
+              for (var rowIndex = 0; rowIndex < catRows.length; rowIndex++) {
+                var row = catRows[rowIndex];
+                if (!row.source_url && !row.url) {
+                  var warning = '⚠️ 原文链接已失效。来源官网：' +
+                    (row.source_name || row.organization || '未知') +
+                    '，发布时间：' + (row.publish_time || row.publish_date || '未知') + '。';
+                  row.content = warning + (row.content ? '\n\n' + row.content : '');
+                  row.content_html = '';
+                }
+              }
+            }
             this.state.recruitAllData = data.items;
             this.state.recruitMeta = data.meta || null;
             this.buildRecruitCards();
