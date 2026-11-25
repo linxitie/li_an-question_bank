@@ -116,3 +116,123 @@
   display: none !important;
 }
 
+/* 首页招考卡片与每日新闻/每日金句统一 */
+.home-page {
+  --home-job-title: 16px;
+  --home-job-text: 14px;
+  --home-job-meta: 12px;
+  --home-job-radius: 12px;
+  --home-job-padding: 14px 16px;
+}
+
+.home-page .recruit-grid {
+  gap: 12px !important;
+}
+
+.home-page .recruit-card {
+  padding: var(--home-job-padding) !important;
+  border: 1px solid #e5ebf3 !important;
+  border-radius: var(--home-job-radius) !important;
+  box-shadow: 0 4px 14px rgba(16, 42, 71, 0.05) !important;
+}
+
+.home-page .recruit-card:hover {
+  box-shadow: 0 8px 22px rgba(16, 42, 71, 0.09) !important;
+}
+
+.home-page .recruit-card-header {
+  padding-bottom: 8px !important;
+}
+
+.home-page .recruit-header-left {
+  gap: 8px !important;
+}
+
+.home-page .recruit-icon2 {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 9px !important;
+}
+
+.home-page .recruit-emoji {
+  font-size: 16px !important;
+}
+
+.home-page .recruit-name {
+  font-size: var(--home-job-title) !important;
+  line-height: 1.35;
+  font-weight: 700 !important;
+}
+
+.home-page .recruit-count-badge {
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  font-size: var(--home-job-meta) !important;
+}
+
+.home-page .recruit-arrow {
+  font-size: 22px !important;
+}
+
+.home-page .recruit-title-list-scroll {
+  max-height: 330px !important;
+}
+
+.home-page .recruit-title-item {
+  gap: 6px !important;
+  padding: 7px 0 !important;
+}
+
+.home-page .status-badge {
+  min-width: 64px !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  font-size: var(--home-job-meta) !important;
+  font-weight: 500 !important;
+}
+
+.home-page .recruit-title-text {
+  font-size: var(--home-job-text) !important;
+  line-height: 1.45;
+  color: #52606d !important;
+}
+
+.home-page .section-subtitle {
+  font-size: 13px !important;
+  color: #8a8faa !important;
+}
+
+.home-page .recruit-empty span {
+  font-size: 13px !important;
+}
+
+.home-page .recruit-modal-title {
+  font-size: 18px !important;
+}
+
+.home-page .recruit-modal-cat,
+.home-page .recruit-modal-status,
+.home-page .recruit-modal-org,
+.home-page .recruit-modal-time {
+  font-size: 13px !important;
+}
+
+@media (max-width: 640px) {
+  .home-page {
+    --home-job-padding: 12px 13px;
+  }
+
+  .home-page .recruit-name {
+    font-size: 15px !important;
+  }
+
+  .home-page .recruit-title-text {
+    font-size: 13px !important;
+  }
+
+  .home-page .status-badge {
+    min-width: 58px !important;
+    padding: 2px 6px !important;
+  }
+}
+

@@ -139,6 +139,7 @@
 import { sanitizeHtml } from '@/utils/questionRender';
 import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
   import { defineComponent, reactive, ref } from 'vue';
+  import { useRoute, useRouter } from 'vue-router';
   import { XIcon } from '@vtj/ui';
   import {
     Briefcase,
@@ -210,6 +211,8 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
     },
     setup(props) {
       const provider = useProvider({ id: 'home_page', version: '1785750000100' });
+      const router = useRouter();
+      const route = useRoute();
       const recruitListRefs = ref({} as Record<string, HTMLElement>);
       const checkinStore = useCheckinStore();
       const state = reactive({
@@ -221,15 +224,16 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
         // 后端元信息（本次更新时间 / 站点最新发布日期），P2 文案消费
         recruitMeta: null as RecruitMeta | null,
       });
-      return { state, props, provider, recruitListRefs, checkinStore, Briefcase, ArrowRight, sanitizeHtml };
+      return { state, props, provider, recruitListRefs, checkinStore, Briefcase, ArrowRight, sanitizeHtml, router, route };
     },
     methods: {
       scrollToTop(cardItem: RecruitCategory) {
-        // 点击箭头时，将对应卡片滚动到顶部
-        const el = this.recruitListRefs[cardItem.id];
-        if (el) {
-          el.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+        const base = String(this.route.path || '').startsWith('/mobile')
+          ? '/mobile/job/list'
+          : String(this.route.path || '').startsWith('/tablet')
+            ? '/tablet/job/list'
+            : '/job/list';
+        void this.router.push({ path: base, query: { category: cardItem.id } });
       },
       openRecruitDetail(recruit: RecruitItem) {
         this.state.selectedRecruit = recruit;
