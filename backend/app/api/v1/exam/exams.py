@@ -876,3 +876,121 @@ async def resume_exam_record(
         "question_count": len(items),
         "questions": items,
     }
+
+# ============================================================================
+# S1（2026-11-26，考试改造）：进入考试前的状态判定
+#   GET /api/exams/{paper_id}/session
+# 口径（D42/D43 已批）：
+#   · 学生私有「考试试卷」→ 忽略时间窗（即进即考）；
+#   · 老师/管理员发布的卷 → 严格执行 exam_open_at / exam_close_at；
+#   · 有未完成记录 → ongoing（续考），返回 record_id 与累计用时。
+# ============================================================================
+
+def _iso_or_none(dt):
+    return dt.isoformat() if dt else None
+
+
+def _private_owner_of_paper(db: Session, paper: ExamPaper):
+    """这份卷是不是某条**私有资料**的卷？是则返回 (material, owner_id)。"""
+    from ....models.models import StudyMaterial  # 局部导入，避免循环
+
+    code = (paper.paper_code or "").strip()
+    if not code:
+        return None, None
+    m = (db.query(StudyMaterial)
+         .filter(StudyMaterial.paper_code == code,
+                 StudyMaterial.visibility == "private")
+         .order_by(StudyMaterial.material_id.desc())
+         .first())
+    return (m, m.owner_id) if m else (None, None)
+
+
+@router.get("/{paper_id:int}/session", summary="进入考试前的状态（续考/时间窗/可否进入）")
+async def exam_session(
+        paper_id: int,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)
+):
+    paper = db.query(ExamPaper).filter(ExamPaper.paper_id == paper_id).first()
+    if not paper:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+
+    material, owner_id = _private_owner_of_paper(db, paper)
+    mine_private = bool(material is not None and owner_id == current_user.user_id)
+
+    record = (db.query(ExamRecord)
+              .filter(ExamRecord.paper_id == paper_id,
+                      ExamRecord.user_id == current_user.user_id)
+              .order_by(ExamRecord.record_id.desc())
+              .first())
+
+    now = datetime.now()
+    open_at = paper.exam_open_at or paper.start_time
+    close_at = paper.exam_close_at or paper.end_time
+    window_enforced = not mine_private
+    in_window = True
+    reason = ""
+    if window_enforced:
+        if paper.paper_type != "PUBLISHED":
+            in_window, reason = False, "试卷未发布"
+        elif open_at and now < open_at:
+            in_window, reason = False, f"未到开考时间（{open_at:%m-%d %H:%M} 开考）"
+        elif close_at and now > close_at:
+            in_window, reason = False, f"考试已结束（{close_at:%m-%d %H:%M} 截止）"
+
+    ongoing = record is not None and int(record.is_completed or 0) == 0
+    finished = record is not None and int(record.is_completed or 0) == 1
+
+    elapsed = 0
+    if ongoing and record.start_time:
+        elapsed = max(0, int((now - record.start_time).total_seconds()))
+    elif record and record.duration_used:
+        elapsed = int(record.duration_used) * 60
+
+    from . import contract
+    questions = contract.question_total(db, paper)
+    ready = questions > 0
+
+    if ongoing:
+        status = "ongoing"
+        can_enter, reason = True, ""  # 进行中的卷不受时间窗影响（S2 口径：先允许交卷）
+    elif not ready:
+        status, can_enter = "blocked", False
+        reason = reason or "该卷暂无题目，暂不能进入考试"
+    elif finished:
+        # 已交过卷：允许再考（D44 允许多次提交，统计取最高分）
+        status = "finished"
+        can_enter = in_window
+    else:
+        status = "not_started" if in_window else "closed"
+        can_enter = in_window
+
+    return {
+        "paper_id": paper.paper_id,
+        "paper_name": paper.paper_name,
+        "status": status,
+        "can_enter": can_enter,
+        "reason": reason,
+        "question_count": questions,
+        "duration_minutes": paper.duration,
+        "window": {
+            "enforced": window_enforced,
+            "open_at": _iso_or_none(open_at),
+            "close_at": _iso_or_none(close_at),
+            "source": "private_material" if mine_private else "paper",
+        },
+        "record": None if record is None else {
+            "record_id": record.record_id,
+            "is_completed": int(record.is_completed or 0),
+            "score": float(record.total_score or 0),
+            "answered_count": int(record.answered_count or 0),
+            "question_total": int(record.question_total or questions),
+            "elapsed_seconds": elapsed,
+            "started_at": _iso_or_none(record.start_time),
+            "submitted_at": _iso_or_none(record.submit_time),
+        },
+        "attempts": db.query(ExamRecord).filter(
+            ExamRecord.paper_id == paper_id,
+            ExamRecord.user_id == current_user.user_id).count(),
+    }
+

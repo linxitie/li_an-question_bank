@@ -1,19 +1,22 @@
 <template>
   <div class="mc-page">
     <header class="mc-head">
+      <!-- 2026-11-25 用户反馈：逐张/批量两个建卡界面都没有返回入口 → 统一在标题左侧给一个 -->
+      <button class="mc-back" type="button" @click="goBack">← 返回备考资料</button>
       <div class="mc-head-row">
         <h1>创建卡片</h1>
         <!-- P2（2026-11-22）：上传页也挂同一份格式说明，学生不用猜表头怎么写 -->
         <MaterialFormatHelp
           label="卡片上传格式说明"
           title="卡片上传说明"
-          subtitle="逐张创建保存即公开；Excel 批量导入先进待审队列，管理员上架后才公开"
+          subtitle="逐张创建、整表导入都是上传即公开；点开看表头、上限与配额"
           only="card"
+          audience="student"
         />
       </div>
       <p class="mc-sub">
-        学生端两种建卡方式并存：<b>逐张创建</b>（人工填写，保存即公开展示，免审批）与
-        <b>Excel 批量导入</b>（表格一次多行，提交后进待审队列，管理员上架后公开）。
+        学生端两种建卡方式：<b>逐张创建</b>（人工填写）与 <b>Excel 批量导入</b>（整表多行）。
+        2026-11-25 起<b>两者都是上传即公开</b>，不再需要管理员审核。
       </p>
     </header>
 
@@ -54,8 +57,18 @@
           <span class="mc-quota-lab">每人每日上限（含逐张创建）</span>
         </div>
         <p class="mc-quota-tip">
-          表头需含「正面」「背面」；可选「分类」「考点」「难度」「封面」。分类留空会自动判定。
+          表头需含「正面」「背面」；可选「分类」「考点」「封面」。分类留空会自动判定。
         </p>
+      </div>
+
+      <!-- 2026-11-25：与管理端同一份模板（表头 正面/背面/分类/考点/封面），学生不用自己造表头 -->
+      <div class="mc-tpl">
+        <button class="mc-tpl-btn" type="button" :disabled="tplBusy" @click="onDownloadTemplate">
+          {{ tplBusy ? '生成中…' : '下载 xlsx 模板' }}
+        </button>
+        <span class="mc-tpl-hint">
+          模板只有表头（{{ CARD_TEMPLATE_HEADERS.join(' / ') }}）：填完内容直接选这个文件，表头会被自动认出来。
+        </span>
       </div>
 
       <div class="mc-form">
@@ -97,7 +110,7 @@
           <button class="mc-btn" :disabled="!file || uploading" @click="submitExcel">
             {{ uploading ? '上传中…' : '提交导入' }}
           </button>
-          <span class="mc-note">提交后进入待审队列，管理员审核通过才会公开展示</span>
+          <span class="mc-note">提交后立即公开（免审），可在资料页直接看到</span>
         </div>
         <p v-if="error" class="mc-err">{{ error }}</p>
       </div>
@@ -105,7 +118,7 @@
       <div v-if="result" class="mc-result">
         <div class="mc-result-head">
           <b>已提交 {{ result.created }} 张</b>
-          <span class="mc-pending">待审核</span>
+          <span class="mc-pending">已公开</span>
           <span class="mc-result-note">{{ result.note }}</span>
         </div>
 
@@ -137,6 +150,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import CardCreateForm from '@/components/materials/CardCreateForm.vue';
 import MaterialFormatHelp from '@/components/materials/MaterialFormatHelp.vue';
+import { CARD_TEMPLATE_HEADERS, downloadCardTemplate } from '@/utils/cardXlsxTemplate';
 
 type Tab = 'manual' | 'excel';
 
@@ -153,6 +167,23 @@ const SUBJECTS = [
 
 const route = useRoute();
 const router = useRouter();
+
+/**
+ * 返回备考资料（2026-11-25）。
+ * 为什么会来这页：资料页「＋ 上传我的卡片」、手机端「批量」、以及 `?tab=excel` 深链。
+ * 优先用 `back()` 保留用户原来的科目与滚动位置；直接打开（无历史）就回落到公专页。
+ */
+const goBack = () => {
+  // Vue Router 4 会在 history.state 里写 `back`（首条记录为 null）。
+  // 不能只看 history.length：新标签页里它的值可能是 2，back() 会退到 about:blank。
+  const st = window.history.state as { back?: string | null } | null;
+  if (st && st.back) {
+    router.back();
+    return;
+  }
+  const subj = String(route.query.subject || 'gongzhuan');
+  void router.push(`/materials/${subj}`);
+};
 
 const tab = ref<Tab>(route.query.tab === 'excel' ? 'excel' : 'manual');
 const subject = ref('xingce');
@@ -225,6 +256,21 @@ const onDrop = (e: DragEvent) => {
   if (f) setFile(f);
 };
 
+/** 下载空表头模板（与管理端同一份：正面/背面/分类/考点/封面） */
+const tplBusy = ref(false);
+const onDownloadTemplate = async () => {
+  if (tplBusy.value) return;
+  tplBusy.value = true;
+  error.value = '';
+  try {
+    await downloadCardTemplate();
+  } catch (e) {
+    error.value = (e as Error)?.message || '模板生成失败，可稍后重试';
+  } finally {
+    tplBusy.value = false;
+  }
+};
+
 const submitExcel = async () => {
   if (!file.value || uploading.value) return;
   uploading.value = true;
@@ -242,7 +288,7 @@ const submitExcel = async () => {
     result.value = data;
     file.value = null;
     if (fileInput.value) fileInput.value.value = '';
-    ElMessage.success(`已提交 ${data.created} 张，等待管理员审核`);
+    ElMessage.success(`已上传 ${data.created} 张，已直接公开`);
   } catch (e) {
     error.value = (e as Error)?.message || '导入失败，请稍后重试';
   } finally {
@@ -256,6 +302,27 @@ const submitExcel = async () => {
   max-width: 860px;
   margin: 0 auto;
   padding: 24px 18px 56px;
+}
+/* 2026-11-25：返回入口（两个建卡 Tab 共用页头，所以一处即可） */
+.mc-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 7px 14px;
+  border: 1px solid #d7dee9;
+  border-radius: 10px;
+  background: #fff;
+  color: #2c58be;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.mc-back:hover {
+  background: #f4f8ff;
+  border-color: #2c58be;
 }
 .mc-head h1 {
   margin: 0 0 6px;
@@ -325,6 +392,42 @@ const submitExcel = async () => {
 .mc-quota-tip {
   flex: 1 1 260px;
   margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #6b7280;
+}
+/* 2026-11-25：模板下载行（与管理端卡片弹窗同一份模板） */
+.mc-tpl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #fbfcff;
+  flex-wrap: wrap;
+}
+.mc-tpl-btn {
+  flex: none;
+  padding: 7px 16px;
+  border: 1px solid #2563eb;
+  border-radius: 9px;
+  background: #fff;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mc-tpl-btn:hover:not(:disabled) {
+  background: #eff6ff;
+}
+.mc-tpl-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.mc-tpl-hint {
+  flex: 1 1 240px;
   font-size: 12px;
   line-height: 1.6;
   color: #6b7280;

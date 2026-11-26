@@ -1,0 +1,38 @@
+=== 段落 7 / 表格 4 / 节 1 ===
+[000][Normal (Web)] 下面这份清单按"从模型到成片"的四层架构整理，所有条目都附可直接点击的链接。需要说明的是："全网所有"客观上无法穷尽（GitHub 上相关仓库数以千计且每天新增），这里覆盖的是截至 2026 年 11 月社区公认、星标与活跃度靠前、可实际跑通的主流开源项目与教程；星标数、版本号会持续变化，以仓库最新状态为准。
+[001][Heading 2] 一、底座：开源视频生成大模型（可本地部署权重）
+[002][Normal (Web)] 这是"画面从哪来"的一层，选型主要看显存、协议和中文效果。
+[003][Heading 2] 二、数字人、口型与配音（让视频"开口说话"）
+[004][Heading 2] 三、编排、加速与后期（把模型变成可用生产线）
+[005][Heading 2] 四、一键成片 / Agent 全自动流水线（不做单镜头，直接出成片）
+--- 表格 1（11 行 × 4 列）---
+项目 | 机构/协议 | 能力与特点 | 链接
+Wan2.1 / Wan2.2（通义万相） | 阿里通义实验室，Apache-2.0，可商用 | 全球首个开源 MoE 架构视频模型，T2V/I2V/首尾帧/S2V/Animate 全覆盖，720P@24fps，中文效果好，社区 LoRA 生态最大 | Wan2.1 · Wan2.2 · 魔搭模型库
+Wan2.2-S2V（音频驱动数字人） | 阿里，Apache-2.0 | 一张图+一段音频生成说话/唱歌视频，分钟级时长，已原生支持 ComfyUI | 模型页
+HunyuanVideo / 1.5 | 腾讯混元 | 13B 参数，双流-单流架构 + MLLM 文本编码 + 3D VAE，电影级画质；1.5 版推理更快并支持 Upsampler 到 1080p | 组织主页 · 在线体验
+LTX-Video | Lightricks | 轻量高速，原生 ComfyUI 支持，低显存友好 | GitHub
+Mochi 1 | Genmo，Apache-2.0 | AsymDIT 架构，运动流畅、研究友好 | GitHub
+Step-Video-T2V | 阶跃星辰 | 30B 大模型，长帧数，研究价值高、部署重 | GitHub
+SkyReels-V2 | 昆仑万维 | 扩散强迫框架，支持 30/40 秒长视频、运镜控制，含 1.3B/5B/14B （自定义协议，商用需看条款） | GitHub
+MAGI-1 | Sand AI | 自回归视频生成，长视频逻辑连贯性方向 | GitHub
+DiffSynth-Studio | 阿里通义 | 训练/LoRA/推理一体化框架，适合微调自己的视频模型 | GitHub
+MOVA（音视频同出） | 上海创智 OpenMOSS + 模思 | 开源端到端音视频生成，权重+训练+推理全栈开源 | 项目主页
+--- 表格 2（6 行 × 3 列）---
+项目 | 用途 | 链接
+HeyGem.ai（Duix.Avatar） | 本地克隆形象+声音，10 秒视频即可训练数字人口播，含 Docker 部署与 API | GitHub
+LatentSync | 字节开源音频驱动口型同步，256×256 低显存可跑 | GitHub
+MuseTalk | 腾讯实时口型替换 | GitHub
+EchoMimicV2 | 半身/全身人像驱动（蚂蚁） | GitHub
+GPT-SoVITS / CosyVoice / Fish Speech / Kokoro / Piper / edge-tts / IndexTTS | 开源配音与声音克隆（CosyVoice 常与 Wan S2V 搭配） | GPT-SoVITS · CosyVoice · Fish Speech · Kokoro · Piper · edge-tts · IndexTTS
+--- 表格 3（7 行 × 3 列）---
+项目 | 定位 | 链接
+ComfyUI | 节点式工作流事实标准，视频模型官方模板齐全，8GB 显存可跑基础流程 | GitHub · 官方文档 · 模板库
+ComfyUI-Manager / VideoHelperSuite / WanVideoWrapper / GGUF | 插件生态：一键装节点、视频合成导出、Wan 封装、低显存量化 | Manager · VideoHelprSuite · WanVideoWrapper · ComfyUI-GGUF
+LightX2V | 步数蒸馏+量化+卸载，4 步出片、8GB 显存跑 14B，ComfyUI 生态已集成 | GitHub · 文档
+xDiT / FastVideo | 多卡并行与视频推理加速框架 | xDiT · FastVideo
+RIFE / Real-ESRGAN | 补帧（8fps→24/30fps）与超分，去闪烁 | RIFE · Real-ESRGAN
+FFmpeg / MoviePy / OpenCut | 拼接、转码、程序化剪辑的底层三件套 | FFmpeg · MoviePy · OpenCut
+--- 表格 4（3 行 × 3 列）---
+项目 | 定位 | 链接
+MoneyPrinterTurbo | 批量短视频一键生成（脚本+素材+配音+字幕），星标约 9.3 万，MIT | GitHub
+Pixelle-Video | 零门槛一句话成片，集成 Edge-TTS/Index-TTS 与字幕 | 

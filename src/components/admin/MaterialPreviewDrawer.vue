@@ -90,6 +90,19 @@
             />
           </template>
 
+          <!-- 2026-11-25（用户需求）：卡片没有正文/原件时也要能预览 —— 直接显示正/背面。
+               学生私有卡片即属此类：以前落到这里只会看到「该类型暂无预览内容」。 -->
+          <div v-else-if="cardInfo && (cardInfo.front || cardInfo.back)" class="mpd-cardview">
+            <div v-if="cardInfo.front" class="mpd-cardview__row">
+              <span class="mpd-cardview__label">正面</span>
+              <p class="mpd-cardview__text">{{ cardInfo.front }}</p>
+            </div>
+            <div v-if="cardInfo.back" class="mpd-cardview__row">
+              <span class="mpd-cardview__label">背面</span>
+              <p class="mpd-cardview__text">{{ cardInfo.back }}</p>
+            </div>
+          </div>
+
           <p v-else class="adm-empty">该类型暂无预览内容</p>
 
           <!-- 后续批次占位：有数据才渲染，契约不变 -->
@@ -145,8 +158,16 @@
                   <span class="mpd-file__meta">{{ f.role_label }} · {{ f.size_label }}</span>
                   <span class="mpd-file__dl">下载</span>
                 </button>
-                <!-- 预览按钮独立于行（行本身是下载），点它把上方内容区切到这份原件的「原件」页 -->
-                <button type="button" class="mpd-file__view" @click="openOriginal(f)">预览</button>
+                <!-- 预览按钮独立于行（行本身是下载）：点它在**独立窗口**里预览这一份原件
+                     （2026-11-25 D8-A：早先只是切上方 Tab，单原件资料点上去毫无反应） -->
+                <button
+                  type="button"
+                  class="mpd-file__view"
+                  title="在独立窗口预览这份原件"
+                  @click="openFilePreview(f)"
+                >
+                  预览
+                </button>
               </li>
             </ul>
           </section>
@@ -157,6 +178,9 @@
           <button class="adm-btn" type="button" @click="emit('close')">关闭</button>
         </footer>
       </aside>
+
+      <!-- 单份原件预览窗（D8-A）：由「原件（n）」行里的「预览」按钮唤起 -->
+      <MaterialFilePreviewDialog :file="filePreview" @close="filePreview = null" />
     </div>
   </Teleport>
 </template>
@@ -178,6 +202,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { AdminTag } from '@/components/admin';
 import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
+import MaterialFilePreviewDialog from '@/components/materials/MaterialFilePreviewDialog.vue';
 import { downloadMaterialFile, type MaterialFileItem, type MaterialPreview } from '@/modules/library/api';
 import { errorMessage } from '@/utils/apiError';
 import { notify } from '@/utils/overlay';
@@ -203,6 +228,8 @@ const tab = ref<'content' | 'orig'>('content');
 const activeFileId = ref<number | null>(null);
 
 const hasBody = computed(() => !!props.preview?.content_html || !!props.preview?.files?.length);
+/** 卡片预览（2026-11-25）：正/背面直接渲染，不再落到空态 */
+const cardInfo = computed(() => props.preview?.card || null);
 /** 只有一栏时不显示 Tab 条，省一排视觉噪音 */
 const showTabs = computed(() => !!props.preview?.content_html && !!props.preview?.files?.length);
 
@@ -216,10 +243,10 @@ watch(
   { immediate: true }
 );
 
-/** 点某一行原件的「预览」：切到原件页并指定该文件 */
-function openOriginal(f: MaterialFileItem): void {
-  activeFileId.value = f.file_id;
-  tab.value = 'orig';
+/** 单份原件的独立预览窗（2026-11-25 D8-A）：点「原件」行的「预览」→ 开窗看这一份 */
+const filePreview = ref<MaterialFileItem | null>(null);
+function openFilePreview(f: MaterialFileItem): void {
+  filePreview.value = f;
 }
 
 /** `2026-11-05T21:12:00+08:00` → `2026-11-05 21:12`；空值显示 — */
@@ -258,7 +285,10 @@ watch(
   (open) => {
     if (typeof window === 'undefined') return;
     if (open) window.addEventListener('keydown', onKey);
-    else window.removeEventListener('keydown', onKey);
+    else {
+      window.removeEventListener('keydown', onKey);
+      filePreview.value = null; // 抽屉关了，单份原件预览窗也一并收起
+    }
   },
   { immediate: true }
 );
@@ -269,6 +299,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.mpd-cardview { padding: 4px 2px; }
+.mpd-cardview__row { margin-bottom: 14px; }
+.mpd-cardview__label {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1a2b5f;
+  background: #eef2f9;
+  border: 1px solid #d5deec;
+  border-radius: 6px;
+  padding: 1px 8px;
+}
+.mpd-cardview__text { margin: 0; font-size: 13.5px; line-height: 1.9; color: #1a2030; white-space: pre-wrap; }
+
 .mpd-root {
   position: fixed;
   inset: 0;

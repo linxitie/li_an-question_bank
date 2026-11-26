@@ -86,6 +86,12 @@
               </label>
             </div>
 
+            <!-- 2026-11-25（D10）：文章与其它类型走的不是同一条链路，必须当场说清楚 -->
+            <p v-if="form.type === 'article'" class="mbu-article-hint">
+              文章走「解析入库」：逐个文件上传 → 解析出正文（扫描件自动 OCR，慢但不用守着）→ 自动建成未上架文章。
+              讲义 / 试卷只留原件，不抽正文。
+            </p>
+
             <!-- L4（2026-11-09）：投放位只对试卷有意义——决定上架后"进考试页 / 进资料库 / 两边都进"。
                  讲义/文章没有"考试页"这回事，所以不显示（后端也会把非试卷强制成 library）。 -->
             <div v-if="form.type === 'paper'" class="mbu-place">
@@ -220,6 +226,8 @@ import {
   type UploadGroup
 } from '@/utils/batchUploadPlan';
 import { errorMessage } from '@/utils/apiError';
+import { importArticleWithParse } from '@/utils/articleImport';
+import { ocrProgressText } from '@/utils/ocrProgress';
 
 const props = withDefaults(
   defineProps<{
@@ -234,7 +242,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ (e: 'close'): void; (e: 'done', payload: { created: number; skipped: number; failed: number }): void }>();
 
-type RowStatus = 'waiting' | 'uploading' | 'ok' | 'duplicate' | 'failed';
+type RowStatus = 'waiting' | 'uploading' | 'parsing' | 'confirming' | 'ok' | 'duplicate' | 'failed';
 
 interface QueueRow {
   key: string;
@@ -308,7 +316,9 @@ const planIssues = computed<SelectionIssue[]>(() => [
   ...plan.value.issues
 ]);
 
-const doneCount = computed(() => rows.value.filter((r) => r.status !== 'waiting' && r.status !== 'uploading').length);
+const doneCount = computed(
+  () => rows.value.filter((r) => r.status === 'ok' || r.status === 'duplicate' || r.status === 'failed').length
+);
 const failedCount = computed(() => rows.value.filter((r) => r.status === 'failed').length);
 const dupCount = computed(() => rows.value.filter((r) => r.status === 'duplicate').length);
 const canStart = computed(() => !running.value && groups.value.length > 0 && planIssues.value.length === 0);
@@ -317,12 +327,21 @@ const footHint = computed(() => {
   if (running.value) return '正在上传，别关页面…';
   if (!groups.value.length) return '先选文件（可多选）';
   if (planIssues.value.length) return '有文件不符合要求，先处理上面的提示';
-  return `将创建 ${summary.value.materials} 条资料（${form.publish ? '已上架' : '未上架'}），`
+  const kind = form.type === 'article' ? '文章（解析正文）' : '资料';
+  return `将创建 ${summary.value.materials} 条${kind}（${form.publish ? '已上架' : '未上架'}），`
     + `共 ${summary.value.files} 个文件`;
 });
 
 function statusLabel(s: RowStatus): string {
-  return { waiting: '等待', uploading: '上传中', ok: '成功', duplicate: '重复', failed: '失败' }[s];
+  return {
+    waiting: '等待',
+    uploading: '上传中',
+    parsing: '解析中',
+    confirming: '入库中',
+    ok: '成功',
+    duplicate: '重复',
+    failed: '失败'
+  }[s];
 }
 
 watch(
@@ -394,6 +413,63 @@ async function start(): Promise<void> {
     row.status = 'uploading';
     row.percent = 0;
     try {
+      // 2026-11-25（D10）：文章走「解析入库」——上传 → 轮询解析（扫描件含 OCR）→ 确认建资料，
+      // 建出来的文章带正文；其余类型仍走直传（原件留档，不含正文）。
+      if (form.type === 'article') {
+        const outcome = await importArticleWithParse(
+          primary,
+          { subject: form.subject, publish: form.publish, category: form.category },
+          {
+            onUploaded: () => {
+              row.percent = 30;
+              row.status = 'parsing';
+            },
+            onParsing: (info) => {
+              row.percent = 45;
+              row.paperNote = ocrProgressText(info.progress, info.elapsed) || '正在解析正文…';
+            },
+            onConfirming: () => {
+              row.status = 'confirming';
+              row.percent = 85;
+            }
+          }
+        );
+        if (outcome.kind === 'duplicate') {
+          row.status = 'duplicate';
+          row.error = outcome.error || '内容重复，未新建';
+          skipped += 1;
+          continue;
+        }
+        if (outcome.kind === 'failed') {
+          row.status = 'failed';
+          row.error = outcome.error || '解析入库失败';
+          failed += 1;
+          continue;
+        }
+        row.materialId = outcome.materialId;
+        row.percent = 100;
+        row.status = 'ok';
+        row.paperNote = outcome.note
+          ? `已解析正文 · ${outcome.note}`
+          : '已解析正文入库';
+        created += 1;
+        // 文章也可能带同名附件（docx+pdf 配对）：主件解析入库后，把附件挂到同一条资料上留档
+        if (ext.attachFile) {
+          try {
+            await uploadMaterialFile({
+              file: ext.attachFile,
+              subject: form.subject,
+              type: form.type,
+              category: form.category,
+              materialId: outcome.materialId ?? undefined
+            });
+          } catch (e) {
+            row.error = `附件未挂上：${errorMessage(e, '附件上传失败')}`;
+          }
+        }
+        continue;
+      }
+
       const res = await uploadMaterialFile({
         file: primary,
         subject: form.subject,
@@ -624,6 +700,16 @@ defineExpose({ buildRows });
 .mbu-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--adm-text-mid); }
 /* L4：投放位三选一（仅试卷显示） */
 .mbu-place { margin-top: 12px; }
+/* 2026-11-25（D10）：文章解析入库的说明条 */
+.mbu-article-hint {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--adm-blue-weak, #e8efff);
+  color: var(--adm-text-mid, #2b3244);
+  font-size: 12px;
+  line-height: 1.7;
+}
 /* W2：立即上架（默认关；不勾就是未上架，等核对后再点上架） */
 .mbu-publish {
   display: flex;

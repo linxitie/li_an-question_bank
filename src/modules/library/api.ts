@@ -74,6 +74,16 @@ export interface LibraryMaterial {
   /** L2：讲义大纲（列表直接给，用于「N 章 · M 字」那行） */
   chapter_count?: number | null;
   word_count?: number | null;
+  /** 2026-11-25 专属资料库 */
+  visibility?: 'public' | 'private';
+  owner_id?: number | null;
+  /** D36：老师分享给「我」的试卷 → 可直接进考试（scope=shared 才有值） */
+  exam_paper_id?: number | null;
+  exam_open?: number;
+  exam_open_at?: string | null;
+  exam_close_at?: string | null;
+  publish_start_at?: string | null;
+  publish_end_at?: string | null;
 }
 
 /** 详情条目（在列表条目基础上多出正文与视频地址） */
@@ -114,6 +124,10 @@ export interface LibraryListQuery {
   type?: LibraryMaterialType;
   page?: number;
   pageSize?: number;
+  /** 检索词（2026-11-25）：标题 / 卡片正背面 / 分类，空格分词按 AND */
+  keyword?: string;
+  /** 2026-11-25 专属资料库：all(默认)/public/mine(我的私有)/shared(老师发布的) */
+  scope?: 'all' | 'public' | 'mine' | 'shared';
 }
 
 export interface LibraryListResult {
@@ -161,6 +175,8 @@ export function fetchLibraryList(
     params: {
       subject: query.subject,
       type: query.type || undefined,
+      keyword: query.keyword?.trim() || undefined,
+      scope: query.scope && query.scope !== 'all' ? query.scope : undefined,
       page: query.page ?? 1,
       page_size: query.pageSize ?? 20
     }
@@ -1392,4 +1408,184 @@ export async function discardAnswerDraft(draftId: number): Promise<{ ok: boolean
     baseURL: ''
   });
   return res.data;
+}
+
+
+/* ============================================================================
+ * 专属资料库（2026-11-25）
+ *   · uploadPrivateMaterial  学生/老师上传自己的私有资料（文章/讲义/试卷）
+ *   · publishMaterial        老师发布给自己的学生（全体/班级/指定学生）
+ *   · revokePublish / fetchMyPublishes
+ *   · fetchTeacherStudents   发布时选人用
+ * ========================================================================== */
+
+export interface PrivateUploadResult {
+  ok: boolean;
+  material_id: number;
+  title: string;
+  type: LibraryMaterialType;
+  visibility: string;
+  note?: string;
+  file?: { file_id: number; file_name: string; size_label?: string };
+}
+
+/** 上传一份私有资料：后端落到 `visibility=private`，只有自己能看到 */
+export async function uploadPrivateMaterial(params: {
+  file: File;
+  subject: LibrarySubject;
+  type: 'article' | 'lecture' | 'paper';
+  title?: string;
+  category?: string;
+  /** D34：试卷用途 —— exam=考试试卷（建卷可真考）/ material=资料试卷（只留档） */
+  paperKind?: 'exam' | 'material';
+  /** D35：考试试卷的开考/结束时间（datetime-local 字符串，可空） */
+  examOpenAt?: string;
+  examCloseAt?: string;
+}): Promise<PrivateUploadResult> {
+  const form = new FormData();
+  form.append('file', params.file, params.file.name);
+  form.append('subject', params.subject);
+  form.append('type', params.type);
+  if (params.title) form.append('title', params.title);
+  if (params.category) form.append('category', params.category);
+  if (params.paperKind) form.append('paper_kind', params.paperKind);
+  if (params.examOpenAt) form.append('exam_open_at', params.examOpenAt);
+  if (params.examCloseAt) form.append('exam_close_at', params.examCloseAt);
+  const res = await libraryClient.request<PrivateUploadResult>({
+    url: '/api/materials/my/files',
+    method: 'POST',
+    // libraryClient 默认 baseURL=/api/v1，这里 URL 已含 /api/... → 必须清空，否则会拼成 /api/v1/api/...
+    baseURL: '',
+    data: form,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 180000
+  });
+  return res.data;
+}
+
+export interface MaterialPublishResult {
+  ok: boolean;
+  publish_id: number;
+  target_type: 'all' | 'class' | 'user';
+  target_id: number | null;
+}
+
+/** 老师发布资料：targetType=all 时 targetId 可空 */
+export function publishMaterial(params: {
+  materialId: number;
+  targetType: 'all' | 'class' | 'user';
+  targetId?: number | null;
+  note?: string;
+  /** D35：发布时设置开考/结束时间（写进可作答卷，覆盖上传时设置的窗口） */
+  startAt?: string;
+  endAt?: string;
+}): Promise<MaterialPublishResult> {
+  const form = new FormData();
+  form.append('target_type', params.targetType);
+  if (params.targetId != null) form.append('target_id', String(params.targetId));
+  if (params.note) form.append('note', params.note);
+  if (params.startAt) form.append('start_at', params.startAt);
+  if (params.endAt) form.append('end_at', params.endAt);
+  return libraryClient
+    .request<MaterialPublishResult>({
+      url: `/api/materials/${params.materialId}/publish`,
+      method: 'POST',
+      baseURL: '',
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    .then((r) => r.data);
+}
+
+export function revokePublish(publishId: number): Promise<void> {
+  return libraryClient
+    .request({ url: `/api/materials/publish/${publishId}`, method: 'DELETE', baseURL: '' })
+    .then(() => undefined);
+}
+
+export interface MyPublishItem {
+  publish_id: number;
+  material_id: number;
+  title: string;
+  type: LibraryMaterialType;
+  target_type: 'all' | 'class' | 'user';
+  target_id: number | null;
+  note: string | null;
+  created_at: string | null;
+  revoked: boolean;
+}
+
+export function fetchMyPublishes(): Promise<{ items: MyPublishItem[]; total: number }> {
+  return libraryClient
+    .request<{ items: MyPublishItem[]; total: number }>({ url: '/api/materials/my/publishes', method: 'GET', baseURL: '' })
+    .then((r) => r.data);
+}
+
+export interface TeacherStudentItem {
+  user_id: number;
+  username: string;
+  user_no: string | null;
+  nickname: string | null;
+  class_name: string | null;
+}
+
+/** 老师发布时选人：支持 keyword / classId 过滤 */
+export function fetchTeacherStudents(params?: {
+  keyword?: string;
+  classId?: number;
+  pageSize?: number;
+}): Promise<{ total: number; items: TeacherStudentItem[] }> {
+  return libraryClient
+    .request<{ total: number; items: TeacherStudentItem[] }>({
+      url: '/api/teacher/students',
+      method: 'GET',
+      baseURL: '',
+      params: {
+        keyword: params?.keyword || undefined,
+        class_id: params?.classId ?? undefined,
+        page_size: params?.pageSize ?? 200
+      }
+    })
+    .then((r) => r.data);
+}
+
+
+/** 学生/老师：把卡片 xlsx 直接提交到「我的专属资料」（后端 /my/upload） */
+export function uploadMyCardsXlsx(
+  file: File,
+  subject: LibrarySubject
+): Promise<{ created: number; skipped?: Array<{ row: number; reason: string }>; warnings?: Array<Record<string, unknown>> }> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return libraryClient
+    .request({
+      url: '/api/materials/my/upload',
+      method: 'POST',
+      baseURL: '',
+      params: { subject },
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000
+    })
+    .then((r) => r.data);
+}
+
+
+export interface TeacherClassItem {
+  class_id: number;
+  class_name: string;
+  student_count: number;
+  avg_score?: number;
+  create_time?: string | null;
+}
+
+/** 老师的班级列表（发布资料时选班） */
+export function fetchTeacherClasses(): Promise<{ total: number; items: TeacherClassItem[] }> {
+  return libraryClient
+    .request<{ total: number; items: TeacherClassItem[] }>({
+      url: '/api/teacher/classes',
+      method: 'GET',
+      baseURL: ''
+    })
+    .then((r) => r.data);
 }

@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="mm-page">
     <AdminPageHeader
       title="资料管理"
@@ -8,20 +8,20 @@
         <button class="adm-btn adm-btn--line" :disabled="loading" @click="reload">刷新</button>
         <!-- 2026-11-12（方案 A）：旧版入口已摘。页面与路由按 R1/R11 保留（直达 URL 仍可进），
              等 xlsx 卡片导入 / 新建资料搬进新版后，再按方案 C 删路由。 -->
-        <button class="adm-btn" :disabled="loading" @click="openUpload('paper')">＋ 上传试卷</button>
-        <button class="adm-btn adm-btn--primary" :disabled="loading" @click="openUpload('lecture')">
-          批量导入
+        <!-- 2026-11-25：入口收敛（用户要求）
+             · 删「＋ 上传试卷」——通用导入已覆盖：类型下拉含试卷、带投放位与答案文件
+             · 删「批量上传文章」——文章在上面的类型下拉里选；注意它是**原件入库**，不再自动抽正文
+             · 「批量导入」改名「导入资料」：文案去掉"批量"但保留多文件批量能力 -->
+        <button class="adm-btn adm-btn--primary" :disabled="loading" @click="openUpload()">
+          导入资料
         </button>
-        <!-- L4（2026-11-09）：文章要正文，走"解析导入"链路（逐条上传→解析→入库） -->
-        <button class="adm-btn adm-btn--line" :disabled="loading" @click="articleUploadOpen = true">
-          批量上传文章
-        </button>
-        <!-- S3（2026-11-12）：xlsx 卡片智能导入 —— 旧版独有能力，搬回新版后旧页才能下线 -->
+        <!-- S3（2026-11-12）：xlsx 卡片智能导入 —— 旧版独有能力，搬回新版后旧页才能下线。
+             2026-11-24 用户要求：按钮文案由「卡片导入（xlsx）」改为「批量导入卡片」。 -->
         <button class="adm-btn adm-btn--line" :disabled="loading" @click="cardXlsxOpen = true">
-          卡片导入（xlsx）
+          批量导入卡片
         </button>
         <!-- P2（2026-11-22）：三个导入入口共用一个「?」格式说明，避免各写一份说明漂移 -->
-        <MaterialFormatHelp label="导入格式说明（卡片 / 讲义 / 试卷）" />
+        <MaterialFormatHelp label="导入格式说明（卡片 / 文章 / 讲义 / 试卷）" />
         <!-- S2（2026-11-12）：手写文章/讲义正文、卡片正反面 —— 旧版「＋新建资料」的替代 -->
         <button class="adm-btn" :disabled="loading" @click="openEditor()">＋ 新建资料</button>
       </template>
@@ -85,10 +85,14 @@
         v-model="filters.keyword"
         class="adm-input"
         style="width: 200px"
-        placeholder="搜索标题 / 分类…"
+        placeholder="搜索标题 / 正文 / 分类…"
         @keyup.enter="applyFilter"
       />
       <template #actions>
+        <!-- 2026-11-25（D20 与三端统一）：命中计数 + 关键词回显；标题里的命中词会高亮 -->
+        <span v-if="filters.keyword.trim()" class="mm-chip">
+          命中 {{ total }} 条 · 「{{ filters.keyword.trim() }}」
+        </span>
         <span v-if="filters.status === '-1'" class="mm-chip">
           回收站：只看已删除资料，点「恢复」可还原
         </span>
@@ -172,7 +176,7 @@
             </td>
             <td>
               <div class="mm-title">
-                <b>{{ row.title }}</b>
+                <b v-html="hlTitle(row.title)" />
                 <AdminTag :type="row.type">{{ materialTypeLabel(row.type) }}</AdminTag>
               </div>
               <div v-if="row.type === 'paper'" class="mm-sub">
@@ -424,19 +428,12 @@
       </div>
     </Teleport>
 
+    <!-- 2026-11-25：入口收敛后只剩一个通用导入弹窗（类型在窗内选：讲义 / 试卷 / 文章） -->
     <MaterialBatchUpload
       :open="uploadOpen"
       :preset-type="uploadType"
-      :title="uploadType === 'paper' ? '上传试卷（原件留档）' : '批量导入资料'"
+      title="导入资料"
       @close="uploadOpen = false"
-      @done="onUploaded"
-    />
-
-    <!-- L4：文章批量上传（走解析导入，正文可读） -->
-    <ArticleBatchUpload
-      :open="articleUploadOpen"
-      :default-subject="articleDefaultSubject"
-      @close="articleUploadOpen = false"
       @done="onUploaded"
     />
 
@@ -505,7 +502,6 @@ import {
   MaterialPreviewDrawer,
   MaterialBatchUpload,
   MaterialMetaDialog,
-  ArticleBatchUpload,
   ExamGateDialog,
   ParseDraftDrawer,
   AnswerDraftDrawer,
@@ -523,6 +519,7 @@ import {
 } from '@/modules/library/materialTypes';
 import { BOOK_KINDS, PAPER_REGIONS } from '@/utils/paperRegions';
 import { parseListQuery } from '@/utils/materialListQuery';
+import { highlightHtml, splitKeywords } from '@/utils/materialSearch';
 import { errorMessage } from '@/utils/apiError';
 import { confirmOverlay, notify, promptOverlay } from '@/utils/overlay';
 import {
@@ -747,6 +744,11 @@ async function loadList(): Promise<void> {
   } finally {
     loading.value = false;
   }
+}
+
+/** D20：管理端与三端统一的检索高亮（内部已转义） */
+function hlTitle(text?: string | null): string {
+  return highlightHtml(text || '', splitKeywords(filters.keyword));
 }
 
 function applyFilter(): void {
@@ -1186,19 +1188,20 @@ async function batchRemove(): Promise<void> {
   }
 }
 
-// ---------------- 批量导入（B2） ----------------
+// ---------------- 导入资料（B2；2026-11-25 收敛为唯一通用入口） ----------------
 const uploadOpen = ref(false);
-/** L4：文章批量上传（解析链路） */
-const articleUploadOpen = ref(false);
 /** S3（2026-11-12）：xlsx 卡片智能导入开关 */
 const cardXlsxOpen = ref(false);
-/** 文章批量上传的默认科目：跟当前筛选走（没筛就公专） */
+/** 卡片导入 / 新建资料的默认科目：跟当前筛选走（没筛就公专） */
 const articleDefaultSubject = computed(() => (filters.subject || 'gongzhuan') as 'xingce' | 'shenlun' | 'gongzhuan');
+/** 打开「导入资料」时的预置类型（默认讲义；窗内仍可切成试卷 / 文章） */
 const uploadType = ref<'article' | 'lecture' | 'paper'>('lecture');
 
-/** 「＋ 上传试卷」预置 paper，「批量导入」预置 lecture（对话框里仍可改） */
-function openUpload(type: 'article' | 'lecture' | 'paper'): void {
-  uploadType.value = type;
+/** 打开「导入资料」：不指定类型时**跟随当前列表筛选**（D11），筛不出类型就默认讲义 */
+function openUpload(type?: 'article' | 'lecture' | 'paper'): void {
+  const fromFilter = filters.type;
+  uploadType.value =
+    type ?? (fromFilter === 'article' || fromFilter === 'lecture' || fromFilter === 'paper' ? fromFilter : 'lecture');
   uploadOpen.value = true;
 }
 
@@ -1387,6 +1390,12 @@ onMounted(reload);
 /* P2：列数已满（12 列）。用固定表布局让"标题"吃掉剩余宽度；
    并给表身留横向滚动兜底（1440 桌面勉强够，更窄的窗口可横向拖，不至于把「操作」列吃掉）。 */
 .mm-page :deep(table) { table-layout: fixed; min-width: 1040px; }
+/* 2026-11-25（用户反馈）：表头右侧留白与左边列背景不一致 —— 原因有两处：
+   ① `.adm-table__body` 左右各 16px 内边距，表头灰底只铺到表格宽度，右边缘露出卡片白底；
+   ② 表头灰底原本画在 `th` 上，`th` 之外（表格内剩余空间）是白的。
+   修法：表身去掉左右内边距（表格与卡片同宽），灰底改画在 `thead` 上（铺满整行宽度）。 */
+.mm-page :deep(.adm-table__body) { padding-left: 0; padding-right: 0; }
+.mm-page :deep(thead) { background: var(--adm-head-bg); }
 .mm-page :deep(.adm-table__body) { overflow-x: auto; }
 .mm-title { overflow: hidden; }
 .mm-sub {
@@ -1434,7 +1443,12 @@ onMounted(reload);
 .mm-switch.is-on { background: var(--adm-primary); }
 .mm-switch.is-on i { left: 18px; }
 
-.mm-ops { white-space: nowrap; }
+/* 2026-11-25（用户反馈）：150px 装不下「预览/改内容/改信息/删除」四个按钮，
+   原来 nowrap 会溢出到列外被裁掉 → 允许换行（行高略增，但按钮不再缺字）。 */
+.mm-ops {
+  white-space: normal;
+  line-height: 1.9;
+}
 .mm-status-cell { white-space: nowrap; }
 /* D1：开关 + 已通过 + 上架不一致红标 允许换行，避免压到「操作」列 */
 .mm-status {

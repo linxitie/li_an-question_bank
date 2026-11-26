@@ -1653,9 +1653,76 @@ class StudyMaterial(Base):
     placement = Column(String(10), index=True, nullable=True,
                        comment="投放位: exam=仅考试页/library=仅资料页/both=都投/NULL=按类型推断")
 
+    # 专属资料库（2026-11-25，方案 `专属资料库与老师开班发布_实施方案_v1.md`）
+    # 为什么要这一列：原来"可见性"只靠 status（上架=所有人可见），做不到"学生自己传的只给自己看"。
+    #   · public  = 公共资料（进入资料库/检索，所有学生可见）
+    #   · private = 私有资料（仅 owner 自己 + 管理员可见；可被老师发布分享给学生/班级）
+    # 默认 public 保证存量数据语义不变；历史学生卡片由迁移脚本改为 private。
+    visibility = Column(String(16), nullable=False, default="public", index=True,
+                        comment="可见性: public=公共/private=私有")
+    # 私有资料的归属人。冗余存一份（= creator_id）是为了让 (owner_id, visibility) 走索引，
+    # 列表里"我的专属资料"不用再 join 或扫 creator_id。
+    owner_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=True, index=True,
+                      comment="归属人(私有资料): 默认等于 creator_id")
+
     __table_args__ = (
         Index("idx_subject_type", subject, type),
         Index("idx_status_sort", status, sort_order),
+        Index("idx_owner_visibility", owner_id, visibility),
+    )
+
+
+class MaterialPublish(Base):
+    """老师把资料发布给「全体 / 班级 / 指定学生」（2026-11-25，专属资料库方案）
+
+    为什么另起一张表而不是复用 `material_share`：
+      库里已有一套 `material_share`（B2 的"分享卡片 → 别人领取复制"机制：
+      `owner_id / scope(public|org) / status / adopted_count`），与本需求
+      "老师定向发布、学生直接可见（不复制）"是两种语义，混用会互相污染。
+      所以新表叫 `material_publish`，两者互不影响。
+
+      target_type=all    → 全体学生（target_id 为空）
+      target_type=class  → 指定班级（target_id=banji.class_id）
+      target_type=user   → 指定学生（target_id=sys_user.user_id）
+      撤销 = revoked_at 非空（保留痕迹可审计）。
+    """
+    __tablename__ = "material_publish"
+
+    publish_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    material_id = Column(Integer, ForeignKey("study_material.material_id"), nullable=False, index=True)
+    teacher_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, index=True)
+    target_type = Column(String(8), nullable=False, comment="all=全体 / class=班级 / user=学生")
+    target_id = Column(BigInteger, nullable=True, comment="class_id 或 user_id；all 时为空")
+    note = Column(String(200), comment="给同学留的一句话")
+    created_at = Column(DateTime, default=datetime.now)
+    revoked_at = Column(DateTime, nullable=True, comment="撤销时间，非空=已撤销")
+    # D35（2026-11-25）：发布时的作答时间窗（可空=不限）。老师可覆盖考试卷的开考/结束时间。
+    publish_start_at = Column(DateTime, nullable=True, comment="开考时间(可空=立即)")
+    publish_end_at = Column(DateTime, nullable=True, comment="结束时间(可空=不限)")
+
+    __table_args__ = (
+        Index("idx_publish_material", material_id, revoked_at),
+        Index("idx_publish_target", target_type, target_id),
+    )
+
+
+class BanjiMember(Base):
+    """班级成员（2026-11-25，新表）
+
+    为什么不再只靠 `sys_user.class_name` 字符串：
+      原来"谁在这个班"用 `SysUser.class_name == Banji.class_name` 匹配，班级一改名成员就全丢，
+      且一个学生无法同时属于多个班。新表按 (class_id, user_id) 存，读时优先本表、
+      回落老字符串（双写过渡，见实施方案 §6）。
+    """
+    __tablename__ = "banji_member"
+
+    member_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    class_id = Column(Integer, ForeignKey("banji.class_id"), nullable=False, index=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, index=True)
+    joined_at = Column(DateTime, default=datetime.now)
+
+    __table_args__ = (
+        Index("idx_member_class_user", class_id, user_id),
     )
 
 

@@ -13,14 +13,15 @@
         <p class="mp-sub">讲义看原件，试卷给原卷；能不能在线考，看它有没有投到「考试」页。</p>
         <!-- P2（2026-11-22）：学生端补上传入口（后端 /my/upload 早已为学生准备：待审 + 配额） -->
         <div class="mp-upload-row">
-          <button class="mp-upload" type="button" @click="go('/materials/upload')">
-            ＋ 上传我的卡片
-          </button>
+          <!-- 2026-11-25（用户要求）：学生端上传与管理端**同款两个入口**，只进自己的资料库 -->
+          <button class="mp-upload" type="button" @click="batchOpen = true">＋ 上传资料</button>
+          <button class="mp-upload mp-upload--ghost" type="button" @click="cardImportOpen = true">批量导入卡片</button>
           <MaterialFormatHelp
             label="上传格式说明"
-            title="上传卡片说明"
-            subtitle="学生可以逐张建卡，也可以整表导入；导入的卡片先进待审队列，管理员上架后才公开展示"
-            only="card"
+            title="上传资料 / 导入卡片说明"
+            subtitle="与管理端同一套格式要求；区别是：这里上传/导入的资料只进你自己的资料库"
+            only=""
+            audience="student"
           />
         </div>
       </div>
@@ -34,6 +35,55 @@
           {{ s.label }}
         </button>
       </nav>
+      <!-- 2026-11-25（检索方案 B）：电脑端小检索框，命中后就地过滤 + 高亮 + 计数 -->
+      <div class="mp-search">
+        <span v-if="keyword.trim()" class="mp-search__count">
+          命中 {{ searchTotal }} 条
+          <em v-if="searchTotal" class="mp-search__rank">· 相关度排序</em>
+        </span>
+        <div class="mp-search__wrap">
+          <label class="mp-search__box">
+            <span class="mp-search__icon" aria-hidden="true">⌕</span>
+            <input
+              ref="searchInput"
+              v-model="keyword"
+              type="search"
+              class="mp-search__input"
+              placeholder="搜标题 / 卡片 / 分类 / 正文，回车确认"
+              aria-label="检索资料"
+              @focus="onSearchFocus"
+              @blur="onSearchBlur"
+              @keydown.enter.prevent="runSearchNow"
+              @keydown.esc="clearSearch"
+            />
+            <button
+              v-if="keyword"
+              type="button"
+              class="mp-search__clear"
+              aria-label="清空检索"
+              @click="clearSearch"
+            >
+              ✕
+            </button>
+          </label>
+          <!-- 2026-11-25（D21）：电脑端也有"最近搜索"，聚焦且为空时下拉 -->
+          <div v-if="searchFocused && !keyword.trim() && recent.length" class="mp-recent">
+            <div class="mp-recent__head">
+              <span>最近搜索</span>
+              <button type="button" class="mp-recent__clear" @mousedown.prevent="onClearRecent">清空</button>
+            </div>
+            <button
+              v-for="w in recent"
+              :key="w"
+              type="button"
+              class="mp-recent__chip"
+              @mousedown.prevent="pickRecent(w)"
+            >
+              {{ w }}
+            </button>
+          </div>
+        </div>
+      </div>
       <div v-if="summary" class="mp-progress">
         <span>进度 {{ summary.studied }} / {{ summary.total }}</span>
         <div class="mp-bar"><i :style="{ width: summary.percentage + '%' }" /></div>
@@ -43,6 +93,13 @@
     <!-- 骨架 -->
     <div v-if="loading" class="mp-skeleton">
       <div v-for="i in 3" :key="i" class="mp-skeleton-row" />
+    </div>
+
+    <!-- 检索态：没有命中时的空态（比"该科暂无资料"更具体；也避免与下面的空态叠加渲染两个） -->
+    <div v-else-if="keyword.trim() && searchTotal === 0" class="mp-empty mp-empty--search">
+      <div class="mp-empty-icon">🔍</div>
+      <p>没有找到「{{ keyword.trim() }}」相关内容</p>
+      <p class="mp-empty-hint">试试更短的词，或换一个科目</p>
     </div>
 
     <!-- 空 -->
@@ -57,6 +114,71 @@
 
     <!-- 六个分区 -->
     <template v-else>
+      <!-- 2026-11-25（专属资料库）：我的私有资料 + 老师发布给我的，排在最前 -->
+      <section v-if="mineItems.length" class="mp-section mp-private">
+        <div class="mp-sec-head">
+          <h2><span class="mp-sec-icon">🔒</span>我的专属资料<span class="mp-private__badge">仅自己可见</span></h2>
+          <div class="mp-sec-tools">
+            <span class="mp-hint">共 {{ mineItems.length }} 份 · 别的账号看不到</span>
+          </div>
+        </div>
+        <div class="mp-grid">
+          <article v-for="it in mineItems" :key="`mine-${it.id}`" class="mp-card mp-card--doc">
+            <div class="mp-card-top">
+              <span class="mp-tag">{{ typeLabel(it.type) }}</span>
+              <span class="mp-tag mp-private__tag">私有</span>
+            </div>
+            <h3 :title="it.title">{{ it.title }}</h3>
+            <p class="mp-card-meta">
+              {{ it.has_files ? `共 ${it.file_count} 份原件` : '暂无原件' }}
+            </p>
+            <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap">
+              <button class="mp-upload" style="padding: 6px 14px; font-size: 12.5px" type="button" @click="openAny(it)">
+                打开
+              </button>
+              <button
+                class="mp-upload mp-upload--ghost"
+                style="padding: 6px 14px; font-size: 12.5px"
+                type="button"
+                @click="openAdminPreview(it)"
+              >预览</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section v-if="sharedItems.length" class="mp-section mp-shared">
+        <div class="mp-sec-head">
+          <h2><span class="mp-sec-icon">🎁</span>老师分享给我的</h2>
+          <div class="mp-sec-tools"><span class="mp-hint">共 {{ sharedItems.length }} 份</span></div>
+        </div>
+        <div class="mp-grid">
+          <article v-for="it in sharedItems" :key="`shared-${it.id}`" class="mp-card mp-card--doc">
+            <div class="mp-card-top"><span class="mp-tag">{{ typeLabel(it.type) }}</span></div>
+            <h3 :title="it.title">{{ it.title }}</h3>
+            <p class="mp-card-meta">{{ it.has_files ? `共 ${it.file_count} 份原件` : '暂无原件' }}</p>
+            <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap">
+              <button class="mp-upload" style="padding: 6px 14px; font-size: 12.5px" type="button" @click="openAny(it)">
+                打开
+              </button>
+              <button
+                class="mp-upload mp-upload--ghost"
+                style="padding: 6px 14px; font-size: 12.5px"
+                type="button"
+                @click="openAdminPreview(it)"
+              >预览</button>
+              <button
+                v-if="it.exam_paper_id && it.exam_open"
+                class="mp-upload mp-upload--ghost"
+                style="padding: 6px 14px; font-size: 12.5px"
+                type="button"
+                @click="enterExam(it)"
+              >{{ examLabel(it) }}</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
       <section v-for="sec in sections" :key="sec.key" class="mp-section" v-show="itemsOf(sec.key).length">
         <div class="mp-sec-head">
           <h2><span class="mp-sec-icon">{{ sec.icon }}</span>{{ sec.title }}</h2>
@@ -95,7 +217,9 @@
                 {{ it.paper.book_kind_label }}
               </span>
             </div>
-            <h3 :title="it.title">{{ it.title }}</h3>
+            <h3 :title="it.title" v-html="hl(it.title)" />
+            <!-- 检索态：把命中的摘要/正文片段也带出来，避免"标题没命中却出现了"看起来莫名其妙 -->
+            <p v-if="keyword.trim() && it.summary" class="mp-card-hit" v-html="hl(it.summary)" />
 
             <!-- 试卷元数据行 -->
             <p v-if="it.type === 'paper'" class="mp-card-meta mp-meta-line">
@@ -117,7 +241,7 @@
             <div class="mp-actions">
               <!-- 讲义：在线阅读（正文存在时）+ 下载原件 -->
               <template v-if="it.type === 'lecture'">
-                <button class="mp-btn mp-btn--primary" :disabled="!it.has_files && !it.read_time" @click="openReader(it)">
+                <button class="mp-btn mp-btn--primary" :disabled="!it.has_files && !it.read_time" @click="openAny(it)">
                   在线阅读
                 </button>
                 <button class="mp-btn" :disabled="!it.has_files" @click="download(it)">下载原件</button>
@@ -133,7 +257,7 @@
                   class="mp-btn"
                   :disabled="!it.has_files && !it.read_time"
                   title="在线查看卷面（系统内渲染，可上下翻页）"
-                  @click="openReader(it)"
+                  @click="openAny(it)"
                 >
                   在线阅读
                 </button>
@@ -148,7 +272,7 @@
               </template>
               <!-- 文章 -->
               <template v-else>
-                <button class="mp-btn mp-btn--primary" @click="openReader(it)">阅读全文</button>
+                <button class="mp-btn mp-btn--primary" @click="openAny(it)">阅读全文</button>
               </template>
             </div>
 
@@ -284,6 +408,28 @@
         </section>
       </div>
     </Teleport>
+
+    <!-- 2026-11-25（用户需求）：与管理端同款预览抽屉（正文 / 原件 / 附件） -->
+    <MaterialPreviewDrawer
+      :open="previewOpen"
+      :preview="previewData"
+      :loading="previewLoading"
+      @close="previewOpen = false"
+    />
+
+    <!-- 2026-11-25（用户要求）：学生端只保留「上传资料」「批量导入卡片」两个入口 -->
+    <PrivateBatchUpload
+      :open="batchOpen"
+      :subject="subject"
+      @close="batchOpen = false"
+      @done="onPrivateUploaded"
+    />
+    <MyCardImportDialog
+      :open="cardImportOpen"
+      :subject="subject"
+      @close="cardImportOpen = false"
+      @done="onPrivateUploaded"
+    />
   </div>
 </template>
 
@@ -300,7 +446,7 @@
  * 分区：视频×2 / 备考指南（文章）/ 讲义 / 试卷资料 / 知识卡片。
  * 后两类是本批新增，数据依赖 L1 的 `placement / has_files / file_count / paper / files / doc_meta`。
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
@@ -313,11 +459,17 @@ import {
   type LibraryMaterialDetail,
   type LibraryMaterialType,
   type LibrarySubject,
-  type MaterialFileItem
+  type MaterialFileItem,
+  type MaterialPreview
 } from '@/modules/library/api';
 import MaterialFormatHelp from '@/components/materials/MaterialFormatHelp.vue';
+import PrivateBatchUpload from '@/components/materials/PrivateBatchUpload.vue';
+import MaterialPreviewDrawer from '@/components/admin/MaterialPreviewDrawer.vue';
+import MyCardImportDialog from '@/components/materials/MyCardImportDialog.vue';
 import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
 import { sanitizeHtml } from '@/utils/questionRender';
+import { highlightHtml, splitKeywords } from '@/utils/materialSearch';
+import { clearRecentSearches, loadRecentSearches, pushRecentSearch } from '@/utils/recentSearch';
 import {
   COLLAPSED,
   canExam,
@@ -366,6 +518,58 @@ const folded = reactive<Record<string, boolean>>({
   card: false
 });
 /** 点卡片 → 进翻卡详情页（与改造前一致：旧页 click 捕获后 push 的就是这个地址） */
+/** 私有/分享区的统一入口：卡片走详情弹窗（卡片没有正文/原件可读），文档走阅读器 */
+function openAny(it: LibraryMaterial): void {
+  if (it?.type === 'card') {
+    openCardDetail(it);
+    return;
+  }
+  void openReader(it);
+}
+
+/** D36：分享给我的试卷若已建卷且在时间窗内 → 直接进考试（paper-answer 复用考试页） */
+function enterExam(it: LibraryMaterial): void {
+  if (!it.exam_paper_id) return;
+  void router.push(`/paper-answer?paper_id=${it.exam_paper_id}`);
+}
+
+function examLabel(it: LibraryMaterial): string {
+  const now = Date.now();
+  const start = it.exam_open_at ? new Date(it.exam_open_at).getTime() : null;
+  const end = it.exam_close_at ? new Date(it.exam_close_at).getTime() : null;
+  if (start && now < start) return '未到开考时间';
+  if (end && now > end) return '考试已结束';
+  return '进入考试';
+}
+
+/** 2026-11-25（用户需求）：学生上传的资料也要能预览 → 直接复用管理员端 MaterialPreviewDrawer */
+const previewOpen = ref(false);
+const previewLoading = ref(false);
+const previewData = ref<MaterialPreview | null>(null);
+
+async function openAdminPreview(it: LibraryMaterial): Promise<void> {
+  previewOpen.value = true;
+  previewLoading.value = true;
+  previewData.value = null;
+  try {
+    const d = await fetchLibraryDetail(it.id);
+    // 卡片类资料的详情接口只回 card_front/card_back，card 可能为 null →
+    // 这里补成抽屉认识的形状，否则预览会落到「该类型暂无预览内容」。
+    const anyD = d as unknown as { card?: MaterialPreview['card']; card_front?: string | null; card_back?: string | null };
+    const preview = { ...(d as unknown as MaterialPreview) };
+    if (!preview.card && (anyD.card_front || anyD.card_back)) {
+      preview.card = { front: anyD.card_front ?? null, back: anyD.card_back ?? null, images: [] };
+    }
+    previewData.value = preview;
+  } catch (e) {
+    console.warn('[Materials] 预览加载失败', e);
+    ElMessage.error('预览加载失败，请稍后再试');
+    previewOpen.value = false;
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
 function openCardDetail(it: LibraryMaterial) {
   if (!it?.id) return;
   router.push(`/materials/detail?subject=${subject.value}&id=${it.id}`);
@@ -384,23 +588,147 @@ function toggleFold(key: string) {
   folded[key] = !folded[key];
 }
 
+/** 单张建卡弹窗（2026-11-25）：与建卡页 Tab① 共用 CardCreateForm */
+/* ---------------- 专属资料库（2026-11-25） ---------------- */
+const batchOpen = ref(false);
+const cardImportOpen = ref(false);
+const mineItems = ref<LibraryMaterial[]>([]);
+const sharedItems = ref<LibraryMaterial[]>([]);
+
+function typeLabel(t: string): string {
+  return ({ article: '文章', lecture: '讲义', paper: '试卷', card: '卡片', video_intro: '视频', video_advanced: '视频' } as Record<string, string>)[t] || '资料';
+}
+
+/** 我的私有 + 老师分享：单独两个请求，失败不影响公共分区 */
+async function loadMineAndShared(): Promise<void> {
+  const s = subject.value;
+  try {
+    const [mine, shared] = await Promise.all([
+      fetchLibraryList({ subject: s, scope: 'mine', pageSize: 50 }),
+      fetchLibraryList({ subject: s, scope: 'shared', pageSize: 50 })
+    ]);
+    mineItems.value = mine.items || [];
+    sharedItems.value = shared.items || [];
+  } catch (e) {
+    console.warn('[Materials] 专属/分享加载失败', e);
+  }
+}
+
+async function onPrivateUploaded(): Promise<void> {
+  await loadMineAndShared();
+  await loadAll();
+}
+
+/* ---------------- 检索（方案 B） ---------------- */
+const keyword = ref('');
+const searchTotal = ref(0);
+const searchInput = ref<HTMLInputElement | null>(null);
+const searchWords = computed(() => splitKeywords(keyword.value));
+const recent = ref<string[]>([]);
+const searchFocused = ref(false);
+let searchTimer: number | undefined;
+let blurTimer: number | undefined;
+
+function onSearchFocus(): void {
+  window.clearTimeout(blurTimer);
+  recent.value = loadRecentSearches();
+  searchFocused.value = true;
+}
+function onSearchBlur(): void {
+  blurTimer = window.setTimeout(() => {
+    searchFocused.value = false;
+  }, 150);
+}
+function pickRecent(word: string): void {
+  keyword.value = word;
+  searchFocused.value = false;
+  runSearchNow();
+}
+function onClearRecent(): void {
+  clearRecentSearches();
+  recent.value = [];
+}
+function hl(text?: string | null): string {
+  return highlightHtml(text || '', searchWords.value);
+}
+function scheduleSearch(): void {
+  window.clearTimeout(searchTimer);
+  searchTimer = window.setTimeout(() => {
+    void loadAll();
+  }, 300);
+}
+function runSearchNow(): void {
+  window.clearTimeout(searchTimer);
+  void loadAll();
+}
+function clearSearch(): void {
+  window.clearTimeout(searchTimer);
+  keyword.value = '';
+  searchTotal.value = 0;
+  void loadAll();
+}
+function onSlashShortcut(e: KeyboardEvent): void {
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const el = e.target as HTMLElement | null;
+  const tag = (el?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || el?.isContentEditable) return;
+  e.preventDefault();
+  searchInput.value?.focus();
+}
+watch(keyword, () => {
+  if (!keyword.value.trim()) searchTotal.value = 0;
+  scheduleSearch();
+});
+onMounted(() => {
+  window.addEventListener('keydown', onSlashShortcut);
+});
+onBeforeUnmount(() => {
+  window.clearTimeout(searchTimer);
+  window.clearTimeout(blurTimer);
+  window.removeEventListener('keydown', onSlashShortcut);
+});
+
 async function loadAll() {
   loading.value = true;
   const s = subject.value;
+  const kw = keyword.value.trim();
+  let hits = 0;
   await Promise.all(
     SECTIONS.map(async (sec) => {
       try {
-        const res = await fetchLibraryList({ subject: s, type: sec.key, pageSize: 50 });
+        const res = await fetchLibraryList({ subject: s, type: sec.key, pageSize: 50, keyword: kw || undefined });
         data[sec.key] = res.items || [];
+        hits += Number(res.total || 0);
       } catch (e) {
         console.warn('[Materials] 分区加载失败:', sec.key, e);
         data[sec.key] = [];
       }
     })
   );
+  searchTotal.value = kw ? hits : 0;
+  // 专属/分享分区只在不检索时刷新，避免每次输入都多打两个请求
+  if (!kw) void loadMineAndShared();
+  if (kw && hits > 0) {
+    recent.value = pushRecentSearch(kw);
+  }
   loading.value = false;
   loadSummary();
 }
+
+watch(keyword, () => {
+  if (!keyword.value.trim()) {
+    searchTotal.value = 0;
+  }
+  scheduleSearch();
+});
+
+onMounted(() => {
+  window.addEventListener('keydown', onSlashShortcut);
+});
+onBeforeUnmount(() => {
+  window.clearTimeout(searchTimer);
+  window.removeEventListener('keydown', onSlashShortcut);
+});
 
 async function loadSummary() {
   const token = (window as any).__VTJ_AUTH__;
@@ -625,6 +953,145 @@ onMounted(loadAll);
   min-width: 180px;
   font-size: 13px;
   color: #5a6b85;
+}
+/* ───────── 检索框（2026-11-25，方案 B）───────── */
+.mp-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  order: 3;
+}
+.mp-search__count {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--c, #2c58be);
+  white-space: nowrap;
+}
+.mp-search__rank {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--app-text-sub, #5f6b80);
+}
+.mp-search__box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+/* D21：最近搜索下拉 */
+.mp-search__wrap {
+  position: relative;
+}
+.mp-recent {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 250px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--app-line, #e6eaf2);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(16, 42, 71, 0.12);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mp-recent__head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--app-text-weak, #6b7387);
+  margin-bottom: 2px;
+}
+.mp-recent__clear {
+  border: 0;
+  background: none;
+  color: var(--app-text-weak, #6b7387);
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 0;
+}
+.mp-recent__chip {
+  border: 1px solid var(--app-line, #e6eaf2);
+  background: #f7f9fc;
+  color: var(--app-text-sub, #5f6b80);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mp-recent__chip:hover {
+  border-color: var(--c, #2c58be);
+  color: var(--c, #2c58be);
+}
+.mp-search__icon {
+  position: absolute;
+  left: 10px;
+  font-size: 14px;
+  color: var(--app-text-weak, #6b7387);
+  pointer-events: none;
+}
+.mp-search__input {
+  width: 250px;
+  height: 34px;
+  padding: 0 30px 0 30px;
+  border: 1px solid var(--app-line, #e6eaf2);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+  color: var(--app-text, #1a2030);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.mp-search__input:focus {
+  border-color: var(--c, #2c58be);
+  box-shadow: 0 0 0 3px rgba(44, 88, 190, 0.12);
+}
+.mp-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+.mp-search__clear {
+  position: absolute;
+  right: 8px;
+  border: 0;
+  background: none;
+  color: var(--app-text-weak, #6b7387);
+  font-size: 13px;
+  cursor: pointer;
+  line-height: 1;
+  padding: 2px;
+}
+.mp-search__clear:hover {
+  color: var(--c, #2c58be);
+}
+@media (max-width: 1200px) {
+  .mp-search {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .mp-search__input {
+    width: 220px;
+  }
+}
+/* 命中片段行（检索态才渲染） */
+.mp-card-hit {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--app-text-sub, #5f6b80);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+:deep(mark.ms-hit) {
+  background: #fff2b8;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
 }
 .mp-bar {
   height: 6px;
@@ -1089,7 +1556,43 @@ onMounted(loadAll);
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(44, 88, 190, 0.22);
 }
+/* 2026-11-25：主按钮（上传我的卡片）+ 次按钮（＋ 创建）——次按钮描边同色，避免两个实心抢眼 */
+.mp-upload--ghost {
+  background: #fff;
+  color: var(--c, #2c58be);
+}
+.mp-upload--ghost:hover {
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(26, 43, 95, 0.12);
+}
+/* 2026-11-25（专属资料库）：私有分区标记 */
+.mp-private__badge {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b45309;
+  background: #fff2e3;
+  border: 1px solid #f3d3ab;
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+.mp-private__tag {
+  background: #fff2e3;
+  border-color: #f3d3ab;
+  color: #b45309;
+}
 @media (max-width: 640px) {
   .mp-upload { padding: 7px 12px; font-size: 13px; }
 }
+/* ───────── ③ 学生端 = 方案乙（只统一骨架，2026-11-25）─────────
+   决议：学生端保留科目主色 `--c`（行测蓝 / 申论绿 / 公专琥珀），
+   这里只把「字体 / 中性色 / 圆角 / 阴影」对齐全局 token，避免各页各写一套灰。
+   见 docs/superpowers/specs/页面主题统一_与首页一致_设计方案_v1.md */
+.mp { background: var(--app-bg); font-family: var(--app-font); color: var(--app-text); }
+.mp-sub, .mp-hint, .mp-card-meta, .mp-meta-line, .mp-file-line, .mp-progress { color: var(--app-text-sub); }
+.mp-head { border-color: var(--app-line); border-radius: var(--app-r-card); }
+.mp-section, .mp-card { border-color: var(--app-line); border-radius: var(--app-r-card); box-shadow: var(--app-shadow-card); }
+.mp-tab { border-radius: var(--app-r-ctl); border-color: var(--app-line); }
+.mp-back { border-radius: var(--app-r-ctl); }
+.mp-bar { background: var(--app-line-soft); }
 </style>

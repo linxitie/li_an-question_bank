@@ -3,6 +3,12 @@
     <header class="topbar">
       <button class="back-btn" @click="goBack" aria-label="返回">←</button>
       <h1 class="title">备考资料</h1>
+      <!-- 2026-11-25（检索方案 B）：圆形放大镜 → 全屏搜索层；触摸热区由 CSS 撑到 44px -->
+      <button class="m-search-btn" type="button" aria-label="搜索资料" @click="openSearch">
+        <span class="m-search-glyph" aria-hidden="true">⌕</span>
+      </button>
+      <!-- 2026-11-25：与电脑端对齐两个入口——「批量」进建卡页的 Excel 页签，「创建」直接开单张表单 -->
+      <button class="upload-btn" @click="goUpload()">批量</button>
       <button class="create-btn" @click="createOpen = true">
         <span class="create-plus">＋</span>创建
       </button>
@@ -299,11 +305,73 @@
       :start-index="lightbox.index"
       @close="lightbox.open = false"
     />
+
+    <!-- 2026-11-25（检索方案 B）：全屏搜索层 -->
+    <Teleport to="body">
+      <div v-if="searchOpen" class="ms-layer" role="dialog" aria-modal="true" aria-label="搜索资料">
+        <header class="ms-head">
+          <button class="ms-back" type="button" aria-label="关闭搜索" @click="closeSearch">←</button>
+          <label class="ms-box">
+            <span class="ms-icon" aria-hidden="true">⌕</span>
+            <input
+              ref="msInput"
+              v-model="msKeyword"
+              class="ms-input"
+              type="search"
+              enterkeyhint="search"
+              placeholder="搜标题 / 卡片 / 分类"
+              aria-label="搜索资料"
+              @keydown.enter.prevent="runMobileSearch"
+              @keydown.esc="closeSearch"
+            />
+            <button v-if="msKeyword" class="ms-clear" type="button" aria-label="清空" @click="clearMobileSearch">✕</button>
+          </label>
+        </header>
+
+        <div v-if="!msKeyword.trim()" class="ms-recent">
+          <div class="ms-recent__head">
+            <span>最近搜索</span>
+            <button v-if="recent.length" type="button" class="ms-recent__clear" @click="clearRecent">清空</button>
+          </div>
+          <div class="ms-recent__list">
+            <button v-for="w in recent" :key="w" type="button" class="ms-chip" @click="pickRecent(w)">{{ w }}</button>
+            <span v-if="!recent.length" class="ms-recent__empty">还没有搜索记录</span>
+          </div>
+        </div>
+
+        <div class="ms-body">
+          <p v-if="msLoading" class="ms-status">搜索中…</p>
+          <p v-else-if="msKeyword.trim()" class="ms-status">
+            命中 {{ msTotal }} 条 · 资料：{{ subjectLabel }}
+            <span v-if="msTotal > msHits.length"> · 只显示前 {{ msHits.length }} 条</span>
+          </p>
+          <p v-else class="ms-status">输入关键词开始搜索（标题 / 卡片正反面 / 分类）</p>
+
+          <div v-if="msKeyword.trim() && !msLoading && !msHits.length" class="ms-empty">
+            <span>🔍</span>
+            <p>没有找到「{{ msKeyword.trim() }}」相关内容</p>
+            <p class="ms-empty__hint">试试更短的词，或换一个科目</p>
+          </div>
+
+          <article v-for="it in msHits" :key="`s-${it.type}-${it.id}`" class="ms-card" @click="openFromSearch(it)">
+            <span class="ms-card__dot" aria-hidden="true" />
+            <div class="ms-card__main">
+              <p class="ms-card__title" v-html="msHl(it.title)" />
+              <p class="ms-card__meta">
+                {{ typeName(it.type) }}
+                <template v-if="it.category"> · {{ it.category }}</template>
+                <template v-if="it.summary"> · {{ it.summary.slice(0, 28) }}</template>
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import { renderQuestionContent } from '@/utils/questionRender';
@@ -323,8 +391,12 @@ import {
 import {
   downloadMaterialFile,
   fetchLibraryDetail,
+  fetchLibraryList,
+  type LibraryMaterial,
   type MaterialFileItem
 } from '@/modules/library/api';
+import { highlightHtml, splitKeywords } from '@/utils/materialSearch';
+import { clearRecentSearches, loadRecentSearches, pushRecentSearch } from '@/utils/recentSearch';
 import CardCreateForm from '@/components/materials/CardCreateForm.vue';
 import ImageLightbox from '@/components/materials/ImageLightbox.vue';
 import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
@@ -428,6 +500,11 @@ const goBack = () => {
   else router.push('/mobile/home');
 };
 
+/** 2026-11-25：手机端「批量」→ 建卡页 Excel 页签（与电脑端「上传我的卡片」同一页） */
+const goUpload = () => {
+  router.push({ path: '/materials/upload', query: { tab: 'excel' } });
+};
+
 const typeName = (t: string) => {
   return {
     video_intro: '入门视频',
@@ -438,6 +515,99 @@ const typeName = (t: string) => {
     card: '知识卡片'
   }[t] || '资料';
 };
+
+/* ---------------- 检索（2026-11-25，方案 B：圆形按钮 + 全屏搜索层） ---------------- */
+const searchOpen = ref(false);
+const msKeyword = ref('');
+const msHits = ref<LibraryMaterial[]>([]);
+const msTotal = ref(0);
+const msLoading = ref(false);
+const msInput = ref<HTMLInputElement | null>(null);
+const recent = ref<string[]>([]);
+let msTimer: number | undefined;
+
+const searchWords = computed(() => splitKeywords(msKeyword.value));
+const subjectLabel = computed(() => subjects.find((s) => s.key === activeSubject.value)?.name || '公专');
+
+function msHl(text?: string | null): string {
+  return highlightHtml(text || '', searchWords.value);
+}
+
+/* 2026-11-25（D21）：最近搜索改走共享 util，与电脑端/管理端同一个 key，避免三处漂移 */
+function loadRecent(): void {
+  recent.value = loadRecentSearches();
+}
+
+function pushRecent(word: string): void {
+  recent.value = pushRecentSearch(word);
+}
+
+function clearRecent(): void {
+  clearRecentSearches();
+  recent.value = [];
+}
+
+function pickRecent(word: string): void {
+  msKeyword.value = word;
+  void runMobileSearch();
+}
+
+async function openSearch(): Promise<void> {
+  searchOpen.value = true;
+  loadRecent();
+  await nextTick();
+  msInput.value?.focus();
+}
+
+function closeSearch(): void {
+  searchOpen.value = false;
+}
+
+function clearMobileSearch(): void {
+  window.clearTimeout(msTimer);
+  msKeyword.value = '';
+  msHits.value = [];
+  msTotal.value = 0;
+  msInput.value?.focus();
+}
+
+/** 服务端检索：跨类型（type 不传），只搜已上架 + 资料库投放位的行 */
+async function runMobileSearch(): Promise<void> {
+  window.clearTimeout(msTimer);
+  const kw = msKeyword.value.trim();
+  if (!kw) {
+    msHits.value = [];
+    msTotal.value = 0;
+    return;
+  }
+  msLoading.value = true;
+  try {
+    const res = await fetchLibraryList({ subject: activeSubject.value, keyword: kw, pageSize: 50 });
+    msHits.value = res.items || [];
+    msTotal.value = Number(res.total || 0);
+    pushRecent(kw);
+  } catch (e) {
+    console.warn('[MobileMaterials] 检索失败', e);
+    msHits.value = [];
+    msTotal.value = 0;
+    ElMessage.error('检索失败，请稍后重试');
+  } finally {
+    msLoading.value = false;
+  }
+}
+
+watch(msKeyword, () => {
+  window.clearTimeout(msTimer);
+  msTimer = window.setTimeout(() => {
+    void runMobileSearch();
+  }, 300);
+});
+
+/** 点结果：直接打开该资料的详情弹层（复用现有 openDetail） */
+function openFromSearch(it: LibraryMaterial): void {
+  searchOpen.value = false;
+  void openDetail(it);
+}
 
 /** 下载原件/原卷：走鉴权端点（原件不在公开目录），失败给明确提示 */
 const downloadOriginals = async (m: any) => {
@@ -628,8 +798,208 @@ onMounted(fetchMaterials);
   flex: 1;
   text-align: center;
 }
+/* 2026-11-25（检索方案 B）：圆形放大镜按钮 + 全屏搜索层 */
+.m-search-btn {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid #dfe5ef;
+  background: #f5f7fb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #41506a;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+/* 触摸热区扩到 44×44：视觉 30px，手指仍然好点 */
+.m-search-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+}
+.m-search-btn:active {
+  background: #e9edf6;
+}
+.m-search-glyph {
+  display: block;
+  transform: translateY(-1px);
+}
+/* 全屏搜索层 */
+.ms-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2600;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-bg, #f4f6fa);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.ms-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #fff;
+  border-bottom: 1px solid var(--app-line, #e6eaf2);
+}
+.ms-back {
+  flex: none;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  color: #41506a;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.ms-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--app-line, #e6eaf2);
+  border-radius: 999px;
+  background: #f7f9fc;
+}
+.ms-icon {
+  font-size: 14px;
+  color: #8896ab;
+}
+.ms-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13.5px;
+  color: var(--app-text, #1a2030);
+  outline: none;
+}
+.ms-input::-webkit-search-cancel-button {
+  display: none;
+}
+.ms-clear {
+  flex: none;
+  border: 0;
+  background: none;
+  color: #8896ab;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ms-recent {
+  padding: 10px 12px 4px;
+}
+.ms-recent__head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #8896ab;
+  margin-bottom: 6px;
+}
+.ms-recent__clear {
+  border: 0;
+  background: none;
+  color: #8896ab;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.ms-recent__list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ms-chip {
+  border: 1px solid var(--app-line, #e6eaf2);
+  background: #fff;
+  color: #41506a;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ms-recent__empty {
+  font-size: 12px;
+  color: #98a0b3;
+}
+.ms-body {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 12px 24px;
+}
+.ms-status {
+  margin: 8px 2px 10px;
+  font-size: 12px;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+.ms-empty {
+  padding: 36px 0;
+  text-align: center;
+  color: var(--app-text-sub, #5f6b80);
+  font-size: 13px;
+}
+.ms-empty span {
+  font-size: 26px;
+}
+.ms-empty p {
+  margin: 8px 0 0;
+}
+.ms-empty__hint {
+  font-size: 12px;
+  color: #98a0b3;
+}
+.ms-card {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: #fff;
+  border: 1px solid var(--app-line, #e6eaf2);
+  border-radius: 14px;
+  box-shadow: var(--app-shadow-card, 0 2px 12px rgba(16, 42, 71, 0.06));
+  cursor: pointer;
+}
+.ms-card__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: #1d4ed8;
+}
+.ms-card__main {
+  min-width: 0;
+}
+.ms-card__title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--app-text, #1a2030);
+}
+.ms-card__meta {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--app-text-sub, #5f6b80);
+}
+:deep(mark.ms-hit) {
+  background: #fff2b8;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
 /* 创建卡片入口：放在顶栏右侧，避免右下角悬浮按钮遮挡列表 */
-.create-btn {
+.create-btn,
+.upload-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -644,6 +1014,17 @@ onMounted(fetchMaterials);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+}
+/* 2026-11-25：顶栏两个入口并排，「批量」比「创建」弱一档 */
+.upload-btn {
+  min-width: 52px;
+  margin-right: 6px;
+  background: #f5f7fb;
+  border-color: #dfe5ef;
+  color: #5a6b85;
+}
+.upload-btn:active {
+  background: #e9edf6;
 }
 .create-btn:active {
   background: #dbe8ff;
@@ -1214,5 +1595,15 @@ onMounted(fetchMaterials);
   .stack.is-entering-prev .stack-card.lv0 { animation: none; transform: none; opacity: 1; }
 }
 .m-actions { padding: 0 12px 10px; }
-.m-actions .view-btn { width: 100%; }</style>
+.m-actions .view-btn { width: 100%; }
+
+/* ───────── ③ 学生端（手机）= 方案乙（只统一骨架，2026-11-25）─────────
+   科目色 / 状态色不动，只统一字体、中性色、圆角、阴影 */
+.page { background: var(--app-bg); font-family: var(--app-font); color: var(--app-text); }
+.topbar { border-bottom-color: var(--app-line); }
+.title, .back-btn { font-family: var(--app-font); }
+.card, .stack-card, .card-face { border-radius: var(--app-r-card); }
+.card { border-color: var(--app-line); box-shadow: var(--app-shadow-card); }
+.tab, .type-tab, .shelf-btn { border-radius: var(--app-r-ctl); }
+</style>
 

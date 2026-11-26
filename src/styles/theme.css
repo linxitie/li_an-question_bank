@@ -1,0 +1,133 @@
+/**
+ * 主题层（2026-11-25，③ 落地；D6 决议：管理端=甲 深蓝品牌化，学生端=乙 只统一骨架）
+ *
+ * 为什么要这一层：
+ *   · 原来颜色散在 46 个 `--adm-*`、`--ds-*` 和上千处内联 hex 里，改一次主题要动几百个文件；
+ *   · 这里只做两件事：① 定义一套语义化 `--app-*`；② 把旧变量**别名**到新 token。
+ *     旧引用（`var(--adm-primary)` 之类）一行都不用改，视觉自动跟随。
+ *
+ * 导入顺序很重要：必须排在 `admin-tokens.css` **之后**（同优先级后者胜），见 `main.ts`。
+ *
+ * 口径（与 docs/superpowers/specs/页面主题统一_与首页一致_设计方案_v1.md 一致）：
+ *   管理端甲 = 主色深蓝 #1A2B5F（页头/侧栏/主按钮/选中态），红 #C41E3A 只给"下载/提交/重要动作"；
+ *   学生端乙 = **只统一骨架**（字体、中性色、圆角、阴影），主色仍是科目色 `--c`（行测蓝/申论绿/公专琥珀）。
+ */
+
+:root {
+  /* ---------- 品牌（取自首页 .vtj/vue/home_page.vue 实测值） ---------- */
+  --app-brand: #1a2b5f;
+  --app-brand-deep: #142348;
+  --app-brand-weak: #eef2f9;
+  --app-brand-line: #d5deec;
+  --app-strong: #2c58be;
+  --app-accent: #c41e3a;
+
+  /* ---------- 语义 ---------- */
+  --app-ok: #0f7a4d;
+  --app-ok-weak: #eaf7f0;
+  --app-warn: #b45309;
+  --app-warn-weak: #fff2e3;
+  --app-danger: #c2410c;
+  --app-danger-weak: #fff7ed;
+
+  /* ---------- 中性 ---------- */
+  --app-bg: #f4f6fa;
+  --app-surface: #ffffff;
+  --app-line: #e6eaf2;
+  --app-line-soft: #eef1f7;
+  --app-text: #1a2030;
+  --app-text-sub: #5f6b80;
+  --app-text-weak: #6b7387; /* AA 4.74:1；#98A0B3 只有 2.62:1，只留给禁用态 */
+  --app-text-disabled: #98a0b3;
+
+  /* ---------- 形状 / 字体 ---------- */
+  --app-r-ctl: 10px;
+  --app-r-card: 14px;
+  --app-r-dialog: 16px;
+  --app-shadow-card: 0 2px 12px rgba(16, 42, 71, 0.06);
+  --app-shadow-primary: 0 4px 12px rgba(26, 43, 95, 0.22);
+  --app-font: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --app-font-mono: Consolas, 'Cascadia Mono', monospace;
+}
+
+/* ============ 管理端（甲）：把 46 个 `--adm-*` 别名到 `--app-*` ============ */
+:root {
+  --adm-bg: var(--app-bg);
+  --adm-surface: var(--app-surface);
+  --adm-line: var(--app-line);
+  --adm-line-soft: var(--app-line-soft);
+  --adm-head-bg: #f7f9fc;
+
+  --adm-primary: var(--app-brand);
+  --adm-primary-dark: var(--app-brand-deep);
+  --adm-primary-weak: var(--app-brand-weak);
+  --adm-primary-line: var(--app-brand-line);
+
+  --adm-sidebar: var(--app-brand);
+  /* 侧栏选中项用"白色半透明"叠在深蓝上，比原来的蓝紫实心更克制（原 rgba(64,84,224,.92)） */
+  --adm-sidebar-active: rgba(255, 255, 255, 0.16);
+  --adm-sidebar-active-shadow: 0 4px 14px rgba(8, 20, 45, 0.28);
+
+  --adm-text: var(--app-text);
+  --adm-text-mid: #2b3244;
+  --adm-text-sub: var(--app-text-sub);
+  --adm-text-weak: var(--app-text-weak);
+
+  --adm-ok: var(--app-ok);
+  --adm-ok-weak: var(--app-ok-weak);
+  --adm-warn: var(--app-warn);
+  --adm-warn-weak: var(--app-warn-weak);
+  --adm-danger: var(--app-danger);
+  --adm-danger-weak: var(--app-danger-weak);
+  /* info / purple / blue 属"分类色"，保持原值不动 */
+
+  --adm-r-ctl: var(--app-r-ctl);
+  --adm-r-card: var(--app-r-card);
+  --adm-r-dialog: var(--app-r-dialog);
+  --adm-shadow-card: var(--app-shadow-card);
+  --adm-shadow-primary: var(--app-shadow-primary);
+  --adm-font: var(--app-font);
+  --adm-font-mono: var(--app-font-mono);
+}
+
+/* ============ 内容型页面令牌（design-system.css）同步 ============ */
+:root {
+  --ds-navy: var(--app-brand);
+  --ds-ink: #2f5d50;
+  --ds-bg: var(--app-bg);
+  --ds-radius: var(--app-r-card);
+}
+
+/* ============ 全局基底 ============ */
+body {
+  font-family: var(--app-font);
+  background: var(--app-bg);
+  color: var(--app-text);
+}
+
+/* 键盘可达性：统一焦点环（原来各页有的 2px 蓝紫、有的没有） */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--app-strong);
+  outline-offset: 2px;
+}
+
+/* ============ 管理端 VTJ 页（R3 只读）通用控件的覆盖层 ============
+ * 这 8 个页面的样式写在各自 `<style scoped>` 里（`.btn-primary` 有 5 份重复定义：
+ * 4 份红 #C41E3A + 1 份深蓝），模板与样式都不许 AI 直接改，因此只能在这里用 `!important` 统一。
+ *
+ * 口径修订（2026-11-25，用户选「管理端=甲」后）：管理端**主按钮统一深蓝**，
+ * 红色只保留给「删除 / 危险操作 / 首页下载入口」，不再散落成"保存也红、备份也红"。
+ */
+.btn-primary,
+.adm-btn--primary,
+.adm-btn-primary {
+  background: var(--app-brand) !important;
+  border-color: var(--app-brand) !important;
+  color: #fff !important;
+}
+.btn-primary:hover,
+.adm-btn--primary:hover,
+.adm-btn-primary:hover {
+  background: var(--app-brand-deep) !important;
+  border-color: var(--app-brand-deep) !important;
+}

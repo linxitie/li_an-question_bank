@@ -285,6 +285,19 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['teacher', 'admin'] }
   },
   {
+    // 2026-11-25（专属资料库）：老师「我的资料」+ 独立「发布资料」页（D30 决议）
+    path: '/teacher/materials',
+    name: 'TeacherMaterials',
+    component: () => import('@/views/teacher/pc/TeacherMaterials.vue'),
+    meta: { roles: ['teacher', 'admin'] }
+  },
+  {
+    path: '/teacher/publish',
+    name: 'TeacherPublish',
+    component: () => import('@/views/teacher/pc/TeacherPublish.vue'),
+    meta: { roles: ['teacher', 'admin'] }
+  },
+  {
     path: '/teacher/analytics',
     name: 'TeacherAnalytics',
     // P4：数据分析已合并进成绩管理，旧书签一律 302 到新驾驶舱，避免两套口径。

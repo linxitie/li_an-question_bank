@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile
-from sqlalchemy import func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -21,7 +21,8 @@ from ....core.security import get_current_user, get_optional_user
 from ....core.trigger_types import TRIGGER_MATERIAL_OPENED
 from ....api.v1.catalog import contract as taxonomy   # 分类法只读契约（P4.1 跨域约定）
 from ....models.models import (StudyMaterial, UserMaterialProgress, SysUser,
-                               MaterialShare, MaterialAdoptLog)
+                               MaterialShare, MaterialAdoptLog,
+                               Banji, BanjiMember, MaterialPublish)
 from ....services.event_consumer import record_user_action
 
 router = APIRouter(prefix="/api/materials", tags=["备考资料"])
@@ -116,6 +117,87 @@ def _placement_of(m: StudyMaterial) -> str:
     return "both" if (getattr(m, "type", "") or "") == "paper" else "library"
 
 
+def _escape_like(text: str) -> str:
+    """把 LIKE 的通配符转义成字面量：用户搜 `50%` / `a_b` 时不应变成通配符。
+
+    配合 `LIKE ... ESCAPE '\\'` 使用；SQLite 默认转义符就是反斜杠。
+    """
+    return (text or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _my_class_ids(db: Session, user) -> list[int]:
+    """我在哪些班：优先新表 `banji_member`，回落老口径 `sys_user.class_name`（双写过渡）。"""
+    ids = {cid for (cid,) in db.query(BanjiMember.class_id).filter(BanjiMember.user_id == user.user_id)}
+    class_name = (getattr(user, "class_name", "") or "").strip()
+    if class_name:
+        ids |= {cid for (cid,) in db.query(Banji.class_id).filter(Banji.class_name == class_name)}
+    return sorted(ids)
+
+
+def _visibility_filter(db: Session, user):
+    """返回列表查询要叠加的可见性条件；`None` 表示不限制（管理员）。
+
+    规则（实施方案 §3）：
+      · 管理员 → 不限制；
+      · 游客 → 只看 public；
+      · 学生/老师 → public ∪ 自己的 ∪ 老师发布给"我/我班/全体"的。
+    这条**同时用于检索**，否则私有资料会被别人搜到。
+    """
+    if user is None:
+        return StudyMaterial.visibility == "public"
+    if (getattr(user, "user_type", "") or "") == "admin":
+        return None
+    uid = user.user_id
+    class_ids = _my_class_ids(db, user) or [-1]
+    published = (
+        db.query(MaterialPublish.publish_id)
+        .filter(
+            MaterialPublish.material_id == StudyMaterial.material_id,
+            MaterialPublish.revoked_at.is_(None),
+            or_(
+                MaterialPublish.target_type == "all",
+                and_(MaterialPublish.target_type == "user", MaterialPublish.target_id == uid),
+                and_(MaterialPublish.target_type == "class", MaterialPublish.target_id.in_(class_ids)),
+            ),
+        )
+        .exists()
+    )
+    return or_(
+        StudyMaterial.visibility == "public",
+        StudyMaterial.owner_id == uid,
+        published,
+    )
+
+
+def _can_view(db: Session, user, material: StudyMaterial) -> bool:
+    """详情/下载用：与列表同一套规则，避免"列表看不到但知道 id 就能打开"。"""
+    if material is None:
+        return False
+    if user is not None and (getattr(user, "user_type", "") or "") == "admin":
+        return True
+    if (getattr(material, "visibility", "public") or "public") == "public":
+        return True
+    if user is None:
+        return False
+    if getattr(material, "owner_id", None) == user.user_id:
+        return True
+    class_ids = _my_class_ids(db, user) or [-1]
+    hit = (
+        db.query(MaterialPublish.publish_id)
+        .filter(
+            MaterialPublish.material_id == material.material_id,
+            MaterialPublish.revoked_at.is_(None),
+            or_(
+                MaterialPublish.target_type == "all",
+                and_(MaterialPublish.target_type == "user", MaterialPublish.target_id == user.user_id),
+                and_(MaterialPublish.target_type == "class", MaterialPublish.target_id.in_(class_ids)),
+            ),
+        )
+        .first()
+    )
+    return hit is not None
+
+
 def _item_brief(m: StudyMaterial, prog: Optional[UserMaterialProgress] = None,
                 file_count: Optional[int] = None) -> dict:
     d = {
@@ -143,6 +225,9 @@ def _item_brief(m: StudyMaterial, prog: Optional[UserMaterialProgress] = None,
         # 取值来自 `doc_meta` 快照，解析失败时为 None，前端不渲染这一行。
         "chapter_count": _doc_meta_of(m).get("chapter_count"),
         "word_count": _doc_meta_of(m).get("word_count"),
+        # 专属资料库（2026-11-25）：前端要区分"公共 / 我的私有 / 老师分享"
+        "visibility": getattr(m, "visibility", "public") or "public",
+        "owner_id": getattr(m, "owner_id", None),
     }
     if prog is not None:
         d.update({
@@ -153,10 +238,12 @@ def _item_brief(m: StudyMaterial, prog: Optional[UserMaterialProgress] = None,
     return d
 
 
-@router.get("", summary="资料列表(游客可访问)")
+@router.get("", summary="资料列表(游客可访问；2026-11-25 起支持 keyword 检索)")
 async def list_materials(
     subject: str = Query(..., description="xingce/shenlun/gongzhuan"),
     type: Optional[str] = Query(None),
+    keyword: str = Query("", max_length=50, description="检索词：标题/卡片正背面/分类"),
+    scope: str = Query("", max_length=10, description="all(默认)/public/mine(我的私有)/shared(老师发布的)"),
     page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=50),
     current_user: Optional[SysUser] = Depends(get_optional_user),
     db: Session = Depends(get_db),
@@ -174,8 +261,63 @@ async def list_materials(
             StudyMaterial.placement.is_(None)))
     if type:
         q = q.filter(StudyMaterial.type == type)
+    # 可见性（2026-11-25）：公共 ∪ 我的私有 ∪ 老师发布给我的；搜素也走同一条，防止私有资料被搜到。
+    vis = _visibility_filter(db, current_user)
+    if vis is not None:
+        q = q.filter(vis)
+    # scope：mine=只看我的私有（专属资料区）；shared=只看老师发布给我的
+    scope = (scope or "").strip().lower()
+    if scope == "mine":
+        if current_user is None:
+            raise HTTPException(401, "请先登录")
+        q = q.filter(StudyMaterial.owner_id == current_user.user_id,
+                     StudyMaterial.visibility == "private")
+    elif scope == "shared":
+        if current_user is None:
+            raise HTTPException(401, "请先登录")
+        uid = current_user.user_id
+        class_ids = _my_class_ids(db, current_user) or [-1]
+        shared_ids = (
+            db.query(MaterialPublish.material_id)
+            .filter(
+                MaterialPublish.revoked_at.is_(None),
+                or_(
+                    MaterialPublish.target_type == "all",
+                    and_(MaterialPublish.target_type == "user", MaterialPublish.target_id == uid),
+                    and_(MaterialPublish.target_type == "class", MaterialPublish.target_id.in_(class_ids)),
+                ),
+            )
+        )
+        q = q.filter(StudyMaterial.material_id.in_(shared_ids))
+        # D36：分享给学生的试卷要能直接进考试 → 列表项补 exam_paper_id 与时间窗
+        _attach_exam_info = True
+    elif scope == "public":
+        q = q.filter(StudyMaterial.visibility == "public")
+    # 检索（2026-11-25，方案 B；D19 起含正文）：多个空格分隔词按 AND；LIKE 通配符转义后按字面匹配。
+    # 只在已上架 + 资料库投放位的行里搜 —— 检索不能成为"看到未上架内容"的旁路。
+    kw = (keyword or "").strip()
+    hit_rank = None
+    if kw:
+        words = [w for w in kw.split() if w][:5]
+        for w in words:
+            like = f"%{_escape_like(w)}%"
+            q = q.filter(or_(StudyMaterial.title.like(like, escape="\\"),
+                             StudyMaterial.card_front.like(like, escape="\\"),
+                             StudyMaterial.card_back.like(like, escape="\\"),
+                             StudyMaterial.category.like(like, escape="\\"),
+                             # D19（2026-11-25）：文章正文也进检索。当前 143 行、content 最大 4.6 万字，
+                             # LIKE 全扫实测 <10ms；上万条时应换 SQLite FTS5（方案里已留出口）。
+                             StudyMaterial.content.like(like, escape="\\")))
+        like0 = f"%{_escape_like(words[0])}%"
+        # 排序：标题命中 > 分类命中 > 正文命中（同一批里先给"更可能是你要找的"）
+        hit_rank = case((StudyMaterial.title.like(like0, escape="\\"), 0),
+                        (StudyMaterial.category.like(like0, escape="\\"), 1),
+                        else_=2)
     total = q.count()
-    rows = (q.order_by(StudyMaterial.sort_order.asc(), StudyMaterial.material_id.desc())
+    order = ((hit_rank, StudyMaterial.sort_order.asc(), StudyMaterial.material_id.desc())
+             if hit_rank is not None else
+             (StudyMaterial.sort_order.asc(), StudyMaterial.material_id.desc()))
+    rows = (q.order_by(*order)
              .offset((page - 1) * page_size).limit(page_size).all())
     progs = {}
     file_counts = {}
@@ -210,6 +352,34 @@ async def list_materials(
         if m.type == "paper":
             item["paper"] = paper_blocks.get(m.material_id)
         items.append(item)
+
+    # D36（2026-11-25）：「老师分享给我的」里的试卷要能直接进考试 →
+    # 补 exam_paper_id 与时间窗（卷上的窗口为真源；发布时设的窗口已写进卷）。
+    if scope == "shared" and items:
+        from ....models.models import ExamPaper
+        codes = [(it["id"], (next((m.paper_code for m in rows if m.material_id == it["id"]), "") or "").strip())
+                 for it in items]
+        want = {c for _, c in codes if c}
+        papers = {}
+        if want:
+            for p in db.query(ExamPaper).filter(ExamPaper.paper_code.in_(want)).all():
+                papers[p.paper_code] = p
+        pubs = {}
+        for p in (db.query(MaterialPublish)
+                  .filter(MaterialPublish.material_id.in_([it["id"] for it in items]),
+                          MaterialPublish.revoked_at.is_(None)).all()):
+            pubs.setdefault(p.material_id, p)
+        for it in items:
+            code = next((c for mid, c in codes if mid == it["id"]), "")
+            paper = papers.get(code) if code else None
+            pub = pubs.get(it["id"])
+            it["exam_paper_id"] = paper.paper_id if paper else None
+            it["exam_open"] = int(getattr(paper, "exam_open", 0) or 0) if paper else 0
+            it["exam_open_at"] = _iso_cn(getattr(paper, "exam_open_at", None)) if paper else None
+            it["exam_close_at"] = _iso_cn(getattr(paper, "exam_close_at", None)) if paper else None
+            it["publish_start_at"] = _iso_cn(getattr(pub, "publish_start_at", None)) if pub else None
+            it["publish_end_at"] = _iso_cn(getattr(pub, "publish_end_at", None)) if pub else None
+
     return {"total": total, "items": items}
 
 
@@ -538,7 +708,7 @@ async def my_create_card(
         point_id=data.get("point_id"), title=front[:200], card_front=front,
         card_back=back, content=content,
         cover_image=urls[0] if urls else None,
-        content_hash=content_hash, status=1, creator_id=current_user.user_id,
+        content_hash=content_hash, status=1, visibility="private", owner_id=current_user.user_id, creator_id=current_user.user_id,
         difficulty=1, read_time=2)
     db.add(m)
     db.commit()
@@ -831,6 +1001,10 @@ async def material_detail(material_id: int,
     m = q.first()
     if not m:
         raise HTTPException(404, "资料不存在或已下架")
+    # 专属资料库（2026-11-25）：私有资料只有 owner / 被发布者 / 管理员能打开；
+    # 其他人一律按 404 处理（不暴露"存在但你不能看"）。
+    if not _can_view(db, current_user, m):
+        raise HTTPException(404, "资料不存在或已下架")
 
     first_open = False
     if current_user:
@@ -981,6 +1155,41 @@ def _safe_file_upload(file: UploadFile) -> tuple:
     tmp_path = UPLOAD_TMP_DIR / tmp_name
     tmp_path.write_bytes(content)
     return str(tmp_path), ext
+
+
+def _staff_or_owner_gate(user: SysUser):
+    """档 1（2026-11-26）：管理端资料接口对**老师**开放，但限本人资料。
+
+    · admin → 全量（行为与改造前完全一致）；
+    · teacher → 进入后可读/可改，但每条都要过 `_owner_ok()`；
+    · 其他角色 → 403（学生仍走自己的 `/my/*` 链路）。
+    """
+    if user is None:
+        raise HTTPException(401, "请先登录")
+    ut = getattr(user, "user_type", "") or ""
+    if ut not in ("admin", "teacher"):
+        raise HTTPException(403, "需要管理员或老师权限")
+    return ut
+
+
+def _is_admin(user: SysUser) -> bool:
+    return (getattr(user, "user_type", "") or "") == "admin"
+
+
+def _owner_ok(user: SysUser, material) -> bool:
+    """老师只能碰自己的资料；管理员不受限。"""
+    if _is_admin(user):
+        return True
+    uid = user.user_id
+    return getattr(material, "owner_id", None) == uid or getattr(material, "creator_id", None) == uid
+
+
+def _owner_scope(q, user: SysUser):
+    """列表查询：老师只出自己创建的/归属自己的行。"""
+    if _is_admin(user):
+        return q
+    uid = user.user_id
+    return q.filter(or_(StudyMaterial.owner_id == uid, StudyMaterial.creator_id == uid))
 
 
 def _require_admin(user: SysUser):
@@ -1733,8 +1942,9 @@ async def admin_list(subject: Optional[str] = Query(None),
                      book_kind: Optional[str] = Query(
                          None, description="C3：试卷卷别 T=题本 / A=答案 / J=解析"),
                      db: Session = Depends(get_db)):
-    _require_admin(current_user)
+    _staff_or_owner_gate(current_user)
     q = db.query(StudyMaterial)
+    q = _owner_scope(q, current_user)
     if subject:
         q = q.filter(StudyMaterial.subject == subject)
     if type:
@@ -1883,10 +2093,14 @@ async def admin_preview(material_id: int,
       · `files`（pdf+docx 双格式，B 批）
       · `paper`（年份/地区/题数/满分，C 批）
     """
-    _require_admin(current_user)
+    _staff_or_owner_gate(current_user)
     m = db.query(StudyMaterial).filter(
         StudyMaterial.material_id == material_id).first()
     if not m:
+        raise HTTPException(404, "资料不存在")
+    if not _owner_ok(current_user, m):
+        raise HTTPException(404, "资料不存在")  # 老师只能预览自己的
+    if False:
         raise HTTPException(404, "资料不存在")
 
     from ....services.material_sanitizer import sanitize_html  # noqa: E402
@@ -3327,7 +3541,7 @@ async def admin_upload_file(
     重复内容不报错、也不重复建：返回 `duplicate=true` 与已存在资料的 id
     （批量场景里"跳过"比"整批失败"有用）。
     """
-    _require_admin(current_user)
+    role = _staff_or_owner_gate(current_user)
     if subject not in SUBJECTS:
         raise HTTPException(400, "科目必选且有效")
     if type not in ("article", "lecture", "paper"):
@@ -3446,6 +3660,9 @@ async def admin_upload_file(
                 if not getattr(meta, "subject", None):
                     meta = PaperMeta(**{**meta.as_dict(), "subject": subject})
                 parsed_code = build_paper_code(meta)
+            # 档 1（2026-11-26）：老师走同一导入链路，但落库即"私有 + 归属自己"。
+            _owner_kw = ({"owner_id": current_user.user_id, "visibility": "private"}
+                         if (getattr(current_user, "user_type", "") or "") == "teacher" else {})
             target_material = StudyMaterial(
                 subject=subject, type=type,
                 category=(category or None), title=(title or stem)[:200],
@@ -3454,7 +3671,7 @@ async def admin_upload_file(
                 # W2（2026-11-09）：默认未上架；`publish=1` 时直接上架（省掉"传完再点一次"）。
                 # 上架仍要过一次 P5 联动，保证卷状态与资料状态一致（见下方 db.flush 之后的同步）。
                 content="", status=(1 if want_publish else 0),
-                creator_id=current_user.user_id)
+                creator_id=current_user.user_id, **_owner_kw)
             db.add(target_material)
             db.flush()
             created_new = True
@@ -3632,8 +3849,16 @@ async def admin_create(body: dict,
         if dup_id:
             raise HTTPException(409, f"与已有资料 #{dup_id} 内容重复（同内容不重复建）")
 
+    # 档 1（2026-11-26）：老师走同一条导入链路，但落库即"私有 + 归属自己"，
+    # 这样他能在「我的资料」看到、且发布给学生时按 owner 校验。
+    _owner_kw = ({"owner_id": current_user.user_id, "visibility": "private"}
+                 if (getattr(current_user, "user_type", "") or "") == "teacher" else {})
     m = StudyMaterial(**data, status=status, content_hash=(content_hash or None),
-                      creator_id=current_user.user_id)
+                      creator_id=current_user.user_id, **_owner_kw)
+    if role == "teacher":
+        m.owner_id = current_user.user_id
+        m.creator_id = current_user.user_id
+        m.visibility = "private"
     db.add(m)
     db.commit()
     db.refresh(m)
@@ -3648,9 +3873,11 @@ async def admin_create(body: dict,
 async def admin_update(material_id: int, body: dict,
                        current_user: SysUser = Depends(get_current_user),
                        db: Session = Depends(get_db)):
-    _require_admin(current_user)
+    role = _staff_or_owner_gate(current_user)  # T73
     m = db.query(StudyMaterial).filter(
         StudyMaterial.material_id == material_id).first()
+    if not _owner_ok(current_user, m):  # T73：老师只能改自己的
+        raise HTTPException(404, "资料不存在")
     if not m:
         raise HTTPException(404, "资料不存在")
     data = _validate_material_body(body, partial=True)
@@ -3672,12 +3899,14 @@ async def admin_update(material_id: int, body: dict,
 async def admin_set_status(material_id: int, body: dict,
                            current_user: SysUser = Depends(get_current_user),
                            db: Session = Depends(get_db)):
-    _require_admin(current_user)
+    role = _staff_or_owner_gate(current_user)  # T73
     st = body.get("status")
     if st not in (0, 1):
         raise HTTPException(400, "status 只能为 0 或 1")
     m = db.query(StudyMaterial).filter(
         StudyMaterial.material_id == material_id).first()
+    if not _owner_ok(current_user, m):  # T73：老师只能改自己的
+        raise HTTPException(404, "资料不存在")
     if not m:
         raise HTTPException(404, "资料不存在")
     prev = m.status
@@ -4795,14 +5024,16 @@ STUDENT_UPLOAD_TOTAL = 500        # 每人累计最多 500 张卡
 STUDENT_UPLOAD_MAX_MB = 5
 
 
-@router.post("/my/upload", summary="学生上传卡片表格(默认待审)")
+@router.post("/my/upload", summary="上传卡片表格(进我的专属资料)")
 async def my_upload(file: UploadFile = File(...),
                     subject: str = Query(..., description="xingce/shenlun/gongzhuan"),
                     current_user: SysUser = Depends(get_current_user),
                     db: Session = Depends(get_db)):
-    """学生上传 xlsx/csv：先过 P2-B 格式校验器，再按考点自动分类，**默认 status=0 待审**。
+    """学生上传 xlsx/csv：先过 P2-B 格式校验器，再按考点自动分类，**status=1 上传即公开**。
 
-    与管理员导入的区别：文件更小、次数限额、必须待审，防止学生把内容直接推到公开库。
+    2026-11-25（用户决定）：学生上传不再需要管理员审核——与「逐张创建」口径统一，
+    两条路径建出来的卡片都立即可见。保留的能力：文件格式/体积校验、行级校验、
+    内容去重（同库同内容不重复建）、每日/累计配额、审计留痕。
     """
     from ....services.material_format_validator import (
         BLOCKING_CODES, check_file, validate_rows)
@@ -4894,7 +5125,7 @@ async def my_upload(file: UploadFile = File(...),
             subject=subject, type="card", category=cls["category"],
             point_id=cls["point_id"], title=front, card_front=front,
             card_back=back, content_hash=content_cleaner.calculate_content_hash(combined),
-            status=0, creator_id=current_user.user_id,
+            status=1, visibility="private", owner_id=current_user.user_id, creator_id=current_user.user_id,
             difficulty=1, read_time=2)
         db.add(m)
         db.flush()
@@ -4905,5 +5136,262 @@ async def my_upload(file: UploadFile = File(...),
     return {"created": len(created), "material_ids": created,
             "skipped": skipped, "skipped_count": len(skipped),
             "warnings": val.get("warnings") or [],
-            "status": "pending_review",
-            "note": "已进入待审队列，管理员审核后才会公开展示"}
+            "status": "published",
+            "note": "已存入我的专属资料，只有你自己能看到"}
+
+
+# ============================================================================
+# 专属资料库（2026-11-25，实施方案 `专属资料库与老师开班发布_实施方案_v1.md`）
+#   · POST /my/files        学生/老师上传自己的私有资料（文章/讲义/试卷）
+#   · POST /{id}/publish    老师把资料发布给 全体/班级/指定学生
+#   · DELETE /publish/{id}  撤销发布
+# ============================================================================
+
+PRIVATE_UPLOAD_TYPES = ("article", "lecture", "paper")
+
+
+def _parse_dt(text: str):
+    """把前端 `datetime-local`（2026-11-26T09:00）转成 datetime；空/非法 → None。"""
+    from datetime import datetime as _dt
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return _dt.strptime(raw, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _make_private_paper(db: Session, m: StudyMaterial, actor, open_at: str, close_at: str):
+    """D34：把「考试试卷」类私有资料做成可真考的卷（与管理员上传同口径）。
+
+    链路：paper_code → `material_paper_link.ensure_paper_for_material()` 建/复用 exam_paper
+      → 写时间窗（exam_open/exam_open_at/exam_close_at，并同步 start_time/end_time）
+      → `material_paper_sync.sync_material()` 按投放位发布。
+    必须 placement=both 且 status=1，否则 sync 会把卷落回 DRAFT（仅资料页就不出考试入口）。
+    """
+    from ....services import material_paper_link, material_paper_sync
+    from ....services.paper_meta_parser import suggest_paper_code
+
+    m.placement = "both"
+    m.status = 1
+    if not (m.paper_code or "").strip():
+        m.paper_code = suggest_paper_code(m.title or "", m.subject or "",
+                                          material_id=m.material_id)[:40]
+    db.flush()
+
+    try:
+        result = material_paper_link.ensure_paper_for_material(db, m, actor_id=actor.user_id)
+    except ValueError as e:  # 题库里没有可对应的卷等
+        logger.warning("[materials] 私有试卷建卷失败 material=%s: %s", m.material_id, e)
+        return {"created": False, "error": str(e)}
+
+    brief = material_paper_link.paper_brief(result)
+    start, end = _parse_dt(open_at), _parse_dt(close_at)
+    if brief.get("paper_id"):
+        from ....models.models import ExamPaper
+        paper = db.query(ExamPaper).filter(ExamPaper.paper_id == brief["paper_id"]).first()
+        if paper is not None:
+            paper.exam_open = 1
+            paper.exam_open_at = start or paper.exam_open_at
+            paper.exam_close_at = end or paper.exam_close_at
+            paper.start_time = start or paper.start_time
+            paper.end_time = end or paper.end_time
+            db.flush()
+
+    sync = material_paper_sync.sync_material(db, m)
+    brief.update({"sync": sync.get("note") or "",
+                  "exam_open_at": str(start) if start else None,
+                  "exam_close_at": str(end) if end else None})
+    return brief
+
+
+@router.post("/my/files", summary="上传我的私有资料(学生/老师；仅自己可见)")
+async def my_private_upload(
+        file: UploadFile = File(...),
+        subject: str = Form(...),
+        type: str = Form("lecture"),
+        paper_kind: str = Form("material"),
+        exam_open_at: str = Form(""),
+        exam_close_at: str = Form(""),
+        category: str = Form(""),
+        title: str = Form(""),
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    """学生/老师「专属资料」上传：docx/pdf → 文章/讲义/试卷，**visibility=private**。
+
+    D34（2026-11-25）：试卷可选用途 ——
+      · `paper_kind=material`（默认）资料试卷：只留档，不建卷、不可作答；
+      · `paper_kind=exam` 考试试卷：**与管理员上传一致**——建 `exam_paper` 并发布，
+        同时把 `exam_open_at/exam_close_at` 写进卷的时间窗，学生可在窗口内进入考试。
+
+    与管理端上传的区别（用户 2026-11-25 明确）：
+      · 只进"我自己的资料库"，别人看不到；
+      · 不上架、不进公共检索（考试试卷是例外：它要能作答，所以会建卷并发布）；
+      · 免审（私有资料本来就不公开）。
+    """
+    from ....services import material_files as files_service
+
+    if (getattr(current_user, "user_type", "") or "") not in ("student", "teacher"):
+        raise HTTPException(403, "只有学生或老师可以上传私有资料")
+    if subject not in SUBJECTS:
+        raise HTTPException(400, "无效科目")
+    if type not in PRIVATE_UPLOAD_TYPES:
+        raise HTTPException(400, "私有资料类型只能是 article / lecture / paper")
+
+    raw_name = (file.filename or "未命名").replace("\\", "/").split("/")[-1][:255]
+    ext = (raw_name.rsplit(".", 1)[-1] if "." in raw_name else "").lower()
+    if ext not in ("docx", "doc", "pdf"):
+        raise HTTPException(400, "私有资料仅支持 docx / doc / pdf")
+
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "空文件不能上传")
+    try:
+        files_service.check_size(ext, len(data))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+    clean_title = (title or "").strip() or raw_name.rsplit(".", 1)[0][:200]
+    m = StudyMaterial(
+        subject=subject, type=type, category=(category or "").strip() or None,
+        title=clean_title[:200],
+        status=1,
+        visibility="private",
+        owner_id=current_user.user_id,
+        creator_id=current_user.user_id,
+        difficulty=1, read_time=5,
+        list_time=datetime.now(),
+    )
+    db.add(m)
+    db.flush()
+    try:
+        row = files_service.save_bytes(db, m.material_id, data, raw_name,
+                                       role="primary", source="upload",
+                                       uploader_id=current_user.user_id)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    paper_info = None
+    if type == "paper" and (paper_kind or "").strip().lower() == "exam":
+        paper_info = _make_private_paper(db, m, current_user, exam_open_at, exam_close_at)
+
+    _audit(db, current_user, "private_upload", f"material:{m.material_id}", raw_name)
+    db.commit()
+    return {
+        "ok": True,
+        "material_id": m.material_id,
+        "title": m.title,
+        "type": m.type,
+        "paper": paper_info,
+        "visibility": "private",
+        "file": files_service.serialize(row),
+        "note": "已存入「我的专属资料」，只有你自己能看到",
+    }
+
+
+@router.post("/{material_id}/publish", summary="老师发布资料(全体/班级/指定学生)")
+async def publish_material(
+        material_id: int,
+        target_type: str = Form(...),
+        target_id: Optional[int] = Form(None),
+        note: str = Form(""),
+        start_at: str = Form(""),
+        end_at: str = Form(""),
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    """老师把自己的资料发布给学生；一次发布一行 `material_publish`，可撤销。"""
+    if (getattr(current_user, "user_type", "") or "") not in ("teacher", "admin"):
+        raise HTTPException(403, "只有老师可以发布资料")
+    kind = (target_type or "").strip().lower()
+    if kind not in ("all", "class", "user"):
+        raise HTTPException(400, "target_type 只能是 all / class / user")
+    if kind == "all":
+        target_id = None
+    elif not target_id:
+        raise HTTPException(400, "指定班级/学生时必须给 target_id")
+
+    m = db.query(StudyMaterial).filter(StudyMaterial.material_id == material_id).first()
+    if not m:
+        raise HTTPException(404, "资料不存在")
+    is_admin = (getattr(current_user, "user_type", "") or "") == "admin"
+    if not is_admin and getattr(m, "owner_id", None) != current_user.user_id:
+        raise HTTPException(403, "只能发布自己的资料")
+
+    if kind == "class":
+        cls = db.query(Banji).filter(Banji.class_id == target_id,
+                                     Banji.teacher_id == current_user.user_id).first()
+        if not cls and not is_admin:
+            raise HTTPException(404, "班级不存在或不是你的班")
+    if kind == "user":
+        stu = db.query(SysUser).filter(SysUser.user_id == target_id,
+                                       SysUser.user_type == "student").first()
+        if not stu:
+            raise HTTPException(404, "学生不存在")
+
+    win_start, win_end = _parse_dt(start_at), _parse_dt(end_at)
+    row = MaterialPublish(material_id=material_id, teacher_id=current_user.user_id,
+                          target_type=kind, target_id=target_id,
+                          note=(note or "").strip()[:200] or None,
+                          publish_start_at=win_start, publish_end_at=win_end)
+    # D35：发布时给的时间窗同步写进可作答卷（老师可覆盖上传时设的开考/结束时间）
+    if m.type == "paper" and (win_start or win_end) and (m.paper_code or "").strip():
+        from ....models.models import ExamPaper
+        paper = db.query(ExamPaper).filter(ExamPaper.paper_code == m.paper_code).first()
+        if paper is not None:
+            paper.exam_open = 1
+            paper.exam_open_at = win_start or paper.exam_open_at
+            paper.exam_close_at = win_end or paper.exam_close_at
+            paper.start_time = win_start or paper.start_time
+            paper.end_time = win_end or paper.end_time
+    db.add(row)
+    _audit(db, current_user, "material_publish",
+           f"material:{material_id} -> {kind}:{target_id or '-'}", (note or "")[:60])
+    db.commit()
+    return {"ok": True, "publish_id": row.publish_id, "target_type": kind, "target_id": target_id}
+
+
+@router.delete("/publish/{publish_id}", summary="撤销发布")
+async def revoke_publish(
+        publish_id: int,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    row = db.query(MaterialPublish).filter(MaterialPublish.publish_id == publish_id).first()
+    if not row:
+        raise HTTPException(404, "发布记录不存在")
+    is_admin = (getattr(current_user, "user_type", "") or "") == "admin"
+    if not is_admin and row.teacher_id != current_user.user_id:
+        raise HTTPException(403, "只能撤销自己的发布")
+    if row.revoked_at is None:
+        row.revoked_at = datetime.now()
+        _audit(db, current_user, "material_unpublish", f"publish:{publish_id}", "")
+        db.commit()
+    return {"ok": True, "publish_id": publish_id, "revoked": True}
+
+
+@router.get("/my/publishes", summary="我发布过的资料(老师)")
+async def my_publishes(
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    if (getattr(current_user, "user_type", "") or "") not in ("teacher", "admin"):
+        raise HTTPException(403, "只有老师可以查看发布记录")
+    rows = (db.query(MaterialPublish, StudyMaterial)
+            .join(StudyMaterial, StudyMaterial.material_id == MaterialPublish.material_id)
+            .filter(MaterialPublish.teacher_id == current_user.user_id)
+            .order_by(MaterialPublish.publish_id.desc()).limit(50).all())
+    out = []
+    for pub, m in rows:
+        out.append({
+            "publish_id": pub.publish_id,
+            "material_id": m.material_id,
+            "title": m.title,
+            "type": m.type,
+            "target_type": pub.target_type,
+            "target_id": pub.target_id,
+            "note": pub.note,
+            "created_at": _iso_cn(pub.created_at),
+            "revoked": pub.revoked_at is not None,
+        })
+    return {"items": out, "total": len(out)}

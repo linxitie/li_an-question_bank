@@ -21,6 +21,7 @@ import { vtj, name } from '../package.json';
 import './style/index.scss';
 import './styles/design-system.css';  // 内容型页面统一设计令牌（远端 main，2026-11）
 import './styles/admin-tokens.css';   // 管理端设计令牌（A0）：CSS 变量 + .adm-btn/.adm-input 工具类
+import './styles/theme.css';          // ③ 主题层（2026-11-25）：--app-* 语义令牌 + 旧 --adm-* 别名映射；必须排在 admin-tokens 之后
 import './auth';   // 共享认证模块 → window.__VTJ_AUTH__
 import { registerImageRetry } from './image-retry';  // 第9层防线：图片智能重试
 import { installChunkRecovery } from './utils/chunkRecovery';  // 第10层防线：页面模块加载失败自动恢复
@@ -29,6 +30,7 @@ import { installMaterialsCreateEntry } from './utils/materialsCreateEntry';  // 
 import { installTabletMaterialsEntry } from './utils/tabletMaterialsEntry';  // 平板首页「备考资料」入口（DOM 注入）
 import { installAdminMaterialTypes } from './utils/adminMaterialTypes';  // 管理页「讲义/试卷」类型与统计卡（DOM 注入，A4 后删除）
 import { installAdminImportTypeFix } from './utils/adminImportTypeFix';  // 旧版导入向导：文档默认「作为讲义」（B3，B2 后删除）
+import { installQuestionSearchEntry } from './utils/questionSearchEntry';  // 题库检索面板（D22，DOM 注入）
 
 // 注册全局图片重试函数（第9层防线）
 registerImageRetry();
@@ -143,6 +145,8 @@ onReady(async () => {
   installAdminMaterialTypes();
   // 旧版资料页的导入向导：文档类默认「作为讲义」（B3 修复 P1；B2 重建向导后删除）
   installAdminImportTypeFix();
+  // 题库检索（D22，2026-11-25）：题库两页在 `.vtj`，R3 禁改模板 → 运行时接管搜索框并弹检索面板
+  installQuestionSearchEntry();
 });
 
 if (process.env.NODE_ENV === 'production') {
