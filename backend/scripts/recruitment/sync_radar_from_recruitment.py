@@ -61,7 +61,8 @@ def main() -> int:
                         category=(rec.category or "")[:50],
                         official_url=rec.source_url or rec.url or None,
                         source="recruitment_info",
-                        parse_status="parsed",
+                        # 公告标题不是岗位名称，不能作为可匹配岗位进入雷达。
+                        parse_status="announcement_only",
                         parse_confidence=0.5,
                         status=1,
                         registration_start=rec.registration_start or None,

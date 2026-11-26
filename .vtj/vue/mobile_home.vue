@@ -70,8 +70,6 @@
 
       <!-- 招考雷达：放在每日新闻之前，避免入口沉到长列表底部 -->
       <RecruitmentRadarEntry />
-
-      <!-- 每日新闻 -->
       <!-- 每日新闻 -->
       <MobileDailyNews />
 

@@ -31,6 +31,32 @@
       class="error-alert"
     />
 
+    <!-- 招考来源人工补录提醒：国考（反爬红线不自动采集）与 PDF 职位表解析失败省份需人工上传 -->
+    <el-alert
+      v-if="showManualUploadHint"
+      type="warning"
+      show-icon
+      closable
+      @close="showManualUploadHint = false"
+      class="manual-upload-alert"
+    >
+      <template #title>
+        <span>招考公告需人工补录</span>
+      </template>
+      <div class="manual-upload-body">
+        <p>以下来源无法自动采集，请用官方 Excel 职位表走人工导入后返回本页审核：</p>
+        <ul>
+          <li><strong>国家公务员考试</strong>：站点有 JS 反爬，按合规红线不自动绕过，需人工下载职位表。</li>
+          <li><strong>PDF 职位表省份</strong>：公告附件为 PDF 且自动解析失败的，需人工转成 Excel 后导入。</li>
+          <li><strong>探测零命中来源</strong>：见 <code>docs/ops/警考雷达_逐省校准台账_v1.md</code> 标注 ⚠️/❌ 的省份。</li>
+        </ul>
+        <p class="manual-upload-cmd">
+          导入命令：<code>python -m scripts.recruitment.import_job_excel --xlsx &lt;官方职位表.xlsx&gt; --apply</code>
+          （在 <code>backend/</code> 目录执行；先不带 <code>--apply</code> 可 dry-run 预览）
+        </p>
+      </div>
+    </el-alert>
+
     <section class="metric-grid">
       <el-card class="metric-card metric-card--blue" shadow="hover">
         <div class="metric-icon">＋</div>
@@ -365,6 +391,8 @@ const stats = reactive<ReviewStats>(emptyStats());
 const items = ref<ReviewItem[]>([]);
 const loading = ref(false);
 const error = ref('');
+// 招考来源人工补录提醒：默认显示，管理员可关闭（本次会话内）
+const showManualUploadHint = ref(true);
 const minScore = ref(0);
 const selected = ref<string[]>([]);
 const reviewingKeys = ref<string[]>([]);
@@ -650,6 +678,13 @@ h1 { margin: 0; color: #163a5f; font-size: 30px; letter-spacing: -.03em; }
 .subtitle { margin: 7px 0 0; color: #7a8593; font-size: 13px; }
 .head-actions { display: flex; align-items: center; gap: 12px; }
 .error-alert { margin-bottom: 16px; }
+.manual-upload-alert { margin-bottom: 16px; }
+.manual-upload-body { font-size: 12px; line-height: 1.7; }
+.manual-upload-body p { margin: 4px 0; }
+.manual-upload-body ul { margin: 6px 0; padding-left: 20px; }
+.manual-upload-body li { margin: 2px 0; }
+.manual-upload-body code { padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.05); font-size: 11px; }
+.manual-upload-cmd { margin-top: 8px !important; }
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .metric-card { border: 0; border-radius: 16px; overflow: hidden; background: #fff; }
 .metric-card :deep(.el-card__body) { display: flex; gap: 14px; align-items: center; padding: 18px; }

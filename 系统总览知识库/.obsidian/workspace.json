@@ -1,0 +1,281 @@
+{
+  "main": {
+    "id": "ac8e300873c80a66",
+    "type": "split",
+    "children": [
+      {
+        "id": "2fb1b01c2f3ed12d",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "c169a7c4a05096ee",
+            "type": "leaf",
+            "state": {
+              "type": "pulsewright-view",
+              "state": {},
+              "icon": "activity",
+              "title": "Pulsewright"
+            }
+          },
+          {
+            "id": "3200e3cc89dd6752",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "新任务表.md",
+                "mode": "preview",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "新任务表"
+            }
+          },
+          {
+            "id": "4a8e5369d1029579",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "file:C:/Users/lx/AppData/Local/Temp/f4089400-7d20-4ec4-8739-043a8a5eca3a_BSWBMB2614953fJ.zip.BSWBMB2614953fJ.zip/支撑材料/00_说明/文件对照表.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "文件对照表"
+            }
+          },
+          {
+            "id": "7ed0394d13c1dc9c",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "file:C:/Users/lx/AppData/Local/Temp/0627d40c-1e87-4713-9af9-cd0be1eee703_BSWBMB2614953fJ.zip.BSWBMB2614953fJ.zip/支撑材料/00_说明/支撑材料说明.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "支撑材料说明"
+            }
+          }
+        ],
+        "currentTab": 3
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "7d4ee90e7e3a0064",
+    "type": "split",
+    "children": [
+      {
+        "id": "01f90a30bc115b6e",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "ae5bb76e341f597c",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "文件列表"
+            }
+          },
+          {
+            "id": "fcd2ba7c2d768e47",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "搜索"
+            }
+          },
+          {
+            "id": "b732bfe5c0a0a736",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "书签"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "2a0b2855b149e144",
+    "type": "split",
+    "children": [
+      {
+        "id": "1301d99a52f0bdf4",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "f55a3d429e8805f5",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "02-每日新闻/01-待审核/2036-11-08/news_000418.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "反向链接"
+            }
+          },
+          {
+            "id": "7eaeb649fa50bb8f",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "02-每日新闻/01-待审核/2036-11-08/news_000418.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "出链"
+            }
+          },
+          {
+            "id": "96df5b789d0735a4",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "标签"
+            }
+          },
+          {
+            "id": "a88b7189260fa768",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "添加笔记属性"
+            }
+          },
+          {
+            "id": "45b53cf9a65a7f9f",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "02-每日新闻/01-待审核/2036-11-08/news_000418.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "大纲"
+            }
+          },
+          {
+            "id": "796f42ecb4032d10",
+            "type": "leaf",
+            "state": {
+              "type": "calendar",
+              "state": {},
+              "icon": "calendar-with-checkmark",
+              "title": "Calendar"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:打开快速切换": false,
+      "graph:查看关系图谱": false,
+      "canvas:新建白板": false,
+      "daily-notes:打开/创建今天的日记": false,
+      "templates:插入模板": false,
+      "command-palette:打开命令面板": false,
+      "bases:新建数据库": false,
+      "pulsewright:打开 Pulsewright": false,
+      "templater-obsidian:Templater": false
+    }
+  },
+  "active": "7ed0394d13c1dc9c",
+  "lastOpenFiles": [
+    "file:C:/Users/lx/AppData/Local/Temp/f4089400-7d20-4ec4-8739-043a8a5eca3a_BSWBMB2614953fJ.zip.BSWBMB2614953fJ.zip/支撑材料/00_说明/文件对照表.md",
+    "file:C:/Users/lx/AppData/Local/Temp/404ef4a8-233d-4a10-be15-21f2c597818a_BSWBMB2614953fJ.zip.BSWBMB2614953fJ.zip/支撑材料/00_说明/文件对照表.md",
+    "file:C:/Users/lx/AppData/Local/Temp/2a6d13b1-31c5-49bd-b947-79b04b89c6e5_BSWBMB2614953fJ.zip.BSWBMB2614953fJ.zip/支撑材料/00_说明/支撑材料说明.md",
+    "新任务表.md",
+    "02-每日新闻/01-待审核/2036-11-08/news_000418.md",
+    "01-每日金句/04-归档/99-归档/99-Archive/01-金句库-归档/2026/2026-08-14-金句-006.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0022-36080820.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0022-109ed4bf.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0021-0dc0d731.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0020-52fa4336.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0020-21393a80.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0019-522777c1.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0016-6ac4f76a.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0015-dd4f56f5.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0012-0a63da73.md",
+    "01-每日金句/03-已拒绝/20260824-100600-0008-940910a1.md",
+    "01-每日金句/03-已拒绝/20260824-100500-0171.md",
+    "01-每日金句/03-已拒绝/20260824-100500-0159.md",
+    "01-每日金句/03-已拒绝/20260824-100500-0155.md",
+    "01-每日金句/03-已拒绝/20260824-100500-0154.md",
+    "01-每日金句/03-已拒绝/20260824-100300-0134.md",
+    "01-每日金句/03-已拒绝/20260824-100300-0132.md",
+    "01-每日金句/03-已拒绝/20260824-100300-0129.md",
+    "01-每日金句/03-已拒绝/20260824-100300-0115.md",
+    "01-每日金句/03-已拒绝/20260824-100300-0113.md",
+    "01-每日金句/03-已拒绝/20260824-100300-0104.md",
+    "02-每日新闻/01-待审核/2026-10-15",
+    "02-每日新闻/01-待审核/2026-10-13",
+    "02-每日新闻/01-待审核/2026-10-11",
+    "02-每日新闻/01-待审核/2026-09-09",
+    "02-每日新闻/01-待审核/2026-07-09",
+    "02-每日新闻/01-待审核/2026-07-08",
+    "02-每日新闻/01-待审核/2026-04-11",
+    "02-每日新闻/01-待审核/2036-11-08",
+    "02-每日新闻/01-待审核/2026-11-16",
+    "02-每日新闻/01-待审核/2026-11-15"
+  ]
+}

@@ -194,7 +194,8 @@ def init_scheduler():
 
         db = SessionLocal()
         try:
-            reports = collect_all_recruitment_sources(db, limit=5, dry_run=False)
+            # limit 由 RECRUITMENT_COLLECT_LIMIT 配置决定（默认 20，原硬编码 5）
+            reports = collect_all_recruitment_sources(db, dry_run=False)
             logger.info(
                 "招考来源采集完成: %s",
                 [

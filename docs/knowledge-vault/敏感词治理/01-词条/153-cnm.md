@@ -5,7 +5,7 @@ level: reviewed
 category: 脏话粗口
 status: active
 confidence: 0.65
-hit_count: 0
+hit_count: 1
 false_positive_count: 0
 policy: 
 ---
@@ -17,7 +17,7 @@ policy:
 - 状态：active
 - 置信度：0.65
 - 政策条款：未绑定条款
-- 命中 / 阻断 / 打码 / 研判：0 / 0 / 0 / 0
+- 命中 / 阻断 / 打码 / 研判：1 / 0 / 0 / 1
 - 误判次数：0
 
 ## 变体

@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     # 安全配置
     BCRYPT_ROUNDS: int = Field(12, env="BCRYPT_ROUNDS")
 
+    # 招考来源开关：默认仅一期 5 个省份；可通过环境变量开启其余来源，无需改代码
+    RECRUITMENT_ENABLED_SOURCES: str = Field("", env="RECRUITMENT_ENABLED_SOURCES")
+    RECRUITMENT_ENABLE_ALL_SOURCES: bool = Field(False, env="RECRUITMENT_ENABLE_ALL_SOURCES")
+    # 分批逐步开：1=已验证5省+浙江；2=华东华中10省；3=西北+兵团+公安专项；all=全部。默认批次1。
+    RECRUITMENT_SOURCE_BATCH: str = Field("1", env="RECRUITMENT_SOURCE_BATCH")
+    # 每来源每次采集的公告上限（原硬编码 5，改为可配置）；限速区间（秒）
+    RECRUITMENT_COLLECT_LIMIT: int = Field(20, env="RECRUITMENT_COLLECT_LIMIT")
+    RECRUITMENT_FETCH_DELAY_MIN: float = Field(1.5, env="RECRUITMENT_FETCH_DELAY_MIN")
+    RECRUITMENT_FETCH_DELAY_MAX: float = Field(3.0, env="RECRUITMENT_FETCH_DELAY_MAX")
+
     # 服务器配置
     HOST: str = Field("0.0.0.0", env="HOST")
     PORT: int = Field(8000, env="PORT")

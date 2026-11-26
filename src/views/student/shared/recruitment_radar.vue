@@ -9,6 +9,8 @@
       <router-link class="home-link" to="/">← 返回首页</router-link>
     </header>
 
+    <EligibilityCard class="radar-elig-card" @saved="onEligibilitySaved" />
+
     <section class="filters ds-card">
       <select v-model="filters.province" @change="load">
         <option value="">全部地区</option>
@@ -33,14 +35,50 @@
       <button type="button" class="search-btn" @click="load">筛选</button>
     </section>
 
+    <div class="view-tabs ds-card">
+      <button
+        type="button"
+        :class="{ active: activeView === 'open' }"
+        @click="switchView('open')">
+        可报名
+      </button>
+      <button
+        type="button"
+        :class="{ active: activeView === 'pending' }"
+        @click="switchView('pending')">
+        待核实
+      </button>
+      <button
+        type="button"
+        :class="{ active: activeView === 'expired' }"
+        @click="switchView('expired')">
+        已截止
+      </button>
+    </div>
+
     <div class="result-head">
-      <span>共 {{ total }} 个岗位 / {{ announcementCount }} 条公告</span>
-      <span class="hint">岗位条件来自公告解析，最终以招录单位审核为准</span>
+      <span class="hint">
+        {{
+          activeView === 'pending'
+            ? '公告未写明报名截止时间，报名前请核对官方公告'
+            : activeView === 'expired'
+              ? '报名已结束，保留岗位表供历年考情参考'
+              : '岗位条件来自公告解析，最终以招录单位审核为准'
+        }}
+      </span>
     </div>
 
     <div v-if="error" class="state error">{{ error }}</div>
     <div v-else-if="loading" class="state">正在加载岗位表...</div>
-    <div v-else-if="!items.length" class="state">暂无可展示岗位</div>
+    <div v-else-if="!items.length" class="state">
+      {{
+        activeView === 'pending'
+          ? '暂无待核实岗位'
+          : activeView === 'expired'
+            ? '暂无已截止岗位'
+            : '暂无可报名岗位'
+      }}
+    </div>
 
     <div v-else class="table-wrap ds-card">
       <table class="job-table">
@@ -64,13 +102,13 @@
             <td class="announcement-cell">
               <strong>{{ item.announcement_title || '未关联公告' }}</strong>
               <small>
-                {{ item.announcement_source || '来源未写明' }}
+                {{ item.announcement_source || '来源未注明' }}
                 <template v-if="item.announcement_publish_date">
                   · {{ item.announcement_publish_date }}
                 </template>
               </small>
             </td>
-            <td>{{ item.employer || '未写明' }}</td>
+            <td>{{ item.employer || '未注明' }}</td>
             <td class="job-name">{{ item.job_name }}</td>
             <td class="match-cell">
               <span
@@ -88,11 +126,19 @@
               <small v-if="!item.match_level" class="match-muted">完善资格卡后生成匹配</small>
             </td>
             <td>{{ item.province }}{{ item.city }}</td>
-            <td>{{ item.education_req || '未写明' }}</td>
-            <td>{{ item.major_req || '未写明' }}</td>
-            <td>{{ item.political_req || '未写明' }}</td>
-            <td>{{ item.plan_count || '未写明' }}</td>
-            <td>{{ item.registration_end || '未写明' }}</td>
+            <td>{{ item.education_req || '未注明' }}</td>
+            <td>{{ item.major_req || '未注明' }}</td>
+            <td>{{ item.political_req || '未注明' }}</td>
+            <td>{{ item.plan_count || '未注明' }}</td>
+            <td>
+              <span v-if="item.deadline_status === 'unverified'" class="pending-badge">
+                待核实
+              </span>
+              <span v-else-if="item.deadline_status === 'expired'" class="expired-badge">
+                已截止 · {{ item.registration_end }}
+              </span>
+              <template v-else>{{ item.registration_end || '未注明' }}</template>
+            </td>
             <td>
               <button
                 type="button"
@@ -133,27 +179,35 @@
         <div class="fact-grid">
           <div>
             <span>学历要求</span
-            ><strong>{{ detail.education_req || '未写明' }}</strong>
+            ><strong>{{ detail.education_req || '未注明' }}</strong>
           </div>
           <div>
             <span>专业要求</span
-            ><strong>{{ detail.major_req || '未写明' }}</strong>
+            ><strong>{{ detail.major_req || '未注明' }}</strong>
           </div>
           <div>
             <span>政治面貌</span
-            ><strong>{{ detail.political_req || '未写明' }}</strong>
+            ><strong>{{ detail.political_req || '未注明' }}</strong>
           </div>
           <div>
             <span>应届要求</span
-            ><strong>{{ detail.fresh_grad_req || '未写明' }}</strong>
+            ><strong>{{ detail.fresh_grad_req || '未注明' }}</strong>
           </div>
           <div>
             <span>招录人数</span
-            ><strong>{{ detail.plan_count || '未写明' }}</strong>
+            ><strong>{{ detail.plan_count || '未注明' }}</strong>
           </div>
           <div>
             <span>报名截止</span
-            ><strong>{{ detail.registration_end || '未写明' }}</strong>
+            ><strong>
+              {{
+                detail.deadline_status === 'unverified'
+                  ? '待核实（公告未写明）'
+                  : detail.deadline_status === 'expired'
+                    ? `已截止 · ${detail.registration_end}`
+                    : detail.registration_end || '未注明'
+              }}
+            </strong>
           </div>
         </div>
 
@@ -240,8 +294,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { apiClient } from '@/services/api/client';
+import EligibilityCard from '@/components/recruitment/EligibilityCard.vue';
 
 interface MatchReason {
   field: string;
@@ -275,6 +330,7 @@ interface JobItem {
   political_req: string;
   fresh_grad_req: string;
   registration_end: string;
+  deadline_status?: 'open' | 'unverified' | 'expired';
   official_url: string;
   plan_count: number;
   match?: JobMatch | null;
@@ -285,6 +341,9 @@ interface JobItem {
 
 const items = ref<JobItem[]>([]);
 const total = ref(0);
+const pendingTotal = ref(0);
+const expiredTotal = ref(0);
+const activeView = ref<'open' | 'pending' | 'expired'>('open');
 const page = ref(1);
 const pageSize = 20;
 const loading = ref(false);
@@ -335,26 +394,54 @@ const filters = reactive({
   political: ''
 });
 
-const announcementCount = computed(
-  () =>
-    new Set(items.value.map((item) => item.recruitment_id).filter(Boolean)).size
-);
-
 async function request<T>(url: string, config: any = {}) {
   const response = await apiClient.request<T>({ url, baseURL: '', ...config });
   return response.data;
+}
+
+async function loadViewCount(view: 'pending' | 'expired'): Promise<number> {
+  try {
+    const data = await request<any>(`/api/recruitment/radar/${view}`, {
+      method: 'GET',
+      params: { ...filters, page: 1, page_size: 1 }
+    });
+    return data.total || 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function loadCounts(): Promise<void> {
+  const [pending, expired] = await Promise.all([
+    loadViewCount('pending'),
+    loadViewCount('expired')
+  ]);
+  pendingTotal.value = pending;
+  expiredTotal.value = expired;
+}
+
+function switchView(view: 'open' | 'pending' | 'expired'): void {
+  if (activeView.value === view) return;
+  activeView.value = view;
+  page.value = 1;
+  void load();
 }
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const data = await request<any>('/api/recruitment/radar', {
+    const url =
+      activeView.value === 'open'
+        ? '/api/recruitment/radar'
+        : `/api/recruitment/radar/${activeView.value}`;
+    const data = await request<any>(url, {
       method: 'GET',
       params: { ...filters, page: page.value, page_size: pageSize }
     });
     items.value = data.items || [];
     total.value = data.total || 0;
+    void loadCounts();
   } catch (e) {
     error.value = e instanceof Error ? e.message : '岗位表加载失败';
   } finally {
@@ -395,7 +482,7 @@ async function openDetail(item: JobItem): Promise<void> {
   } else {
     reminderAt.value = '';
     reminderMessage.value =
-      reminder?.message || '公告未写明确报名截止时间，请手动选择提醒日期';
+      reminder?.message || '公告未注明报名截止时间，请手动选择提醒日期';
   }
 }
 
@@ -434,6 +521,11 @@ function changePage(delta: number): void {
   void load();
 }
 
+// 资格卡保存后重算岗位匹配（后端按新资料重新生成 match_level/score）
+function onEligibilitySaved(): void {
+  void load();
+}
+
 onMounted(() => {
   void load();
 });
@@ -441,8 +533,29 @@ onMounted(() => {
 
 <style scoped>
 .radar-page {
-  max-width: 1280px;
+  /* 与系统首页 question_bank.vue 统一：深海军蓝主色 + 红色点缀 */
+  --ds-navy: #1a2b5f;
+  --ds-navy-deep: #1a2b5f;
+  --ds-ink: #1a2b5f;
+  --ds-ink-deep: #16244e;
+  --ds-ink-soft: #eef1fb;
+  --ds-muted: #8a8faa;
+  --ds-subtle: #b4becb;
+  --ds-text: #1a2b5f;
+  --ds-bg: #f8f9fc;
+  --ds-surface: #ffffff;
+  --ds-border: #e8eaf0;
+  --ds-radius: 14px;
+  --ds-radius-lg: 16px;
+  --ds-shadow: 0 2px 12px rgba(26, 43, 95, 0.04);
+  --ds-shadow-hover: 0 8px 22px rgba(26, 43, 95, 0.09);
+  --ds-transition: all 0.3s;
+  box-sizing: border-box;
+  max-width: 1400px;
   margin: 0 auto;
+  padding: 24px 32px 40px;
+  background: linear-gradient(180deg, #f8f9fc 0%, #f1f3f8 100%);
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 .radar-head {
   display: flex;
@@ -450,6 +563,10 @@ onMounted(() => {
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 20px;
+}
+.radar-elig-card {
+  display: block;
+  margin-bottom: 16px;
 }
 .radar-head h1 {
   margin: 4px 0;
@@ -480,18 +597,74 @@ onMounted(() => {
   flex: 1 1 130px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--ds-border);
-  border-radius: 8px;
+  border: 1px solid #e8eaf0;
+  border-radius: 10px;
+  background: #fafbfc;
+  color: #1a2b5f;
+  font-size: 13px;
+  outline: none;
+  transition: var(--ds-transition);
+}
+.filters select:focus,
+.filters input:focus {
+  border-color: #1a2b5f;
   background: #fff;
 }
 .filters .search-btn {
   flex: 0 0 auto;
   padding: 0 16px;
   border: 0;
-  border-radius: 8px;
-  background: var(--ds-ink);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1a2b5f, #1e3470);
   color: #fff;
+  font-weight: 600;
   cursor: pointer;
+  transition: var(--ds-transition);
+}
+.filters .search-btn:hover {
+  box-shadow: 0 4px 16px rgba(26, 43, 95, 0.3);
+}
+.view-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  margin-bottom: 12px;
+}
+.view-tabs button {
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 16px;
+  background: transparent;
+  color: #5a6488;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--ds-transition);
+}
+.view-tabs button:hover {
+  background: #f0f2f5;
+}
+.view-tabs button.active {
+  background: #1a2b5f;
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(26, 43, 95, 0.3);
+}
+.pending-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  background: #fff7e6;
+  color: #d48806;
+  font-size: 11px;
+  font-weight: 600;
+}
+.expired-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  background: #f5f6fa;
+  color: #8a8faa;
+  font-size: 11px;
 }
 .result-head {
   display: flex;
@@ -502,7 +675,7 @@ onMounted(() => {
   font-size: 12px;
 }
 .hint {
-  color: #9aa3ad;
+  color: #8a8faa;
 }
 .table-wrap {
   padding: 0;
@@ -516,16 +689,16 @@ onMounted(() => {
 .job-table th {
   padding: 11px 10px;
   border-bottom: 1px solid var(--ds-border);
-  background: #f7faf8;
-  color: #59635c;
+  background: #f8f9fc;
+  color: #5a6488;
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
 }
 .job-table td {
   padding: 12px 10px;
-  border-bottom: 1px solid #edf1ee;
-  color: #3c4a42;
+  border-bottom: 1px solid #f0f2f5;
+  color: #5a6488;
   vertical-align: top;
 }
 .job-table tr:last-child td {
@@ -539,7 +712,7 @@ onMounted(() => {
 .announcement-cell small {
   display: block;
   margin-top: 4px;
-  color: #9aa3ad;
+  color: #8a8faa;
   font-size: 11px;
 }
 .job-name {
@@ -547,13 +720,18 @@ onMounted(() => {
   font-weight: 600;
 }
 .detail-btn {
-  border: 1px solid var(--ds-border);
-  border-radius: 6px;
+  border: 1px solid #e8eaf0;
+  border-radius: 10px;
   background: #fff;
-  color: var(--ds-ink);
-  padding: 5px 9px;
+  color: #1a2b5f;
+  padding: 5px 11px;
   cursor: pointer;
   white-space: nowrap;
+  transition: var(--ds-transition);
+}
+.detail-btn:hover {
+  border-color: #1a2b5f;
+  background: #f0f4ff;
 }
 .pager {
   display: flex;
@@ -564,11 +742,21 @@ onMounted(() => {
   font-size: 12px;
 }
 .pager button {
-  border: 1px solid var(--ds-border);
-  border-radius: 7px;
+  border: 1px solid #e8eaf0;
+  border-radius: 10px;
   background: #fff;
-  padding: 5px 9px;
+  color: #1a2b5f;
+  padding: 6px 14px;
   cursor: pointer;
+  transition: var(--ds-transition);
+}
+.pager button:hover:not(:disabled) {
+  border-color: #1a2b5f;
+  background: #f0f4ff;
+}
+.pager button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .modal-mask {
   position: fixed;
@@ -578,7 +766,7 @@ onMounted(() => {
   justify-content: center;
   align-items: center;
   padding: 20px;
-  background: rgba(16, 42, 71, 0.28);
+  background: rgba(15, 23, 42, 0.55);
 }
 .detail-modal {
   position: relative;
@@ -595,7 +783,7 @@ onMounted(() => {
   right: 14px;
   border: 0;
   background: transparent;
-  color: #8492a6;
+  color: #8a8faa;
   font-size: 24px;
   cursor: pointer;
 }
@@ -605,7 +793,7 @@ onMounted(() => {
 }
 .detail-modal h3 {
   margin: 20px 0 8px;
-  color: #34413a;
+  color: #1a2b5f;
   font-size: 14px;
 }
 .job-org {
@@ -622,23 +810,23 @@ onMounted(() => {
 .fact-grid div {
   padding: 9px;
   border-radius: 8px;
-  background: #f7faf8;
+  background: #f8f9fc;
 }
 .fact-grid span {
   display: block;
-  color: #9aa3ad;
+  color: #8a8faa;
   font-size: 11px;
 }
 .fact-grid strong {
   display: block;
   margin-top: 4px;
-  color: #3c4a42;
+  color: #5a6488;
   font-size: 12px;
   line-height: 1.5;
 }
 .announcement-text {
   margin: 0;
-  color: #3c4a42;
+  color: #5a6488;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -651,7 +839,7 @@ onMounted(() => {
 .source-unavailable {
   display: inline-block;
   margin-top: 8px;
-  color: #9aa3ad;
+  color: #8a8faa;
   font-size: 11px;
 }
 .timeline {
@@ -662,8 +850,9 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   padding: 7px 9px;
-  border-left: 3px solid var(--ds-ink);
-  background: #f7faf8;
+  border-left: 3px solid #c41e3a;
+  background: #f8f9fc;
+  border-radius: 0 8px 8px 0;
   font-size: 12px;
 }
 .task-row {
@@ -671,17 +860,17 @@ onMounted(() => {
   gap: 7px;
   align-items: center;
   padding: 5px 0;
-  color: #59635c;
+  color: #5a6488;
   font-size: 13px;
 }
 .history-list {
   display: grid;
   gap: 5px;
-  color: #59635c;
+  color: #5a6488;
   font-size: 12px;
 }
 .muted {
-  color: #9aa3ad;
+  color: #8a8faa;
   font-size: 12px;
 }
 .reminder-row {
@@ -692,21 +881,31 @@ onMounted(() => {
 }
 .reminder-input {
   padding: 7px 8px;
-  border: 1px solid var(--ds-border);
-  border-radius: 7px;
-  color: var(--ds-ink);
+  border: 1px solid #e8eaf0;
+  border-radius: 10px;
+  color: #1a2b5f;
   font-size: 12px;
+  outline: none;
+}
+.reminder-input:focus {
+  border-color: #1a2b5f;
 }
 .reminder-row button {
-  padding: 7px 12px;
-  border: 1px solid var(--ds-border);
-  border-radius: 7px;
-  background: #fff;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1a2b5f, #1e3470);
+  color: #fff;
+  font-weight: 600;
   cursor: pointer;
+  transition: var(--ds-transition);
+}
+.reminder-row button:hover {
+  box-shadow: 0 4px 16px rgba(26, 43, 95, 0.3);
 }
 .reminder-message {
   margin: 9px 0 0;
-  color: #2f6b4b;
+  color: #10b981;
   font-size: 12px;
 }
 .state {
@@ -715,7 +914,7 @@ onMounted(() => {
   color: var(--ds-muted);
 }
 .state.error {
-  color: #a33b2d;
+  color: #e8384f;
 }
 @media (max-width: 760px) {
   .radar-head {
@@ -749,43 +948,43 @@ onMounted(() => {
 }
 
 .match-badge--green {
-  background: #eaf7ef;
-  color: #1f7a4d;
+  background: #ecfdf5;
+  color: #10b981;
 }
 
 .match-badge--yellow {
-  background: #fff5df;
-  color: #966713;
+  background: #fff7e6;
+  color: #d48806;
 }
 
 .match-badge--red {
-  background: #ffebee;
-  color: #b52b3a;
+  background: #fef0f0;
+  color: #e8384f;
 }
 
 .match-reason {
   display: block;
   margin-top: 4px;
-  color: #7a633c;
+  color: #d48806;
   font-size: 11px;
   line-height: 1.5;
 }
 
 .match-reason--fail {
-  color: #b52b3a;
+  color: #e8384f;
 }
 
 .match-muted {
-  color: #9aa6a1;
+  color: #8a8faa;
   font-size: 11px;
 }
 
 .detail-match {
   margin-top: 18px;
   padding: 13px 14px;
-  border: 1px solid #e5ebf3;
+  border: 1px solid #e8eaf0;
   border-radius: 10px;
-  background: #fbfcff;
+  background: #f8f9fc;
 }
 
 .detail-match__head {
@@ -803,14 +1002,14 @@ onMounted(() => {
   grid-template-columns: 62px minmax(0, 1fr);
   gap: 8px;
   padding: 5px 0;
-  border-top: 1px solid #eef2f7;
-  color: #53657a;
+  border-top: 1px solid #f0f2f5;
+  color: #5a6488;
   font-size: 12px;
   line-height: 1.6;
 }
 
 .detail-match__row--fail {
-  color: #b52b3a;
+  color: #e8384f;
 }
 
 .detail-match__label {
@@ -820,7 +1019,7 @@ onMounted(() => {
 
 .detail-match__note {
   margin: 8px 0 0;
-  color: #9aa6a1;
+  color: #8a8faa;
   font-size: 10px;
   line-height: 1.5;
 }

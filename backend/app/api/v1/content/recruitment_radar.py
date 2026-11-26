@@ -26,7 +26,19 @@ from ....models.models import (
     UserJobTask,
     UserProfile,
 )
-from ....services.recruitment_match_service import match_job
+from ....services.recruitment_deadline import (
+    extract_registration_window,
+    format_datetime,
+)
+from ....services.recruitment_match_service import (
+    MATCH_VERSION,
+    is_open_for_registration,
+    match_job,
+    parse_registration_deadline,
+)
+
+# 由公告标题物化出的“伪岗位”没有真实岗位明细，不能进入雷达。
+RADAR_EXCLUDED_SOURCES = {"recruitment_info"}
 
 router = APIRouter(prefix="/api/recruitment", tags=["招考雷达"])
 
@@ -126,7 +138,13 @@ def _safe_official_url(value: str | None) -> str:
     return url
 
 
-def _post_dict(post: PolicePost, announcement: RecruitmentInfo | None = None) -> dict[str, Any]:
+def _post_dict(
+    post: PolicePost,
+    announcement: RecruitmentInfo | None = None,
+    *,
+    deadline: datetime | None = None,
+    deadline_source: str = "",
+) -> dict[str, Any]:
     return {
         "post_id": post.post_id,
         "recruitment_id": post.recruitment_id,
@@ -156,7 +174,10 @@ def _post_dict(post: PolicePost, announcement: RecruitmentInfo | None = None) ->
         "plan_count": post.plan_count or 0,
         "ratio": post.ratio or "",
         "registration_start": post.registration_start or "",
-        "registration_end": post.registration_end or "",
+        "registration_end": (
+            format_datetime(deadline) if deadline is not None else (post.registration_end or "")
+        ),
+        "deadline_source": deadline_source,
         "official_url": _safe_official_url(post.official_url or (announcement.url if announcement else "")),
     }
 
@@ -176,6 +197,8 @@ def _match_payload(profile: UserProfile | None, post: PolicePost) -> dict[str, A
         "match_score": result["score"],
         "match_level": result["level"],
         "match_reasons": result["reasons"],
+        "match_version": MATCH_VERSION,
+        "match_checked_at": datetime.now().isoformat(timespec="seconds"),
     }
 
 
@@ -200,25 +223,54 @@ def _parse_datetime(value: str | None) -> datetime | None:
         return _parse_date(clean)
 
 
-def _deadline_for_post(db: Session, post: PolicePost) -> tuple[datetime | None, str]:
-    """先读结构化截止日期，再从公告正文的报名截止句提取；不猜测。"""
-    direct = _parse_date(post.registration_end)
+def resolve_deadline(
+    post: PolicePost, rec: RecruitmentInfo | None
+) -> tuple[datetime | None, str]:
+    """岗位表字段 → 公告结构化字段 → 公告正文报名时段，逐级兜底。
+
+    不再依赖“报名截止”等固定词，也不把出生日期、缴费时间当报名截止。
+    """
+    direct = parse_registration_deadline(post.registration_end)
     if direct:
-        return direct, "registration_end"
-    rec = (
-        db.query(RecruitmentInfo)
-        .filter(RecruitmentInfo.recruitment_id == post.recruitment_id)
-        .first()
-    )
+        return direct, "岗位表"
     if rec is None:
         return None, ""
-    text = f"{rec.content or ''}\n{rec.registration_start or ''}\n{rec.registration_end or ''}"
-    for sentence in re.split(r"[。；;\n]", text):
-        if any(term in sentence for term in ("报名截止", "截止时间", "截止日期", "报名结束")):
-            found = _parse_date(sentence)
-            if found:
-                return found, "公告正文"
+    # publish_date 在库里是字符串；解析器需要 datetime，统一在这里转换，
+    # 否则遇到「岗位表无截止时间、需回退到公告字段」时会抛 AttributeError。
+    published = rec.publish_date
+    published_at = _parse_datetime(published) if isinstance(published, str) else None
+    for value, label in (
+        (rec.registration_end, "公告结构化截止时间"),
+        (rec.registration_start, "公告结构化报名时间"),
+    ):
+        window = extract_registration_window(str(value or ""), published_at=published_at)
+        if window and window.end:
+            return window.end, label
+    window = extract_registration_window(
+        f"{rec.title or ''}\n{rec.content or ''}", published_at=published_at
+    )
+    if window and window.end:
+        return window.end, "公告正文报名时段"
     return None, ""
+
+
+def _deadline_status(post: PolicePost, deadline: datetime | None) -> str:
+    """返回 open / unverified / expired，供前端分区展示。"""
+    if deadline is None:
+        return "unverified"
+    return "open" if is_open_for_registration(post, deadline=deadline) else "expired"
+
+
+def _deadline_for_post(db: Session, post: PolicePost) -> tuple[datetime | None, str]:
+    """单岗位 Convenience 包装：查一次公告后交给 resolve_deadline。"""
+    rec = None
+    if post.recruitment_id:
+        rec = (
+            db.query(RecruitmentInfo)
+            .filter(RecruitmentInfo.recruitment_id == post.recruitment_id)
+            .first()
+        )
+    return resolve_deadline(post, rec)
 
 
 @router.get("/eligibility")
@@ -264,23 +316,23 @@ async def save_eligibility(
     return _eligibility(profile)
 
 
-@router.get("/radar")
-async def radar(
-    province: str = Query("", max_length=50),
-    education: str = Query("", max_length=30),
-    major: str = Query("", max_length=100),
-    political: str = Query("", max_length=30),
-    keyword: str = Query("", max_length=100),
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=50),
-    current_user: SysUser | None = Depends(get_optional_user),
-    db: Session = Depends(get_db),
-):
-    profile = _profile(db, current_user.user_id) if current_user else None
+def _filtered_posts(
+    db: Session,
+    *,
+    province: str,
+    education: str,
+    major: str,
+    political: str,
+    keyword: str,
+) -> tuple[list[PolicePost], dict[int, RecruitmentInfo]]:
     query = db.query(PolicePost).filter(
         PolicePost.status == 1,
         PolicePost.parse_status == "parsed",
         PolicePost.category.in_(RADAR_CATEGORIES),
+        or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
     )
     if keyword.strip():
         kw = f"%{keyword.strip()}%"
@@ -317,19 +369,155 @@ async def radar(
         .filter(RecruitmentInfo.recruitment_id.in_(rec_ids))
         .all()
     } if rec_ids else {}
-    items = []
+    return rows, rec_map
+
+
+def _classify_rows(
+    rows: list[PolicePost], rec_map: dict[int, RecruitmentInfo]
+) -> tuple[
+    list[PolicePost],
+    list[PolicePost],
+    list[PolicePost],
+    dict[int, tuple[datetime | None, str]],
+]:
+    """按报名截止时间把岗位分为可报名 / 待核实 / 已截止三组。
+
+    有明确截止时间且已过期的岗位不再被静默丢弃：它们进入“已截止”分区，
+    在前端展示真实截止日期，避免被误读成“待核实”。
+    """
+    open_rows: list[PolicePost] = []
+    pending_rows: list[PolicePost] = []
+    expired_rows: list[PolicePost] = []
+    deadlines: dict[int, tuple[datetime | None, str]] = {}
+    # 同一公告下的上百/上千个岗位共享同一份报名时间解析结果。
+    # 不缓存会对每条岗位重复跑正则解析，1.6 万条岗位要十几秒。
+    resolved_cache: dict[tuple[str, int | None], tuple[datetime | None, str]] = {}
     for post in rows:
-        item = _post_dict(post, rec_map.get(post.recruitment_id))
+        cache_key = (post.registration_end or "", post.recruitment_id)
+        if cache_key in resolved_cache:
+            deadline, source = resolved_cache[cache_key]
+        else:
+            deadline, source = resolve_deadline(post, rec_map.get(post.recruitment_id))
+            resolved_cache[cache_key] = (deadline, source)
+        deadlines[post.post_id] = (deadline, source)
+        status = _deadline_status(post, deadline)
+        if status == "open":
+            open_rows.append(post)
+        elif status == "unverified":
+            pending_rows.append(post)
+        else:
+            expired_rows.append(post)
+    return open_rows, pending_rows, expired_rows, deadlines
+
+
+def _radar_response(
+    db: Session,
+    profile: UserProfile | None,
+    rows: list[PolicePost],
+    rec_map: dict[int, RecruitmentInfo],
+    *,
+    page: int,
+    page_size: int,
+    deadline_status: str,
+    hidden_expired: int = 0,
+    deadlines: dict[int, tuple[datetime | None, str]] | None = None,
+) -> dict[str, Any]:
+    total = len(rows)
+    start = (page - 1) * page_size
+    items = []
+    deadlines = deadlines or {}
+    for post in rows[start : start + page_size]:
+        deadline, source = deadlines.get(post.post_id, (None, ""))
+        item = _post_dict(
+            post, rec_map.get(post.recruitment_id), deadline=deadline, deadline_source=source
+        )
+        item["deadline_status"] = deadline_status
         item.update(_match_payload(profile, post))
         items.append(item)
-    total = len(items)
-    start = (page - 1) * page_size
     return {
         "total": total,
         "page": page,
         "page_size": page_size,
-        "items": items[start : start + page_size],
+        "hidden_expired": hidden_expired,
+        "items": items,
     }
+
+
+@router.get("/radar")
+async def radar(
+    province: str = Query("", max_length=50),
+    education: str = Query("", max_length=30),
+    major: str = Query("", max_length=100),
+    political: str = Query("", max_length=30),
+    keyword: str = Query("", max_length=100),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=50),
+    current_user: SysUser | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    profile = _profile(db, current_user.user_id) if current_user else None
+    rows, rec_map = _filtered_posts(
+        db, province=province, education=education, major=major,
+        political=political, keyword=keyword,
+    )
+    open_rows, _, _, deadlines = _classify_rows(rows, rec_map)
+    return _radar_response(
+        db, profile, open_rows, rec_map,
+        page=page, page_size=page_size, deadline_status="open",
+        deadlines=deadlines,
+    )
+
+
+@router.get("/radar/expired")
+async def expired_radar(
+    province: str = Query("", max_length=50),
+    education: str = Query("", max_length=30),
+    major: str = Query("", max_length=100),
+    political: str = Query("", max_length=30),
+    keyword: str = Query("", max_length=100),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=50),
+    current_user: SysUser | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    """有明确报名截止时间但已过期的岗位；保留真实截止日期供检索参考。"""
+    profile = _profile(db, current_user.user_id) if current_user else None
+    rows, rec_map = _filtered_posts(
+        db, province=province, education=education, major=major,
+        political=political, keyword=keyword,
+    )
+    _, _, expired_rows, deadlines = _classify_rows(rows, rec_map)
+    return _radar_response(
+        db, profile, expired_rows, rec_map,
+        page=page, page_size=page_size, deadline_status="expired",
+        deadlines=deadlines,
+    )
+
+
+@router.get("/radar/pending")
+async def pending_radar(
+    province: str = Query("", max_length=50),
+    education: str = Query("", max_length=30),
+    major: str = Query("", max_length=100),
+    political: str = Query("", max_length=30),
+    keyword: str = Query("", max_length=100),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=50),
+    current_user: SysUser | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    """截止时间未在岗位表或公告正文中写明的岗位，单独进入待核实分区。"""
+    profile = _profile(db, current_user.user_id) if current_user else None
+    rows, rec_map = _filtered_posts(
+        db, province=province, education=education, major=major,
+        political=political, keyword=keyword,
+    )
+    _, pending_rows, _, deadlines = _classify_rows(rows, rec_map)
+    return _radar_response(
+        db, profile, pending_rows, rec_map,
+        page=page, page_size=page_size, deadline_status="unverified",
+        deadlines=deadlines,
+    )
 
 
 @router.get("/jobs/{post_id}")
@@ -343,6 +531,10 @@ async def job_detail(
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
@@ -353,8 +545,11 @@ async def job_detail(
         .filter(RecruitmentInfo.recruitment_id == post.recruitment_id)
         .first()
     )
+    deadline, deadline_source = resolve_deadline(post, rec)
+    deadline_status = _deadline_status(post, deadline)
     profile = _profile(db, current_user.user_id) if current_user else None
-    item = _post_dict(post, rec)
+    item = _post_dict(post, rec, deadline=deadline, deadline_source=deadline_source)
+    item["deadline_status"] = deadline_status
     item.update(_match_payload(profile, post))
     return item
 
@@ -370,15 +565,21 @@ async def job_match(
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
     if post is None:
         raise HTTPException(status_code=404, detail="职位不存在")
+    deadline_status = _deadline_status(post, _deadline_for_post(db, post)[0])
     profile = _profile(db, current_user.user_id) if current_user else None
     return {
         "post_id": post.post_id,
         "job_name": post.job_name or "",
+        "deadline_status": deadline_status,
         **_match_payload(profile, post),
     }
 
@@ -393,6 +594,10 @@ async def job_timeline(
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
@@ -481,6 +686,10 @@ async def list_tasks(
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
@@ -513,6 +722,10 @@ async def add_task(
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
@@ -611,6 +824,10 @@ async def job_history(post_id: int, db: Session = Depends(get_db)):
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
@@ -656,6 +873,10 @@ async def reminder_suggestion(post_id: int, db: Session = Depends(get_db)):
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
@@ -692,6 +913,10 @@ async def create_reminder(
         .filter(
             PolicePost.post_id == post_id,
             PolicePost.category.in_(RADAR_CATEGORIES),
+            or_(
+            PolicePost.source.is_(None),
+            ~PolicePost.source.in_(RADAR_EXCLUDED_SOURCES),
+        ),
         )
         .first()
     )
