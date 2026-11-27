@@ -383,7 +383,25 @@ def _extract_items(text: str, ext: str) -> List[dict]:
         if len(rich) >= len(plain):
             return rich
         return plain
-    return extractor.parse_text(text)
+    items = extractor.parse_text(text)
+    if items:
+        return items
+    # 2026-11-26（D87 实测）：`extractor` 认「逐题 1．A」和「解析体 故正确答案为A」，
+    # 但**不认整段答案表**「1-5 ABACD」——学生端解析器认，管理端不认，同一份答案文件
+    # 两条链路能力不一致（实测报「没有从这份文件里识别出任何题号」）。
+    # 这里兜底复用 `paper_docx_parser.parse_answer_lines()`（它支持答案表 / 逐题 / 解析体三种），
+    # 保持两条链路格式能力一致。
+    try:
+        from ..paper_docx_parser import parse_answer_lines
+
+        amap = parse_answer_lines(text.splitlines())
+    except Exception:  # noqa: BLE001
+        return []
+    if not amap:
+        return []
+    return [{"no": no, "answer": ans, "tier": "T", "suggestion": "",
+             "evidence": "整段答案表", "analysis": "", "flags": []}
+            for no, ans in sorted(amap.items())]
 
 
 def _ocr_note(meta: Optional[dict]) -> str:

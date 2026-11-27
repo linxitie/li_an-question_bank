@@ -1197,10 +1197,11 @@ function openAnswer(row: AdminMaterialListItem): void {
 }
 
 /** 写入成功：刷新列表（答案变了但列表不展示答案数，主要是保持一致） */
-async function onAnswerApplied(payload: { paperId: number; filled: number }): Promise<void> {
+async function onAnswerApplied(payload: { paperId: number; filled: number; missing?: number }): Promise<void> {
   answerOpen.value = false;
   await reload();
-  ElMessage.success(`已写入 ${payload.filled} 题的答案与解析`);
+  // 有缺口时抽屉里已经弹过 warning，这里不再重复弹 success（否则会盖掉"还开不了考"的提醒）
+  if (!payload.missing) ElMessage.success(`已写入 ${payload.filled} 题的答案与解析`);
 }
 
 /** 从回收站恢复：status -1 → 0（未上架），需管理员再点「上架」才对学生可见 */

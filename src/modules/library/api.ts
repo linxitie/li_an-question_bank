@@ -1384,6 +1384,9 @@ export interface AnswerApplyResult {
   skipped: number;
   analysis_only: number;
   kept_numbers: number[];
+  /** D87：写入后卷里仍有多少题没答案（>0 时学生仍开不了考），后端同时附 note 说明 */
+  missing?: number;
+  note?: string;
 }
 
 /** 写入答案（只动 answer / answer_analysis；不重算历史成绩） */

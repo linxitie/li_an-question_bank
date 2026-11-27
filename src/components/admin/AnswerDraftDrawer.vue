@@ -181,7 +181,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void;
-  (e: 'applied', payload: { paperId: number; filled: number }): void;
+  (e: 'applied', payload: { paperId: number; filled: number; missing?: number }): void;
 }>();
 
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -416,13 +416,21 @@ async function apply(): Promise<void> {
   try {
     await saveAnswerDraftItems(draft.value.draft_id, items.value);
     const result = await applyAnswerDraft(draft.value.draft_id, { overwrite: overwrite.value });
-    ElMessage.success(
-      `已写入 ${result.filled} 题`
-      + (result.overwritten ? `、覆盖 ${result.overwritten} 题` : '')
-      + (result.analysis_only ? `、仅补解析 ${result.analysis_only} 题` : '')
-      + (result.kept ? `、保留原有 ${result.kept} 题` : '')
-    );
-    emit('applied', { paperId: draft.value.paper_id, filled: result.filled });
+    // D87：60%~99% 覆盖率能写入成功，但卷里还有题没答案时学生照样开不了考，必须显式提醒
+    const missing = Number(result.missing || 0);
+    if (missing > 0) {
+      ElMessage.warning(
+        result.note || `已写入 ${result.filled} 题，但这套卷还有 ${missing} 题没答案，学生暂时开不了考`
+      );
+    } else {
+      ElMessage.success(
+        `已写入 ${result.filled} 题`
+        + (result.overwritten ? `、覆盖 ${result.overwritten} 题` : '')
+        + (result.analysis_only ? `、仅补解析 ${result.analysis_only} 题` : '')
+        + (result.kept ? `、保留原有 ${result.kept} 题` : '')
+      );
+    }
+    emit('applied', { paperId: draft.value.paper_id, filled: result.filled, missing });
     draft.value = null;
     items.value = [];
   } catch (e) {

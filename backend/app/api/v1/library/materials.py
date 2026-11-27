@@ -3343,7 +3343,22 @@ async def admin_apply_answer_draft(draft_id: int, body: dict | None = None,
            f"写入答案 {result['filled']} 题"
            + (f"、覆盖 {result['overwritten']} 题" if result["overwritten"] else "")
            + (f"、保留 {result['kept']} 题" if result["kept"] else ""))
+    # D87（2026-11-26）实测缺口：`check_paper_match` 只挡「不足 60%」，60%~99% 覆盖率仍会写入成功；
+    # 而卷里还有题没答案时，学生点「进入考试」照样被 exam_ready 拦下。这里把剩余缺口回报给前端。
+    from ....models.models import PaperQuestionRelation, QuestionBank
+
+    db.flush()          # autoflush=False：不 flush 数不到 apply_draft 刚改的 answer
+    missing = (db.query(func.count(PaperQuestionRelation.question_id))
+               .join(QuestionBank, QuestionBank.question_id == PaperQuestionRelation.question_id)
+               .filter(PaperQuestionRelation.paper_id == draft.paper_id,
+                       or_(QuestionBank.answer.is_(None),
+                           func.trim(QuestionBank.answer) == ""))
+               .scalar()) or 0
     db.commit()
+    if missing:
+        result["missing"] = int(missing)
+        result["note"] = (f"已写入 {result['filled']} 题，但这套卷还有 {missing} 题没答案，"
+                          "学生暂时仍然开不了考（再补一份答案，或逐题录入）")
     return {"ok": True, **result}
 
 
@@ -6098,6 +6113,50 @@ async def my_restore_material(
     return {"ok": True, "material_id": material_id, "note": "已恢复到「我的专属资料」"}
 
 
+def _apply_answers_to_paper(db: Session, paper, amap: dict, *, require_full: bool, actor_title: str = "") -> dict:
+    """把 `{题号: 答案}` 覆盖进卷内各题；返回 {changed, total, missing}。
+
+    D87（2026-11-26）：学生端「改答案」与管理端「补答案」共用这一份逻辑，避免两条链路
+    对"题号怎么对齐"各写一遍。对齐规则：**按 `paper_question_relation.question_order`**，
+    取不到时退回 `question_bank.question_number`；答案里超出卷内题数的部分直接忽略。
+
+    `require_full=True` 时（管理端补公共卷答案），只要有题拿不到答案就抛 400 并列出题号——
+    因为"补了 90/96 题"的公共卷，学生照样开不了考，不如明确拒绝。
+    """
+    from ....models.models import QuestionBank, PaperQuestionRelation
+
+    rows = (db.query(PaperQuestionRelation, QuestionBank)
+            .join(QuestionBank, QuestionBank.question_id == PaperQuestionRelation.question_id)
+            .filter(PaperQuestionRelation.paper_id == paper.paper_id)
+            .order_by(PaperQuestionRelation.question_order.asc())
+            .all())
+    if not rows:
+        raise HTTPException(400, "这套卷里还没有题目，无法录答案")
+
+    changed = 0
+    missing: list[int] = []
+    for order, (rel, qb) in enumerate(rows, start=1):
+        seq = int(getattr(rel, "question_order", 0) or order)
+        ans = amap.get(seq) or amap.get(int(getattr(qb, "question_number", 0) or 0))
+        if not ans:
+            missing.append(seq)
+            continue
+        if (qb.answer or "").upper() != ans:
+            qb.answer = ans
+            changed += 1
+
+    if require_full and missing:
+        head = "、".join(str(x) for x in missing[:8])
+        tail = " 等" if len(missing) > 8 else ""
+        raise HTTPException(
+            400,
+            f"答案只覆盖 {len(rows) - len(missing)}/{len(rows)} 题（第 {head}{tail} 题没找到答案），"
+            "未写入。请核对答案文件的题号是否与卷内题号一致")
+
+    paper.exam_open = 1
+    return {"changed": changed, "total": len(rows), "missing": missing}
+
+
 @router.post("/my/paper/{material_id}/answers", summary="重传答案文件（改答案；可选补建缺答案的题）")
 async def my_reupload_answers(
         material_id: int,
@@ -6148,12 +6207,10 @@ async def my_reupload_answers(
             .filter(PaperQuestionRelation.paper_id == paper.paper_id)
             .order_by(PaperQuestionRelation.question_order.asc())
             .all())
-    changed = 0
-    for idx, (rel, qb) in enumerate(rows, start=1):
-        ans = amap.get(idx) or amap.get(int(getattr(qb, "question_number", 0) or 0))
-        if ans and (qb.answer or "").upper() != ans:
-            qb.answer = ans
-            changed += 1
+    # D87：覆盖逻辑与「管理端补答案」共用 _apply_answers_to_paper()，避免两条链路各写一套对齐规则。
+    # 学生端允许"只覆盖部分题"（其余题先空着，稍后 append_missing 补建），所以 require_full=False。
+    applied = _apply_answers_to_paper(db, paper, amap, require_full=False)
+    changed = applied["changed"]
 
     # ---- D84-A：重新解析留档题本，把卷里缺的题补进来 ----
     appended = 0
