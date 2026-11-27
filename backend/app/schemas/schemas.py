@@ -282,7 +282,13 @@ class QuestionResponse(BaseModel):
     # 前端各处（favorites/notes/paper_result/answer_page…）也都是按数组消费
     # （v-for、.length、Array.isArray），故此处必须与之一致。
     options: Optional[List[QuestionOptionItem]] = None
-    answer: str
+    # ★ 2026-11-27 修：`answer` 改为可空。
+    #   原因：`GET /api/papers/{paper_id}?mode=exam`（学生考试模式）出于防作弊会
+    #   **pop 掉 answer / answer_analysis**，而这里原本声明为必填 `str` →
+    #   pydantic 校验报 "questions.N.answer Field required" → 该接口整天 500
+    #   （实测 paper 16：mode=preview 200、mode=exam 500）。
+    #   改可空只是放宽校验：有答案时照旧返回，摘掉时返回 null。
+    answer: Optional[str] = None
     answer_analysis: Optional[str] = None
     question_type_detail: Optional[str] = None
     point_id: Optional[int] = None

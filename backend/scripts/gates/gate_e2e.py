@@ -79,6 +79,8 @@ CASES = [
     # 2026-11-27 E5 契约（建卡必须回 material_id）+ 广西卷补答案后可考
     'verify_my_create_contract',
     'verify_gx_paper_ready',
+    # 2026-11-27 试卷详情三种 mode（exam 模式曾 500，且必须不泄露答案）
+    'verify_paper_detail_modes',
     # 上传功能实测（2019 广东卷）
     'verify_upload_feature_guangdong',
     # 三步解析建卷（学生/教师）
