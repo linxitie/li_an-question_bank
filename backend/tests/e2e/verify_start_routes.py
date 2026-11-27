@@ -59,6 +59,34 @@ print(f"HTTP {r2.status_code}（12 是已停用卷，预期 400 说明闸门仍�
 check("S4", "旧路由对停用卷仍被正确拦下（400 而非 500）", r2.status_code == 400,
       f"HTTP {r2.status_code}")
 
+# ---- 自建私有卷必须"不限次数"（2026-11-27 修）----
+# 背景：私有卷建卷时没设 max_attempts → 落库默认 1；旧路由按「历史记录总数」拦，
+# 用户考过 2 次后手机端（走旧路由）报「已达到最大答题次数(1次)」，
+# 而试卷列表走新路由不拦 → 表现为「电脑能进、手机进不去」。
+# 判据说明：不能设成 NULL —— `PaperListResponse.max_attempts` 是非空 int，
+# NULL 会让 `GET /api/papers/list` 500（实测整个试卷列表变成「暂无已发布的试卷」）。
+# 所以口径是「>= 100」这种足够大的数，等价于不限次数。
+print("\n=== 自建私有卷的作答次数限制 ===")
+c0 = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+mine = c0.execute(
+    "select paper_id,paper_code,max_attempts from exam_paper where paper_code like 'MY-%' "
+    "order by paper_id").fetchall()
+null_cnt = c0.execute("select count(*) from exam_paper where max_attempts is null").fetchone()[0]
+c0.close()
+bad = [(p[0], p[1], p[2]) for p in mine if p[2] is None or p[2] < 100]
+check("S5", "自建私有卷不限次数（max_attempts >= 100 且全库无 NULL）",
+      not bad and null_cnt == 0,
+      f"共 {len(mine)} 套自建卷；违规={bad}；全库 NULL={null_cnt}" if (bad or null_cnt)
+      else f"共 {len(mine)} 套，均不限次数（全库无 NULL）")
+
+# 旧路由对「已考过两次」的私有卷仍应放行（不再报已达最大次数）
+if mine:
+    pid_my = mine[-1][0]
+    r3 = requests.post(f"{API}/api/exams/{pid_my}/start", headers=h, timeout=30)
+    check("S6", f"旧路由对私有卷 paper {pid_my} 仍可进入（400 则说明又被次数拦住）",
+          r3.status_code == 200,
+          f"HTTP {r3.status_code} {r3.json().get('detail') if r3.status_code != 200 else ''}")
+
 # ---- 清理本次新产生的记录 ----
 c = sqlite3.connect(DB)
 cur = c.cursor()

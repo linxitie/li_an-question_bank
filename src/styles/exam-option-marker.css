@@ -1,0 +1,109 @@
+/*
+ * 学生端答题页：选中选项后，选项前的圆圈变成「实心蓝圆」
+ * 2026-11-27 用户要求（截图：B 已选中，但前面仍是空心圈，只有整行背景变浅蓝）。
+ *
+ * 为什么写在这个手写文件里，而不是直接改 `.vtj/vue/paper_answer.vue` 的样式：
+ *   R3 红线——`.vtj/` 页面的模板（及其样式）由 VTJ 设计器管理，AI 不得直接改，
+ *   否则设计器回存时会把它覆盖掉、也可能破坏 DSL 同步。
+ *   用全局样式覆盖既能满足需求，又完全不碰设计器管理的页面。
+ *
+ * 覆盖方式：`.vtj` 页面的 <style scoped> 会编译成 `.option-marker[data-v-xxx]`，
+ * 所以这里把选择器写成同样带类型类（.radio/.checkbox）的四段式以提高特异性，
+ * 再对关键属性加 !important，保证稳定压过 scoped 规则。
+ *
+ * 原实现的标记是模板里的文字字形：单选 `○`、多选 `☐`
+ * （`.option-marker.radio` / `.option-marker.checkbox`）。
+ * 这里把字形隐掉（color: transparent + font-size: 0），改由 CSS 画实心形状。
+ */
+
+/* ---------- 单选：选中 → 实心蓝圆 ---------- */
+.option-item.selected .option-marker.radio {
+  color: transparent !important;      /* 隐掉 ○ 字形 */
+  font-size: 0 !important;
+  line-height: 0 !important;
+  box-sizing: border-box !important;
+  display: inline-block !important;
+  flex: 0 0 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  margin-top: 4px !important;         /* 与首行文字视觉居中 */
+  border-radius: 50% !important;
+  background: #409eff !important;     /* 与页面主题蓝一致 */
+}
+
+/* ---------- 多选：选中 → 实心蓝方块 + 白勾（和单选区分开） ---------- */
+.option-item.selected .option-marker.checkbox {
+  color: transparent !important;      /* 隐掉 ☐ 字形 */
+  font-size: 0 !important;
+  line-height: 0 !important;
+  box-sizing: border-box !important;
+  display: inline-block !important;
+  flex: 0 0 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  margin-top: 4px !important;
+  border-radius: 3px !important;
+  background: #409eff !important;
+  position: relative !important;
+}
+.option-item.selected .option-marker.checkbox::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  color: #fff;
+  font-weight: 700;
+}
+
+/*
+ * ---------- 交卷后看结果：实心形状沿用判分色 ----------
+ * template 里 correct / wrong 与 selected 可同时存在
+ * （wrong = showResult && 已选 && 不是正确答案），后写者胜，故顺序为 蓝 → 绿 → 红。
+ */
+.option-item.correct .option-marker.radio,
+.option-item.correct .option-marker.checkbox {
+  color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  box-sizing: border-box !important;
+  display: inline-block !important;
+  flex: 0 0 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  margin-top: 4px !important;
+  background: #67c23a !important;
+}
+.option-item.correct .option-marker.radio {
+  border-radius: 50% !important;
+}
+.option-item.correct .option-marker.checkbox {
+  border-radius: 3px !important;
+}
+
+.option-item.wrong .option-marker.radio,
+.option-item.wrong .option-marker.checkbox {
+  color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  box-sizing: border-box !important;
+  display: inline-block !important;
+  flex: 0 0 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  margin-top: 4px !important;
+  background: #f56c6c !important;
+}
+.option-item.wrong .option-marker.radio {
+  border-radius: 50% !important;
+}
+.option-item.wrong .option-marker.checkbox {
+  border-radius: 3px !important;
+}

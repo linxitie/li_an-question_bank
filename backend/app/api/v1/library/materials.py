@@ -5718,6 +5718,12 @@ def _build_paper_from_questions(db: Session, material, user, questions, raw_name
         duration=100, total_score=float(len(questions)), question_count=len(questions),
         exam_type="PRACTICE", paper_type="PUBLISHED", composition_method="MANUAL",
         exam_open=1,
+        # 2026-11-27：自建练习卷不限次数。**不能写 None** —— `PaperListResponse.max_attempts`
+        # 是非空 int（schemas.py:590），NULL 会让 `GET /api/papers/list` 直接 500
+        # （实测：设成 NULL 后试卷列表整页「暂无已发布的试卷」）。故用一个足够大的数。
+        # 依据 D44：同一份卷允许多次作答、取最高分；1 次会让手机端（走旧路由
+        # /{paper_id}/start，按历史记录总数拦）在考完一次后再也进不去。
+        max_attempts=999,
     )
     db.add(paper)
     db.flush()
@@ -6037,6 +6043,9 @@ async def my_paper_parse_confirm(
             # 老师/学生自建卷来源是"手工/上传"，用 OTHER 语义最贴近既有取值。
             composition_method="MANUAL",
             exam_open=1,
+            # 2026-11-27：自建练习卷不限次数。不能写 None（PaperListResponse.max_attempts
+            # 是非空 int，NULL 会让 /api/papers/list 500），故用足够大的数。
+            max_attempts=999,
         )
         db.add(paper)
         db.flush()

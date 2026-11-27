@@ -22,6 +22,7 @@ import './style/index.scss';
 import './styles/design-system.css';  // 内容型页面统一设计令牌（远端 main，2026-11）
 import './styles/admin-tokens.css';   // 管理端设计令牌（A0）：CSS 变量 + .adm-btn/.adm-input 工具类
 import './styles/theme.css';          // ③ 主题层（2026-11-25）：--app-* 语义令牌 + 旧 --adm-* 别名映射；必须排在 admin-tokens 之后
+import './styles/exam-option-marker.css';  // 学生答题页：选中项前的圆圈变实心蓝圆（2026-11-27；守 R3 不改 .vtj 页面）
 import './auth';   // 共享认证模块 → window.__VTJ_AUTH__
 import { registerImageRetry } from './image-retry';  // 第9层防线：图片智能重试
 import { installChunkRecovery } from './utils/chunkRecovery';  // 第10层防线：页面模块加载失败自动恢复
