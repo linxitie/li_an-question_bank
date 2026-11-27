@@ -456,7 +456,7 @@ def create_answer_draft(db: Session, *, paper_id: int, ext: str,
 
 
 def fill_answer_draft(db: Session, draft: PaperAnswerDraft, *, ext: str, abs_path: str,
-                      progress_cb=None) -> PaperAnswerDraft:
+                      progress_cb=None, allow_extra: bool = False) -> PaperAnswerDraft:
     """读文件 → 抽答案 → 校验 → 回写草稿（成功置 `pending` / 失败置 `failed`）。**不 commit**。
 
     `progress_cb(文本)`：扫描件 OCR 时逐段回调（调用方负责落库+commit，用于前端进度）。
@@ -502,7 +502,20 @@ def fill_answer_draft(db: Session, draft: PaperAnswerDraft, *, ext: str, abs_pat
 
     # 阻断级：题号必须都落在该卷的题号范围内
     bad = sorted({it["no"] for it in items if it["no"] not in questions})
-    if bad:
+    extra_note = ""
+    if bad and allow_extra:
+        # 2026-11-27（T101 实测）：官方答案 PDF 可能比库里这套卷多几题（例如答案到 98 题、
+        # 卷里只录了 96 题）。管理员显式传 allow_extra=true 时**剔除越界题号**后继续，
+        # 并照常跑下面的"是否同一套卷"校验（check_paper_match），不会放过传错卷的情况。
+        items = [it for it in items if it["no"] in questions]
+        extra_note = (f"已忽略 {len(bad)} 个不属于本卷的题号（{bad[:10]}"
+                      f"{' 等' if len(bad) > 10 else ''}）；")
+        if not items:
+            draft.status = "failed"
+            draft.message = (extra_note + "剔除后没有可写入的题，请检查答案文件是否属于这张卷")[:500]
+            draft.update_time = datetime.now()
+            return draft
+    elif bad:
         draft.status = "failed"
         draft.message = (f"有 {len(bad)} 个题号不属于这张卷（{bad[:10]}"
                          f"{' 等' if len(bad) > 10 else ''}）：多半传了别的卷的答案")[:500]
@@ -534,6 +547,8 @@ def fill_answer_draft(db: Session, draft: PaperAnswerDraft, *, ext: str, abs_pat
     draft.empty_count = empty
     next_yet = len(questions) - covered
     msgs = [f"识别 {len(items)} 题 / 卷共 {len(questions)} 题"]
+    if extra_note:
+        msgs.append(extra_note.rstrip("；"))
     # 扫描件：把"这是 OCR 出来的"说清楚，并把失败页数带上（P1）
     note = _ocr_note(ocr_meta)
     if note:
@@ -552,11 +567,12 @@ def fill_answer_draft(db: Session, draft: PaperAnswerDraft, *, ext: str, abs_pat
 
 
 def parse_answers(db: Session, *, paper_id: int, ext: str, abs_path: str,
-                  source_name: str = "", actor_id: Optional[int] = None) -> PaperAnswerDraft:
+                  source_name: str = "", actor_id: Optional[int] = None,
+                  allow_extra: bool = False) -> PaperAnswerDraft:
     """同步壳：建草稿 + 立刻解析（docx/xlsx/文字版 PDF/txt 走这条）。**不 commit**。"""
     draft = create_answer_draft(db, paper_id=paper_id, ext=ext,
                                 source_name=source_name, actor_id=actor_id)
-    return fill_answer_draft(db, draft, ext=ext, abs_path=abs_path)
+    return fill_answer_draft(db, draft, ext=ext, abs_path=abs_path, allow_extra=allow_extra)
 
 
 def paper_brief(db: Session, paper_id: int) -> Optional[dict]:

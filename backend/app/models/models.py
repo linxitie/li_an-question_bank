@@ -3508,5 +3508,11 @@ class MaterialParseJob(Base):
     answer_count = Column(Integer, default=0)
     draft_json = Column(Text, comment="解析出的题目草稿（JSON 数组）")
     error = Column(String(500))
+    # D85（2026-11-26）：确认建卷后要把**原始题本**挂成资料原件，否则"解析建的卷"没有原件可预览，
+    # 与"上传建卷"产物不一致。解析时就把字节落到内容寻址存储，这里只记相对路径与校验值；
+    # 老任务这三列为空 → confirm 时跳过挂原件（不报错）。
+    stored_path = Column(String(255), comment="题本原件在 material_files 根下的相对路径")
+    file_sha256 = Column(String(64), comment="题本原件 sha256（内容寻址，重传去重也用它）")
+    file_size = Column(BigInteger, comment="题本原件的字节数")
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)

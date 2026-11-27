@@ -3143,12 +3143,17 @@ def _fail_stale_answer_draft(db: Session, draft) -> None:
 async def admin_parse_answers(paper_id: int,
                               background_tasks: BackgroundTasks,
                               file: UploadFile = File(...),
+                              allow_extra: bool = Form(False),
                               current_user: SysUser = Depends(get_current_user),
                               db: Session = Depends(get_db)):
     """上传答案解析（**PDF 是一等通道**）→ 解析成「答案草稿」，不直接写库。
 
     实测（4 套卷 / 397 题）：题号 397/397、答案自动识别 397/397，只有 1 题与题型不符需人看。
     写入前必须预览：答案错一位，学生看到的解析就对不上。
+
+    `allow_extra=true`（2026-11-27 新增）：官方答案 PDF 可能比库里这套卷多几题
+    （实测某卷答案到 98 题、库里只录 96 题）。默认仍按"题号越界=传错卷"拒绝；
+    管理员确认是同一套卷后可以开启，越界题号会被剔除，其余校验（是否同一套卷）照跑。
     """
     _require_admin(current_user)
     name = (file.filename or "答案").replace("\\", "/").split("/")[-1][:255]
@@ -3222,7 +3227,7 @@ async def admin_parse_answers(paper_id: int,
 
         draft = answer_ingest.parse_answers(
             db, paper_id=paper_id, ext=ext, abs_path=tmp_path,
-            source_name=name, actor_id=current_user.user_id)
+            source_name=name, actor_id=current_user.user_id, allow_extra=allow_extra)
         _audit(db, current_user, "answer_parse", f"paper:{paper_id}",
                f"解析答案 {name}（{draft.item_count} 题，{draft.status}）")
         db.commit()
@@ -5824,11 +5829,23 @@ async def my_paper_parse(
         db.commit()
         raise HTTPException(400, "解析失败：文件可能已损坏或不是 docx")
 
+    # D85：解析阶段就把题本字节落到内容寻址存储（此时资料还没建，material_id 未知），
+    # confirm 时再挂成 primary 原件 —— 否则"解析建的卷"没有原件可预览，与上传建卷产物不一致。
+    stored_path = file_sha = None
+    file_size = None
+    try:
+        from ....services import material_files as _files
+
+        file_sha, stored_path, file_size = _files.ensure_blob(data, name)
+    except Exception as e:  # noqa: BLE001 - 落盘失败不该让解析整体失败
+        logger.warning("[materials] 题本落盘失败（%s）：%s", name, e)
+
     job = MaterialParseJob(
         uploader_id=current_user.user_id, subject=subject, file_name=name,
         answer_file_name=ans_name or None, status="ready",
         question_count=len(questions), answer_count=int(stats.get("answer_count") or 0),
         draft_json=_json_mod.dumps({"questions": questions, "stats": stats}, ensure_ascii=False),
+        stored_path=stored_path, file_sha256=file_sha, file_size=file_size,
     )
     db.add(job)
     db.commit()
@@ -6015,18 +6032,36 @@ async def my_paper_parse_confirm(
     db.add(mat)
     db.flush()
 
+    # 5) D85：把解析阶段落盘的题本挂成资料原件（已有原件则跳过 → 幂等）
+    file_attached = False
+    stored_path = (getattr(job, "stored_path", None) or "").strip()
+    if stored_path:
+        from ....services import material_files as _files
+
+        exists = _files.list_for_material(db, mat.material_id)
+        if not exists:
+            try:
+                _files.save_from_path(db, mat.material_id, str(_files.resolve_abs_path(stored_path)),
+                                      job.file_name or "我的试卷.docx", role="primary",
+                                      source="parse", uploader_id=current_user.user_id)
+                file_attached = True
+            except Exception as e:  # noqa: BLE001 - 挂原件失败不该让建卷失败
+                logger.warning("[materials] 解析建卷挂原件失败 material=%s: %s", mat.material_id, e)
+
     job.status = "confirmed"
     job.material_id = mat.material_id
     job.paper_id = paper.paper_id
     _audit(db, current_user, "paper_parse_confirm", f"job:{job.job_id}",
-           f"建题 {created} / 卷 {code}")
+           f"建题 {created} / 卷 {code}" + (" / 已挂原件" if file_attached else ""))
     db.commit()
 
     return {
         "ok": True, "job_id": job.job_id, "material_id": mat.material_id,
         "paper_id": paper.paper_id, "paper_code": code,
         "question_count": created, "answer_count": job.answer_count,
-        "note": "已建卷并放进「我的专属资料」，可以进入考试了",
+        "file_attached": file_attached,
+        "note": "已建卷并放进「我的专属资料」，可以进入考试了"
+                + ("（原件已一并留档，可在卡片上「预览」）" if file_attached else ""),
     }
 
 # ============================================================================
