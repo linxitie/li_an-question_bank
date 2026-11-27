@@ -5319,9 +5319,21 @@ async def my_private_upload(
                     and not (_mat.paper_code or "").strip()):
                 upgrade_target = _mat
             else:
+                # 2026-11-27：若这份资料**已经建好可作答卷**，别再只说"传过了"——
+                # 用户刚遇到"99/100 被拦"再来一次，看到"传过了"会以为又失败了。
+                # 有卷就明确告诉他"卷已建好、可以直接考、不用再传"。
+                _hint = ""
+                _pcode = (getattr(_mat, "paper_code", "") or "").strip()
+                if _pcode:
+                    from ....models.models import ExamPaper as _EP
+                    _p = db.query(_EP).filter(_EP.paper_code == _pcode).first()
+                    if _p is not None and int(_p.question_count or 0) > 0:
+                        _hint = (f"；这套卷已经建好了（{int(_p.question_count)} 题），"
+                                 f"可以在「我的专属资料」或试卷列表里直接点「进入考试」，"
+                                 f"不用再上传")
                 raise HTTPException(
                     409,
-                    f"你已经传过一模一样的资料了（《{(getattr(_mat, 'title', '') or '')[:24]}》，编号 {_mat.material_id}），未重复创建")
+                    f"你已经传过一模一样的资料了（《{(getattr(_mat, 'title', '') or '')[:24]}》，编号 {_mat.material_id}），未重复创建{_hint}")
     except HTTPException:
         raise
     except Exception:
