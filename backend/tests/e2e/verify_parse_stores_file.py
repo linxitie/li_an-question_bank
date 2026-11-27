@@ -136,10 +136,15 @@ con.commit()
 left = cur.execute("select count(*) from study_material where title like 'STORETEST%'").fetchone()[0]
 jobs = cur.execute("select count(*) from material_parse_job where file_name like 'STORETEST%'").fetchone()[0]
 papers = cur.execute("select count(*) from exam_paper").fetchone()[0]
+# 失败时要能直接看出多出来的是谁（不是自己的残留，还是别人没清完）
+extra = [f"{r[0]}:{r[1]}" for r in cur.execute(
+    "select paper_id,paper_code from exam_paper where paper_code like 'MY-%' "
+    "or paper_code like 'STORETEST%' or paper_code like '%T70%' order by paper_id")]
 con.close()
 check("C1", "测试数据已清理（本次无残留，卷数回到开跑前）",
       left == 0 and jobs == 0 and papers == PAPERS_BEFORE,
-      f"资料={left} 任务={jobs} exam_paper={papers}(开跑前 {PAPERS_BEFORE})")
+      f"资料={left} 任务={jobs} exam_paper={papers}(开跑前 {PAPERS_BEFORE})"
+      + (f" 现存MY卷={extra}" if papers != PAPERS_BEFORE else ""))
 
 ok = sum(res)
 print(f"\n合计 {ok}/{len(res)} 通过")
