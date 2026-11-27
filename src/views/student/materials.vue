@@ -460,7 +460,10 @@
               <li v-for="it in recycleItems" :key="it.id" class="rc-item">
                 <div class="rc-item__main">
                   <b :title="it.title">{{ it.title }}</b>
-                  <span class="rc-item__meta">{{ fmtDeleted(it.deleted_at) }} 删除 · 还剩 {{ it.days_left }} 天</span>
+                  <span class="rc-item__meta">
+                    <template v-if="it.legacy">历史资料 · 不参与自动清理</template>
+                    <template v-else>{{ fmtDeleted(it.deleted_at) }} 删除 · 还剩 {{ it.days_left }} 天</template>
+                  </span>
                 </div>
                 <button class="rc-btn" type="button" @click="restoreMine(it)">恢复</button>
               </li>
@@ -669,7 +672,7 @@ const createCardOpen = ref(false);
 const recycleOpen = ref(false);
 const recycleLoading = ref(false);
 const recycleKeepDays = ref(7);
-const recycleItems = ref<Array<{ id: number; title: string; deleted_at: string; days_left: number }>>([]);
+const recycleItems = ref<Array<{ id: number; title: string; deleted_at: string; days_left: number; legacy?: boolean }>>([]);
 const answerInput = ref<HTMLInputElement | null>(null);
 const answeringId = ref<number | null>(null);
 const cardImportOpen = ref(false);

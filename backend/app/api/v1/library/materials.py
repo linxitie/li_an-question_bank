@@ -6061,6 +6061,34 @@ def _purge_expired_recycle(db: Session, user: SysUser) -> int:
     return len(rows)
 
 
+def _purge_expired_recycle_all(db: Session, keep_days: int = RECYCLE_KEEP_DAYS) -> int:
+    """**跨账号**清理超过 `keep_days` 天的回收站资料（D81：真定时任务调用）。
+
+    与 `_purge_expired_recycle()`（按用户）的区别：这里没有"当前用户"，由调度器每日跑。
+    只碰 `status=-1 且 deleted_at 非空 且 deleted_at < now-keep_days` 的行——
+    `deleted_at` 只有新版删除接口会写，历史遗留行（`deleted_at` 为空）永远不会被这里删掉
+    （用户要求保留，见 D84 说明）。边界**严格小于**：正好满 7 天当天仍可恢复。
+    """
+    from datetime import timedelta
+
+    deadline = datetime.now() - timedelta(days=keep_days)
+    rows = (db.query(StudyMaterial)
+            .filter(StudyMaterial.status == -1,
+                    StudyMaterial.deleted_at.isnot(None),
+                    StudyMaterial.deleted_at < deadline)
+            .all())
+    if not rows:
+        return 0
+    from ....models.models import MaterialFile
+
+    for m in rows:
+        db.query(MaterialPublish).filter(MaterialPublish.material_id == m.material_id).delete()
+        db.query(MaterialFile).filter(MaterialFile.material_id == m.material_id).delete()
+        db.delete(m)
+    db.commit()
+    return len(rows)
+
+
 def _dup_by_hash(db: Session, user: SysUser, sha256: str):
     """同账号下是否已上传过相同内容（sha256 命中且未删除）。"""
     from ....models.models import MaterialFile
@@ -6093,6 +6121,9 @@ async def my_recycle(
         "items": [{
             "id": m.material_id, "title": m.title, "type": m.type,
             "subject": m.subject, "deleted_at": _iso_cn(m.deleted_at),
+            # E4：历史行（deleted_at 为空，来自旧版删除接口）不参与自动清理，
+            # 前端据此显示「历史资料·不自动清理」，避免用户以为它们 7 天后会消失。
+            "legacy": m.deleted_at is None,
             "days_left": max(0, RECYCLE_KEEP_DAYS - ((datetime.now() - m.deleted_at).days if m.deleted_at else 0)),
         } for m in rows],
     }
