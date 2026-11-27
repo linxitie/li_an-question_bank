@@ -321,7 +321,14 @@ const submit = async () => {
     if (!resp.ok) {
       throw new Error((data as any)?.detail || `保存失败（${resp.status}）`);
     }
-    emit('saved', data as Record<string, unknown>);
+    // E5（2026-11-27）：后端可能叫 `id` 也可能叫 `material_id`
+    // （`/my`、`/my/card` 现在两者都回；`/my/files`、`/my/upload` 只回 material_id）。
+    // 这里统一补一个 `material_id`，调用方只需认这一个字段。
+    const saved = data as Record<string, unknown>;
+    if (saved && saved.material_id == null && saved.id != null) {
+      saved.material_id = saved.id;
+    }
+    emit('saved', saved);
     resetForm();
     step.value = props.inline ? 'form' : 'subject';
     if (props.inline) loadTaxonomy(subject.value);

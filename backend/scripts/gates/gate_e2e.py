@@ -76,6 +76,9 @@ CASES = [
     'verify_start_exam_ui',
     # 2026-11-27 选中选项后圆圈变实心蓝圆
     'verify_option_marker_filled',
+    # 2026-11-27 E5 契约（建卡必须回 material_id）+ 广西卷补答案后可考
+    'verify_my_create_contract',
+    'verify_gx_paper_ready',
     # 上传功能实测（2019 广东卷）
     'verify_upload_feature_guangdong',
     # 三步解析建卷（学生/教师）

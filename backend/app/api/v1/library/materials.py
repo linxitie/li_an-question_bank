@@ -608,7 +608,11 @@ async def my_create(body: dict,
     db.refresh(m)
     _audit(db, current_user, "my_create", f"material:{m.material_id}", m.title)
     db.commit()
-    return {"id": m.material_id, "status": m.status}
+    # E5（2026-11-27）：同时返回 `material_id` 与 `id`，两者同值。
+    # 为什么加：其他建卡/上传接口（/my/files、/my/upload）回的字段叫 `material_id`，
+    # 而这里只回 `id`，前端两种写法都得兼容（`material_id ?? id`），容易漏。
+    # 保留 `id` 是为了不破坏已有调用方，只做**增量**字段。
+    return {"id": m.material_id, "material_id": m.material_id, "status": m.status}
 
 
 CARD_IMAGES_MAX = 2
@@ -724,7 +728,9 @@ async def my_create_card(
     warnings = []
     if cls.get("rejected_category"):
         warnings.append(f"分类「{cls['rejected_category']}」不在本子类词表内，已按内容自动判定")
-    return {"id": m.material_id, "status": m.status, "subject": m.subject,
+    # E5（2026-11-27）：与 `/my` 同样补 `material_id`（与 id 同值，增量字段）。
+    return {"id": m.material_id, "material_id": m.material_id, "status": m.status,
+            "subject": m.subject,
             "title": m.title, "category": m.category, "point_id": m.point_id,
             "cover_image": m.cover_image, "images": urls,
             "warnings": warnings, "note": "已保存并公开展示（免审批）"}

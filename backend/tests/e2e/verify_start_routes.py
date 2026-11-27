@@ -52,12 +52,20 @@ if r.status_code == 200:
     check("S2", "新路由返回题目列表", len(qs) > 0, f"题数={len(qs)}")
     check("S3", "新路由返回 exam_id", bool(body.get("exam_id")), f"exam_id={body.get('exam_id')}")
 
-# ---- 旧路由：资料页「进入考试」----
-print("\n=== POST /api/exams/12/start （旧路由，对照）===")
-r2 = requests.post(f"{API}/api/exams/12/start", headers=h, timeout=30)
-print(f"HTTP {r2.status_code}（12 是已停用卷，预期 400 说明闸门仍在）")
-check("S4", "旧路由对停用卷仍被正确拦下（400 而非 500）", r2.status_code == 400,
+# ---- 旧路由：错误处理仍然正确 ----
+# 原本用 paper 12（广西卷）当"已停用"样本，但它 2026-11-27 补完答案后已重新开考，
+# 再断言 400 会假失败。这里改用**不存在的卷号**，它不依赖任何数据状态：
+# 应当稳定返回 404（业务错误），而不是 500（未捕获异常）。
+print("\n=== POST /api/exams/999999/start （旧路由，不存在的卷）===")
+r2 = requests.post(f"{API}/api/exams/999999/start", headers=h, timeout=30)
+print(f"HTTP {r2.status_code}（预期 404，说明错误被正确分类、没漏成 500）")
+check("S4", "旧路由对不存在的卷返回 404 而非 500", r2.status_code == 404,
       f"HTTP {r2.status_code}")
+
+# 附加：广西卷（已补答案并开考）旧路由应可进
+r2b = requests.post(f"{API}/api/exams/12/start", headers=h, timeout=30)
+check("S4b", "广西卷（补答案后已开考）旧路由可进", r2b.status_code == 200,
+      f"HTTP {r2b.status_code} {r2b.json().get('detail') if r2b.status_code != 200 else ''}")
 
 # ---- 自建私有卷必须"不限次数"（2026-11-27 修）----
 # 背景：私有卷建卷时没设 max_attempts → 落库默认 1；旧路由按「历史记录总数」拦，

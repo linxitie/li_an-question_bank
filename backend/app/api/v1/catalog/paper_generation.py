@@ -723,6 +723,12 @@ async def update_paper_info(
     db.commit()
     db.refresh(paper)
 
+    # ★ 2026-11-27：同上——文档投影事件补到这条**生效**的更新路径
+    #   （原来只在被遮蔽的 papers.py::update_paper 里，从未执行）。
+    from ....foundation.document_events import emit_exam_snapshot
+
+    emit_exam_snapshot(db, paper_id, producer="catalog.paper_generation.update")
+
     logger.info(f"用户 {current_user.username} 更新试卷 ID: {paper_id}")
 
     return SuccessResponse(message="试卷更新成功")
@@ -775,6 +781,13 @@ async def publish_paper(
     # 纵向通信走事件总线（catalog 域不跨域 import platform）：
     # EV_PAPER_PUBLISHED → 消费者推送 data-changed 到在线端。
     # F2b：开启 Outbox 时状态与事件同一事务；关闭时保留旧的 commit 后直发。
+    # ★ 2026-11-27 修（D83 去重时发现）：文档投影事件（emit_exam_snapshot）原来只写在
+    #   `papers.py::publish_paper` 里，而那个函数被本模块的同路径处理器**遮蔽**、从未执行
+    #   → L7-19 长期靠死代码里的 emit 蒙混通过，实际生效的这条发布路径**从不发文档快照**。
+    #   现补在这里（真正的活路径），producer 标明本模块。
+    from ....foundation.document_events import emit_exam_snapshot
+
+    emit_exam_snapshot(db, paper_id, producer="catalog.paper_generation.publish")
     if outbox_mode_enabled():
         outbox_emit(
             db,
