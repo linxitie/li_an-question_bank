@@ -51,12 +51,14 @@
               </div>
               <span class="pbu-tip">{{ paperKind === 'exam' ? '会建可作答卷，学生能考' : '只留档，学生只能看原件' }}</span>
             </div>
+            <!-- 需求2（2026-11-26）：学生自建考试卷一律不限时间、不限次数，去掉时间选择 -->
             <div v-if="paperKind === 'exam'" class="pbu-row">
-              <span class="pbu-lab">开考</span>
-              <input v-model="examOpenAt" type="datetime-local" class="pbu-input pbu-input--dt" :disabled="running" />
-              <span class="pbu-lab pbu-lab--tight">结束</span>
-              <input v-model="examCloseAt" type="datetime-local" class="pbu-input pbu-input--dt" :disabled="running" />
-              <span class="pbu-tip">留空 = 不限时间</span>
+              <span class="pbu-lab">答案</span>
+              <label class="pbu-answer">
+                <input type="file" accept=".docx,.pdf" hidden @change="onPickAnswer" :disabled="running" />
+                <span>{{ answerFile ? answerFile.name : '上传答案（必填，docx / pdf）' }}</span>
+              </label>
+              <span class="pbu-tip">{{ answerFile ? '已选答案，上传后自动解析建卷' : '没有答案无法判分，未上传不允许提交' }}</span>
             </div>
           </template>
 
@@ -69,7 +71,7 @@
           </label>
 
           <ul v-if="rows.length" class="pbu-rows">
-            <li v-for="r in rows" :key="r.key" class="pbu-rowitem" :class="`is-${r.status}`">
+            <li v-for="r in rows" :key="r.key" class="pbu-rowitem" :class="[`is-${r.status}`, { 'is-warn': r.warn }]">
               <span class="pbu-rowitem__name" :title="r.name">{{ r.name }}</span>
               <span class="pbu-rowitem__status">{{ statusText(r.status) }}</span>
               <span v-if="r.error" class="pbu-rowitem__err" :title="r.error">{{ r.error }}</span>
@@ -130,15 +132,15 @@ const MAX_FILES = 50;
 const type = ref<'article' | 'lecture' | 'paper'>(props.defaultType);
 /** D34/D35：试卷用途与考试时间窗（仅 type=paper 生效） */
 const paperKind = ref<'exam' | 'material'>('material');
-const examOpenAt = ref('');
-const examCloseAt = ref('');
+/** 需求2：考试试卷必传答案文件（docx/pdf），后端解析后直接建卷 */
+const answerFile = ref<File | null>(null);
 const subject = ref<LibrarySubject>(props.subject);
 const files = ref<File[]>([]);
 const input = ref<HTMLInputElement | null>(null);
 const running = ref(false);
 const error = ref('');
 type RowStatus = 'waiting' | 'uploading' | 'ok' | 'failed';
-const rows = reactive<Array<{ key: string; name: string; status: RowStatus; error: string }>>([]);
+const rows = reactive<Array<{ key: string; name: string; status: RowStatus; error: string; warn?: boolean }>>([]);
 
 const typeHint = computed(() => TYPES.find((t) => t.value === type.value)?.hint || '');
 const doneCount = computed(() => rows.filter((r) => r.status === 'ok' || r.status === 'failed').length);
@@ -151,8 +153,7 @@ watch(
     type.value = props.defaultType;
     files.value = [];
     paperKind.value = 'material';
-    examOpenAt.value = '';
-    examCloseAt.value = '';
+    answerFile.value = null;
     rows.splice(0, rows.length);
     error.value = '';
     if (input.value) input.value.value = '';
@@ -184,6 +185,17 @@ function onPick(e: Event): void {
   })));
 }
 
+function onPickAnswer(e: Event): void {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  if (!/\.(docx|pdf)$/i.test(f.name)) {
+    error.value = '答案只支持 docx / pdf';
+    return;
+  }
+  error.value = '';
+  answerFile.value = f;
+}
+
 function close(): void {
   if (running.value) return;
   emit('close');
@@ -191,24 +203,43 @@ function close(): void {
 
 async function start(): Promise<void> {
   if (!files.value.length || running.value) return;
+  // 需求2：考试试卷没有答案文件直接拦下（与后端 400 同口径，提前给提示）
+  if (type.value === 'paper' && paperKind.value === 'exam' && !answerFile.value) {
+    error.value = '请先上传答案文件：没有答案的试卷无法判分，不予通过';
+    return;
+  }
   running.value = true;
   let created = 0;
+  // 建卷后的提示（缺答案丢题 / 建卷失败）要原样告诉用户，不能只报"上传成功"
+  const notes: string[] = [];
   for (let i = 0; i < files.value.length; i += 1) {
     const f = files.value[i];
     const row = rows[i];
     row.status = 'uploading';
+    // 每轮先清上一轮的提示：否则"改用途后重传成功"的那一行还挂着上一次 400 的报错
+    // （2026-11-26 界面走查实测：is-ok 行显示"成功 答案只覆盖 2/3 题…"）
+    row.error = '';
+    row.warn = false;
     try {
-      await uploadPrivateMaterial({
+      const res = await uploadPrivateMaterial({
         file: f,
         subject: subject.value,
         type: type.value,
         title: f.name.replace(/\.[^.]+$/, ''),
         paperKind: type.value === 'paper' ? paperKind.value : undefined,
-        examOpenAt: type.value === 'paper' && paperKind.value === 'exam' ? examOpenAt.value : undefined,
-        examCloseAt: type.value === 'paper' && paperKind.value === 'exam' ? examCloseAt.value : undefined
+        answerFile: type.value === 'paper' && paperKind.value === 'exam' ? (answerFile.value ?? undefined) : undefined
       });
       row.status = 'ok';
       created += 1;
+      const dropped = Number(res?.paper?.dropped || 0);
+      if (dropped) {
+        row.warn = true;
+        row.error = `有 ${dropped} 题因缺答案未收录`;
+      } else if (res?.paper && res.paper.paper_id === null && res.paper.error) {
+        row.warn = true;
+        row.error = `建卷失败：${res.paper.error}`;
+      }
+      if (row.error) notes.push(row.error);
     } catch (e) {
       row.status = 'failed';
       row.error = errorMessage(e, '上传失败');
@@ -216,8 +247,10 @@ async function start(): Promise<void> {
   }
   running.value = false;
   if (created) ElMessage.success(`已上传 ${created} 个文件到「我的专属资料」`);
+  if (notes.length) ElMessage.warning(notes[0]);
   emit('done', { created });
-  if (!rows.some((r) => r.status === 'failed')) {
+  // 有失败或有建卷缺项时不要自动关窗：用户得看见那几行提示
+  if (!rows.some((r) => r.status === 'failed') && !notes.length) {
     setTimeout(() => emit('close'), 400);
   }
 }
@@ -383,6 +416,35 @@ async function start(): Promise<void> {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 上传成功但建卷有缺（例如有题缺答案未收录）→ 用琥珀色，别当成失败 */
+.pbu-rowitem.is-warn .pbu-rowitem__err {
+  color: #b45309;
+}
+/* 失败/拦截的说明是用户唯一能看到的指引（缺哪几题、怎么改），必须换行显示全，
+   不能像普通错误那样单行截断（2026-11-26）。 */
+.pbu-rowitem.is-failed .pbu-rowitem__err,
+.pbu-rowitem.is-warn .pbu-rowitem__err {
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 1.55;
+}
+.pbu-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 9px;
+  background: #fbfcff;
+  font-size: 12.5px;
+  color: #41506a;
+  cursor: pointer;
+  max-width: 320px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .pbu-input--dt {
   flex: 0 1 190px;

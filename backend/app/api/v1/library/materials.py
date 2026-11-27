@@ -597,8 +597,12 @@ async def my_create(body: dict,
     """
     data = _validate_material_body(body)
     _finalize_classification(db, data)
+    # 需求1（2026-11-26）：原来私有走 status=2，而列表只查 status==1 →
+    # 用户"创建完却在列表里找不到"。统一成 status=1 + visibility 区分公开/私有。
     m = StudyMaterial(**data, creator_id=current_user.user_id,
-                      status=(1 if body.get("publish") else 2))
+                      owner_id=current_user.user_id,
+                      visibility=("public" if body.get("publish") else "private"),
+                      status=1)
     db.add(m)
     db.commit()
     db.refresh(m)
@@ -778,22 +782,34 @@ async def my_update(material_id: int, body: dict,
     return {"ok": True, "status": m.status}
 
 
-@router.delete("/my/{material_id}", summary="删我自己的卡(软删)")
+@router.delete("/my/{material_id}", summary="删除我的资料(软删进回收站, 7 天内可恢复)")
 async def my_delete(material_id: int,
                     current_user: SysUser = Depends(get_current_user),
                     db: Session = Depends(get_db)):
+    """需求3（2026-11-26）：删除 = 进回收站，保留 7 天，期间可恢复。
+
+    ⚠️ 本函数是 `DELETE /my/{material_id}` 的**唯一**实现。2026-11-26 之前这里只有
+    软删（`status=-1`），另有同名路由写在文件末尾，FastAPI 按注册顺序匹配 → 末尾那条
+    永远不生效，导致 `deleted_at` 恒为 NULL、7 天自动清理永不触发（实测）。
+    以后不要再新增同路径同方法的装饰器。
+    """
     m = db.query(StudyMaterial).filter(
         StudyMaterial.material_id == material_id,
         StudyMaterial.status >= 0).first()
     if not m:
         raise HTTPException(404, "资料不存在")
-    if m.creator_id != current_user.user_id and not _own_or_admin(current_user):
+    # 本人（creator_id 或 owner_id）或管理员可删
+    if (m.creator_id != current_user.user_id
+            and getattr(m, "owner_id", None) != current_user.user_id
+            and not _own_or_admin(current_user)):
         raise HTTPException(403, "只能删除自己创建的资料")
     m.status = -1
+    m.deleted_at = datetime.now()
+    _audit(db, current_user, "material_trash", f"material:{material_id}", m.title or "")
     db.commit()
-    _audit(db, current_user, "my_delete", f"material:{material_id}", m.title)
-    db.commit()
-    return {"ok": True}
+    return {"ok": True, "material_id": material_id, "keep_days": RECYCLE_KEEP_DAYS,
+            "deleted_at": _iso_cn(m.deleted_at),
+            "note": f"已移入回收站，{RECYCLE_KEEP_DAYS} 天后自动清理"}
 
 
 @router.post("/admin/cards/batch-image", summary="批量上传卡片配图(≤9张)")
@@ -5208,9 +5224,18 @@ def _make_private_paper(db: Session, m: StudyMaterial, actor, open_at: str, clos
     return brief
 
 
+# 需求2：学生上传考试试卷必须有答案（无答案无法判分，直接拒绝比"能传不能考"好）
+REQUIRE_ANSWER_FOR_STUDENT_EXAM = True
+# D84-B（2026-11-26）：考试试卷的答案还必须**全覆盖**。
+# 为什么：卷面只收录"有答案"的题，缺答案的题会被丢掉 → 卷面总分/及格线（total_score×60%）
+# 随答案完整度变化，同一份题本在不同人手里分数不可比，管理端统计口径跟着偏。
+REQUIRE_FULL_ANSWER_COVERAGE_FOR_EXAM = True
+
+
 @router.post("/my/files", summary="上传我的私有资料(学生/老师；仅自己可见)")
 async def my_private_upload(
         file: UploadFile = File(...),
+        answer_file: Optional[UploadFile] = File(None, description="答案文件(docx/pdf)，考试试卷必填"),
         subject: str = Form(...),
         type: str = Form("lecture"),
         paper_kind: str = Form("material"),
@@ -5246,40 +5271,134 @@ async def my_private_upload(
     if ext not in ("docx", "doc", "pdf"):
         raise HTTPException(400, "私有资料仅支持 docx / doc / pdf")
 
+    # 需求2（2026-11-26）：学生上传「考试试卷」必须同时上传答案文件，否则不予通过
+    # （没有答案的卷学生点进去会被 exam_ready 拦下，体验是"能传不能考"，不如直接拒绝）。
+    if (type == "paper" and (paper_kind or "").strip().lower() == "exam"
+            and (getattr(current_user, "user_type", "") or "") == "student"
+            and REQUIRE_ANSWER_FOR_STUDENT_EXAM
+            and answer_file is None):
+        raise HTTPException(400, "上传考试试卷必须同时上传答案文件（否则无法判分），请用「上传答案」补上")
+
     data = await file.read()
     if not data:
         raise HTTPException(400, "空文件不能上传")
+
+    # 需求3（2026-11-26）：同账号传过一模一样的内容 → 409，不重复占空间（sha256 判定，改名也算重复）
+    # 需求3（2026-11-26）：同账号传过一模一样的内容 → 409，不重复占空间（sha256 判定，改名也算重复）
+    # 例外（2026-11-26 实测补充）：同一份题本先当「资料试卷」留档、之后想当「考试试卷」用，
+    #   这时不该报"重复"——直接把它**就地升级**成考试试卷（建卷），否则用户永远传不进来。
+    upgrade_target = None
+    is_exam_paper = (type == "paper" and (paper_kind or "").strip().lower() == "exam")
+    try:
+        from ....services.material_files import sha256_of_bytes
+
+        _dup = _dup_by_hash(db, current_user, sha256_of_bytes(data))
+        if _dup is not None:
+            _dm, _mat = _dup
+            if (is_exam_paper and getattr(_mat, "type", "") == "paper"
+                    and not (_mat.paper_code or "").strip()):
+                upgrade_target = _mat
+            else:
+                raise HTTPException(
+                    409,
+                    f"你已经传过一模一样的资料了（《{(getattr(_mat, 'title', '') or '')[:24]}》，编号 {_mat.material_id}），未重复创建")
+    except HTTPException:
+        raise
+    except Exception:
+        pass
     try:
         files_service.check_size(ext, len(data))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
+    # ---- D84-B（2026-11-26）：考试试卷**先解析再落库**，答案必须全覆盖 ----
+    # 放在建资料之前：判定不过直接 400，不会留下"传上去了但卷是残的"半条数据。
+    exam_parsed = None
+    if is_exam_paper:
+        import tempfile as _tf
+
+        _tmpdir = _tf.mkdtemp(prefix="upload_parse_")
+        _qpath = _os.path.join(_tmpdir, raw_name or "questions.docx")
+        with open(_qpath, "wb") as _fh:
+            _fh.write(data)
+        _apath = None
+        if answer_file is not None:
+            _adata = await answer_file.read()
+            if not _adata:
+                raise HTTPException(400, "答案文件是空的")
+            _aname = (answer_file.filename or "answers.docx").replace("\\", "/").split("/")[-1]
+            _apath = _os.path.join(_tmpdir, _aname)
+            with open(_apath, "wb") as _fh:
+                _fh.write(_adata)
+        if _apath:
+            exam_parsed = _parse_exam_questions(_qpath, _apath)
+            if exam_parsed["error"]:
+                raise HTTPException(400, f"{exam_parsed['error']}"
+                                         "；也可以把「用途」改成『资料试卷』只留档")
+            if REQUIRE_FULL_ANSWER_COVERAGE_FOR_EXAM and exam_parsed["dropped"]:
+                head = "、".join(str(i) for i in exam_parsed["missing"][:8])
+                tail = " 等" if len(exam_parsed["missing"]) > 8 else ""
+                raise HTTPException(400, (
+                    f"答案只覆盖 {exam_parsed['kept']}/{exam_parsed['parsed_total']} 题"
+                    f"（第 {head}{tail} 题没找到答案）。"
+                    "请把答案补全后重传；只想留档不考试的话，把「用途」改成『资料试卷』"))
+
     clean_title = (title or "").strip() or raw_name.rsplit(".", 1)[0][:200]
-    m = StudyMaterial(
-        subject=subject, type=type, category=(category or "").strip() or None,
-        title=clean_title[:200],
-        status=1,
-        visibility="private",
-        owner_id=current_user.user_id,
-        creator_id=current_user.user_id,
-        difficulty=1, read_time=5,
-        list_time=datetime.now(),
-    )
-    db.add(m)
-    db.flush()
-    try:
-        row = files_service.save_bytes(db, m.material_id, data, raw_name,
-                                       role="primary", source="upload",
-                                       uploader_id=current_user.user_id)
-    except ValueError as e:
-        db.rollback()
-        raise HTTPException(400, str(e))
+    if upgrade_target is not None:
+        # 同一份题本已在库（资料试卷）→ 就地升级，不新建资料、不重复存原件
+        from ....models.models import MaterialFile
+
+        m = upgrade_target
+        m.status = 1
+        m.deleted_at = None
+        m.visibility = "private"
+        m.placement = "both"
+        db.flush()
+        row = (db.query(MaterialFile)
+               .filter(MaterialFile.material_id == m.material_id)
+               .order_by(MaterialFile.file_id.asc()).first())
+    else:
+        m = StudyMaterial(
+            subject=subject, type=type, category=(category or "").strip() or None,
+            title=clean_title[:200],
+            status=1,
+            visibility="private",
+            owner_id=current_user.user_id,
+            creator_id=current_user.user_id,
+            difficulty=1, read_time=5,
+            list_time=datetime.now(),
+        )
+        db.add(m)
+        db.flush()
+        try:
+            row = files_service.save_bytes(db, m.material_id, data, raw_name,
+                                           role="primary", source="upload",
+                                           uploader_id=current_user.user_id)
+        except ValueError as e:
+            db.rollback()
+            raise HTTPException(400, str(e))
     paper_info = None
-    if type == "paper" and (paper_kind or "").strip().lower() == "exam":
-        paper_info = _make_private_paper(db, m, current_user, exam_open_at, exam_close_at)
+    if is_exam_paper:
+        # 有答案 → 用上面已解析好的题建卷；无答案（仅老师）→ 按 paper_code 关联题库已有的卷
+        if exam_parsed is not None:
+            paper_info = _build_paper_from_questions(db, m, current_user, exam_parsed["questions"],
+                                                     raw_name, exam_parsed["parsed_total"])
+        else:
+            paper_info = _make_private_paper(db, m, current_user, exam_open_at, exam_close_at)
 
     _audit(db, current_user, "private_upload", f"material:{m.material_id}", raw_name)
     db.commit()
+    note = "已存入「我的专属资料」，只有你自己能看到"
+    if paper_info and paper_info.get("paper_id"):
+        _dropped = int(paper_info.get("dropped") or 0)
+        _prefix = "这份题本已在你库里（资料试卷），已升级成考试试卷并" if upgrade_target is not None else ""
+        if _dropped:
+            note = (f"{_prefix}建卷 {paper_info.get('question_count')} 题；"
+                    f"另有 {_dropped} 题因缺答案未收录（点「改答案」可补建）")
+        else:
+            note = f"{_prefix}建卷 {paper_info.get('question_count')} 题，可以点「进入考试」开始作答"
+    elif paper_info and paper_info.get("error"):
+        note = f"资料已存，但建卷失败：{paper_info['error']}"
     return {
         "ok": True,
         "material_id": m.material_id,
@@ -5288,7 +5407,7 @@ async def my_private_upload(
         "paper": paper_info,
         "visibility": "private",
         "file": files_service.serialize(row),
-        "note": "已存入「我的专属资料」，只有你自己能看到",
+        "note": note,
     }
 
 
@@ -5395,3 +5514,739 @@ async def my_publishes(
             "revoked": pub.revoked_at is not None,
         })
     return {"items": out, "total": len(out)}
+
+# ============================================================================
+# T66（2026-11-26）：管理员「考试情况」看板
+#   GET /api/materials/admin/{material_id}/exam-stat
+# 口径：同一学生多次交卷取最高分；及格线=卷面 60%；耗时为 duration_used（缺失回退）。
+# ============================================================================
+
+@router.get("/admin/{material_id}/exam-stat", summary="试卷考试情况（分布/排名/及格率）")
+async def admin_exam_stat(
+        material_id: int,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    _staff_or_owner_gate(current_user)
+    from ....models.models import ExamPaper, ExamRecord, SysUser as _User
+
+    m = db.query(StudyMaterial).filter(StudyMaterial.material_id == material_id).first()
+    if not m:
+        raise HTTPException(404, "资料不存在")
+    if not _owner_ok(current_user, m):
+        raise HTTPException(404, "资料不存在")
+
+    code = (m.paper_code or "").strip()
+    paper = db.query(ExamPaper).filter(ExamPaper.paper_code == code).first() if code else None
+    if paper is None:
+        return {"ok": True, "paper_id": None, "total_students": 0, "submitted": 0, "pass_line": 60,
+                "summary": {"avg": 0, "max": 0, "min": 0, "pass_count": 0, "pass_rate": 0},
+                "distribution": [], "cost_distribution": [], "ranking": [], "note": "这份资料还没有可作答卷"}
+
+    pass_line = round(float(paper.total_score or 100) * 0.6, 1)
+
+    rows = (db.query(ExamRecord, _User)
+            .join(_User, _User.user_id == ExamRecord.user_id)
+            .filter(ExamRecord.paper_id == paper.paper_id,
+                    ExamRecord.is_completed == 1)
+            .all())
+
+    # 同一学生多次交卷：只留最高分那条（并记录次数）
+    best: dict[int, dict] = {}
+    for rec, user in rows:
+        score = float(rec.total_score or 0)
+        minutes = int(rec.duration_used or 0)
+        if not minutes and rec.start_time and rec.submit_time:
+            minutes = max(0, int((rec.submit_time - rec.start_time).total_seconds() // 60))
+        cur = best.get(user.user_id)
+        if cur is None:
+            best[user.user_id] = {
+                "user_id": user.user_id, "name": user.nickname or user.username,
+                "class_name": user.class_name or "未分班",
+                "best": score, "minutes": minutes, "attempts": 1,
+                "last_submitted_at": _iso_cn(rec.submit_time),
+            }
+        else:
+            cur["attempts"] += 1
+            if score > cur["best"]:
+                cur["best"] = score
+                cur["minutes"] = minutes
+            if (rec.submit_time or 0) and (cur.get("_last") is None or (rec.submit_time and rec.submit_time > cur.get("_last"))):
+                cur["_last"] = rec.submit_time
+                cur["last_submitted_at"] = _iso_cn(rec.submit_time)
+
+    ranking = sorted(best.values(), key=lambda x: (-x["best"], x["minutes"]))
+    for i, r in enumerate(ranking, start=1):
+        r["rank"] = i
+        r.pop("_last", None)
+
+    scores = [r["best"] for r in ranking]
+    avg = round(sum(scores) / len(scores), 1) if scores else 0
+    pass_count = sum(1 for s in scores if s >= pass_line)
+
+    buckets = [(0, 59, "0-59"), (60, 69, "60-69"), (70, 79, "70-79"), (80, 89, "80-89"), (90, 999, "90-100")]
+    distribution = [{"label": lab, "count": sum(1 for s in scores if lo <= s <= hi)} for lo, hi, lab in buckets]
+
+    cost_buckets = [(0, 30, "≤30分"), (31, 60, "30-60"), (61, 90, "60-90"), (91, 120, "90-120"), (121, 10 ** 6, ">120")]
+    cost_distribution = [
+        {"label": lab, "count": sum(1 for r in ranking if lo <= r["minutes"] <= hi)}
+        for lo, hi, lab in cost_buckets
+    ]
+
+    return {
+        "ok": True,
+        "material_id": material_id,
+        "material_title": m.title,
+        "paper_id": paper.paper_id,
+        "paper_name": paper.paper_name,
+        "total_score": float(paper.total_score or 100),
+        "pass_line": pass_line,
+        "total_students": len(ranking),
+        "submitted": len(rows),
+        "summary": {
+            "avg": avg,
+            "max": max(scores) if scores else 0,
+            "min": min(scores) if scores else 0,
+            "pass_count": pass_count,
+            "pass_rate": round(pass_count * 100 / len(scores), 1) if scores else 0,
+        },
+        "distribution": distribution,
+        "cost_distribution": cost_distribution,
+        "ranking": ranking[:50],
+        "note": "同一学生多次交卷只占一档，按最高分排名",
+    }
+
+# ============================================================================
+# T68（B1，2026-11-26）：docx 试卷解析任务
+#   POST   /api/materials/my/paper/parse                上传题本（可带答案文件）→ 同步解析
+#   GET    /api/materials/my/paper/parse/{job_id}       轮询状态
+#   GET    /api/materials/my/paper/parse/{job_id}/preview  取草稿（逐题，含置信度）
+#   PATCH  /api/materials/my/paper/parse/{job_id}       改草稿（补答案/删题）
+#   POST   /api/materials/my/paper/parse/{job_id}/confirm  入库建卷（B3，未实现）
+# ============================================================================
+
+import json as _json_mod
+
+
+def _parse_exam_questions(q_path, a_path):
+    """解析题本(+答案文件) → 返回 {questions(有答案的), parsed_total, kept, dropped, missing, error}。
+
+    只读文件、不碰数据库 —— 上传前就能拿它做"答案是否全覆盖"的判定（D84-B），
+    判定不过就 400，不会留下半条资料。
+    """
+    from ....services.paper_docx_parser import extract_lines_any, parse_answer_lines, split_questions
+
+    questions, _stats = split_questions(extract_lines_any(q_path))
+    if not questions:
+        return {"questions": [], "parsed_total": 0, "kept": 0, "dropped": 0, "missing": [],
+                "error": "题本里没识别到题目"}
+    if a_path:
+        amap = parse_answer_lines(extract_lines_any(a_path))
+        for q in questions:
+            if not q.get("answer") and q["index"] in amap:
+                q["answer"] = amap[q["index"]]
+    parsed_total = len(questions)
+    # 只保留"有题干 + 有答案"的题：无答案的题会被 exam_ready 整卷拦下
+    kept = [q for q in questions if q.get("answer") and q.get("stem")]
+    missing = [q["index"] for q in questions if not (q.get("answer") and q.get("stem"))]
+    if not kept:
+        return {"questions": [], "parsed_total": parsed_total, "kept": 0,
+                "dropped": parsed_total, "missing": missing,
+                "error": "答案文件里没解析出答案（支持：整段答案表 `1-5 ABCDA`、"
+                         "逐题 `答案：A`、解析体 `故正确答案为A`）"}
+    return {"questions": kept, "parsed_total": parsed_total, "kept": len(kept),
+            "dropped": parsed_total - len(kept), "missing": missing, "error": None}
+
+
+def _build_paper_from_questions(db: Session, material, user, questions, raw_name, parsed_total):
+    """用**已解析好**的题目建卷：返回 {paper_id, paper_code, question_count, ...} 或 {error}。"""
+    from ....models.models import QuestionBank, ExamPaper, PaperQuestionRelation, QuestionSubject
+
+    if not questions:
+        return {"paper_id": None, "error": "没有可入库的题目"}
+
+    subj_map = {"gongzhuan": "公专", "xingce": "行测", "shenlun": "申论"}
+    want = subj_map.get(getattr(material, "subject", "gongzhuan"), "公专")
+    subj = db.query(QuestionSubject).filter(QuestionSubject.subject_name == want).first() \
+        or db.query(QuestionSubject).first()
+    if subj is None:
+        return {"paper_id": None, "error": "题库里没有可用科目"}
+
+    import time as _t
+
+    code = f"MY-{_t.strftime('%Y%m%d')}-{material.material_id}"
+    paper = ExamPaper(
+        paper_name=(material.title or "我的试卷")[:120], original_title=raw_name,
+        paper_code=code, subject_id=subj.subject_id, creator_id=user.user_id,
+        duration=100, total_score=float(len(questions)), question_count=len(questions),
+        exam_type="PRACTICE", paper_type="PUBLISHED", composition_method="MANUAL",
+        exam_open=1,
+    )
+    db.add(paper)
+    db.flush()
+
+    created = 0
+    for order, q in enumerate(questions, start=1):
+        qb = QuestionBank(
+            subject_id=subj.subject_id, type_id=1, question_content=(q["stem"] or "")[:2000],
+            options=_json_mod.dumps(
+                [{"key": o.get("label"), "value": o.get("text")} for o in (q.get("options") or [])],
+                ensure_ascii=False),
+            answer=(q.get("answer") or "")[:10], answer_analysis=(q.get("explanation") or None),
+            difficulty=3, score=1, status=1, audit_status=1,
+            creator_id=user.user_id, question_number=order,
+        )
+        db.add(qb)
+        db.flush()
+        db.add(PaperQuestionRelation(paper_id=paper.paper_id, question_id=qb.question_id,
+                                     question_order=order, question_score=1))
+        created += 1
+
+    paper.question_count = created
+    paper.total_score = float(created)
+    material.paper_code = code
+    material.badge = code
+    return {"paper_id": paper.paper_id, "paper_code": code, "question_count": created,
+            "parsed_total": parsed_total, "dropped": max(0, (parsed_total or created) - created)}
+
+
+def _build_paper_from_files(db: Session, material, user, q_path, a_path, raw_name):
+    """解析题本(+答案)后直接建卷（上传路径的便捷封装）。"""
+    parsed = _parse_exam_questions(q_path, a_path)
+    if parsed["error"]:
+        return {"paper_id": None, "error": parsed["error"],
+                "parsed_total": parsed["parsed_total"], "dropped": parsed["dropped"]}
+    return _build_paper_from_questions(db, material, user, parsed["questions"], raw_name,
+                                       parsed["parsed_total"])
+
+
+def _parse_job_of(db: Session, job_id: int, user: SysUser):
+    from ....models.models import MaterialParseJob
+
+    job = db.query(MaterialParseJob).filter(MaterialParseJob.job_id == job_id).first()
+    if not job:
+        raise HTTPException(404, "解析任务不存在")
+    if job.uploader_id != user.user_id and (getattr(user, "user_type", "") or "") != "admin":
+        raise HTTPException(404, "解析任务不存在")
+    return job
+
+
+
+
+async def _read_docx_upload(file: UploadFile) -> tuple[bytes, str]:
+    name = (file.filename or "未命名.docx").replace("\\", "/").split("/")[-1]
+    # 需求3（2026-11-26）：解析支持 .pdf（docx 仍支持）；.doc 仍需另存
+    if not name.lower().endswith((".docx", ".pdf")):
+        raise HTTPException(400, "只支持 .docx / .pdf（.doc 请另存为 docx）")
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "空文件不能上传")
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(400, "单个文件不能超过 20MB")
+    return data, name
+
+
+@router.post("/my/paper/parse", summary="上传题本(docx)并解析（可同时传答案文件）")
+async def my_paper_parse(
+        file: UploadFile = File(..., description="题本 docx"),
+        answer_file: Optional[UploadFile] = File(None, description="答案解析 docx（可选，配对上传）"),
+        subject: str = Form("gongzhuan"),
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    """解析题本 → 落草稿（不直接入库）。答案优先取"答案文件"，缺失的留给预览页人工补。"""
+    from ....models.models import MaterialParseJob
+    from ....services.paper_docx_parser import extract_lines, extract_lines_any, split_questions
+
+    role = getattr(current_user, "user_type", "") or ""
+    if role not in ("student", "teacher"):
+        raise HTTPException(403, "只有学生或老师可以使用试卷解析")
+    if subject not in SUBJECTS:
+        raise HTTPException(400, "无效科目")
+
+    data, name = await _read_docx_upload(file)
+
+    import tempfile, os
+
+    tmpdir = tempfile.mkdtemp(prefix="parse_job_")
+    q_path = os.path.join(tmpdir, "questions.docx")
+    with open(q_path, "wb") as fh:
+        fh.write(data)
+
+    ans_name = ""
+    ans_path = None
+    if answer_file is not None and (answer_file.filename or "").strip():
+        adata, ans_name = await _read_docx_upload(answer_file)
+        ans_path = os.path.join(tmpdir, "answers.docx")
+        with open(ans_path, "wb") as fh:
+            fh.write(adata)
+
+    try:
+        q_lines = extract_lines_any(q_path)  # 需求3：docx / pdf 都支持
+        questions, stats = split_questions(q_lines)
+        if ans_path:
+            # T68：答案文件单独走"答案映射"解析（全局答案表 `1-5 ABACD` 或逐题 `答案：A`），
+            # 不能复用 split_questions —— 答案文件里没有题号开头的题干，切不出题，自然拿不到答案。
+            from ....services.paper_docx_parser import parse_answer_lines
+
+            amap = parse_answer_lines(extract_lines_any(ans_path))
+            for q in questions:
+                if not q.get("answer") and q["index"] in amap:
+                    q["answer"] = amap[q["index"]]
+            stats["answers_from_file"] = len(amap)
+            # 回填答案后必须重算置信度，否则预览里明明是"有选项+有答案"却还标 mid
+            for q in questions:
+                q["confidence"] = ("high" if (len(q.get("options") or []) >= 2 and q.get("answer"))
+                                    else "mid" if (len(q.get("options") or []) >= 2 or q.get("answer"))
+                                    else "low")
+        stats["answer_count"] = sum(1 for q in questions if q.get("answer"))
+        stats["with_answer"] = stats["answer_count"]
+        stats["high"] = sum(1 for q in questions if len(q.get("options") or []) >= 2 and q.get("answer"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[materials] 试卷解析失败 %s: %s", name, e)
+        job = MaterialParseJob(uploader_id=current_user.user_id, subject=subject, file_name=name,
+                               answer_file_name=ans_name or None, status="failed",
+                               error=f"{type(e).__name__}: {e}"[:480])
+        db.add(job)
+        db.commit()
+        raise HTTPException(400, "解析失败：文件可能已损坏或不是 docx")
+
+    job = MaterialParseJob(
+        uploader_id=current_user.user_id, subject=subject, file_name=name,
+        answer_file_name=ans_name or None, status="ready",
+        question_count=len(questions), answer_count=int(stats.get("answer_count") or 0),
+        draft_json=_json_mod.dumps({"questions": questions, "stats": stats}, ensure_ascii=False),
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    _audit(db, current_user, "paper_parse", f"job:{job.job_id}",
+           f"{name} → {len(questions)} 题 / 答案 {stats.get('answer_count') or 0}")
+
+    return {
+        "ok": True, "job_id": job.job_id, "status": job.status,
+        "question_count": job.question_count, "answer_count": job.answer_count,
+        "stats": stats,
+        "note": "已解析出草稿，请预览确认后再入库" if questions else "这份文件里没有识别到题目，请检查格式",
+    }
+
+
+@router.get("/my/paper/parse/{job_id}", summary="解析任务状态")
+async def my_paper_parse_status(
+        job_id: int,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    job = _parse_job_of(db, job_id, current_user)
+    return {
+        "ok": True, "job_id": job.job_id, "status": job.status,
+        "file_name": job.file_name, "answer_file_name": job.answer_file_name,
+        "question_count": job.question_count, "answer_count": job.answer_count,
+        "material_id": job.material_id, "paper_id": job.paper_id, "error": job.error,
+    }
+
+
+@router.get("/my/paper/parse/{job_id}/preview", summary="解析草稿预览（逐题）")
+async def my_paper_parse_preview(
+        job_id: int,
+        limit: int = 200,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    job = _parse_job_of(db, job_id, current_user)
+    payload = _json_mod.loads(job.draft_json or "{}")
+    questions = payload.get("questions") or []
+    return {
+        "ok": True, "job_id": job.job_id, "status": job.status,
+        "total": len(questions),
+        "stats": payload.get("stats") or {},
+        "questions": questions[: max(1, min(limit, 500))],
+    }
+
+
+@router.patch("/my/paper/parse/{job_id}", summary="改解析草稿（补答案/删题/改题干）")
+async def my_paper_parse_patch(
+        job_id: int,
+        body: dict,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    job = _parse_job_of(db, job_id, current_user)
+    if job.status not in ("ready", "parsing"):
+        raise HTTPException(400, "该任务已确认入库，不能再改")
+    payload = _json_mod.loads(job.draft_json or "{}")
+    questions = payload.get("questions") or []
+    by_index = {int(q["index"]): q for q in questions}
+
+    for patch in (body.get("questions") or []):
+        try:
+            idx = int(patch.get("index"))
+        except (TypeError, ValueError):
+            continue
+        q = by_index.get(idx)
+        if not q:
+            continue
+        if "answer" in patch:
+            q["answer"] = str(patch["answer"] or "").strip().upper()[:4]
+        if "stem" in patch and patch["stem"]:
+            q["stem"] = str(patch["stem"])[:800]
+        if "drop" in patch and patch["drop"]:
+            questions = [x for x in questions if int(x["index"]) != idx]
+
+    for q in questions:
+        q["confidence"] = ("high" if (len(q.get("options") or []) >= 2 and q.get("answer"))
+                           else "mid" if (len(q.get("options") or []) >= 2 or q.get("answer"))
+                           else "low")
+    stats = payload.get("stats") or {}
+    stats["questions"] = len(questions)
+    stats["answer_count"] = sum(1 for q in questions if q.get("answer"))
+    stats["with_answer"] = stats["answer_count"]
+    payload["questions"] = questions
+    payload["stats"] = stats
+    job.draft_json = _json_mod.dumps(payload, ensure_ascii=False)
+    job.question_count = len(questions)
+    job.answer_count = stats["answer_count"]
+    db.commit()
+    return {"ok": True, "job_id": job.job_id, "question_count": job.question_count,
+            "answer_count": job.answer_count}
+
+
+@router.post("/my/paper/parse/{job_id}/confirm", summary="确认入库建卷（B3 待实现）")
+async def my_paper_parse_confirm(
+        job_id: int,
+        body: Optional[dict] = None,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    job = _parse_job_of(db, job_id, current_user)  # T69_confirm
+    if job.status == "confirmed":
+        return {"ok": True, "job_id": job.job_id, "material_id": job.material_id,
+                "paper_id": job.paper_id, "note": "这个任务已经确认入库，未重复创建"}
+
+    from ....models.models import QuestionBank, ExamPaper, PaperQuestionRelation, QuestionSubject
+
+    payload = _json_mod.loads(job.draft_json or "{}")
+    questions = payload.get("questions") or []
+    if not questions:
+        raise HTTPException(400, "草稿里没有题目，无法入库")
+
+    # 1) 科目：question_subject 按名称/编码匹配（库里只有"公专"这类中文名）
+    subj_map = {"gongzhuan": "公专", "xingce": "行测", "shenlun": "申论"}
+    want = subj_map.get(job.subject, "公专")
+    subj = db.query(QuestionSubject).filter(QuestionSubject.subject_name == want).first()
+    if subj is None:
+        subj = db.query(QuestionSubject).first()
+    if subj is None:
+        raise HTTPException(400, "题库里没有可用科目，无法入库")
+    subject_id = subj.subject_id
+
+    # 2) 建卷（私有归属；PUBLISHED 才能被 /session 允许开考）
+    import time as _t
+
+    code = f"MY-{_t.strftime('%Y%m%d')}-{job.job_id}"
+    total = sum(float(q.get("score") or 1) for q in questions)
+    paper = ExamPaper(
+        paper_name=(job.file_name or "我的试卷").rsplit(".", 1)[0][:120],
+        original_title=job.file_name,
+        paper_code=code,
+        subject_id=subject_id,
+        creator_id=current_user.user_id,
+        duration=100,
+        total_score=round(total, 1),
+        question_count=len(questions),
+        # exam_type 是枚举（SIMULATION/PRACTICE/FORMAL）；老师/学生自建卷按 "练习" 记
+        exam_type="PRACTICE",
+        paper_type="PUBLISHED",
+        # composition_method 是 NOT NULL（库里枚举），不给值会 IntegrityError；
+        # 老师/学生自建卷来源是"手工/上传"，用 OTHER 语义最贴近既有取值。
+        composition_method="MANUAL",
+        exam_open=1,
+    )
+    db.add(paper)
+    db.flush()
+
+    # 3) 建题 + 绑题
+    created = 0
+    for order, q in enumerate(questions, start=1):
+        opts = [{"key": o.get("label"), "value": o.get("text")} for o in (q.get("options") or [])]
+        stem = (q.get("stem") or "").strip()
+        if not stem:
+            continue
+        qb = QuestionBank(
+            subject_id=subject_id,
+            type_id=1,  # 单选；多选暂按单选存，B4 再细分
+            question_content=stem[:2000],
+            options=_json_mod.dumps(opts, ensure_ascii=False),
+            answer=(q.get("answer") or "")[:10],
+            answer_analysis=(q.get("explanation") or None),
+            difficulty=3,
+            score=1,
+            status=1,
+            audit_status=1,
+            creator_id=current_user.user_id,
+            question_number=order,
+        )
+        db.add(qb)
+        db.flush()
+        db.add(PaperQuestionRelation(paper_id=paper.paper_id, question_id=qb.question_id,
+                                     question_order=order, question_score=1))
+        created += 1
+
+    paper.question_count = created
+    paper.total_score = round(created * 1.0, 1)
+
+    # 4) 建一条私有「考试试卷」资料并关联（学生端"进入考试"靠它）
+    mat = StudyMaterial(
+        subject=job.subject, type="paper",
+        title=(job.file_name or "我的试卷").rsplit(".", 1)[0][:200],
+        badge=code, paper_code=code, placement="both", status=1,
+        visibility="private", owner_id=current_user.user_id, creator_id=current_user.user_id,
+        content="", list_time=datetime.now(),
+    )
+    db.add(mat)
+    db.flush()
+
+    job.status = "confirmed"
+    job.material_id = mat.material_id
+    job.paper_id = paper.paper_id
+    _audit(db, current_user, "paper_parse_confirm", f"job:{job.job_id}",
+           f"建题 {created} / 卷 {code}")
+    db.commit()
+
+    return {
+        "ok": True, "job_id": job.job_id, "material_id": mat.material_id,
+        "paper_id": paper.paper_id, "paper_code": code,
+        "question_count": created, "answer_count": job.answer_count,
+        "note": "已建卷并放进「我的专属资料」，可以进入考试了",
+    }
+
+# ============================================================================
+# 需求3（2026-11-26）：上传去重 + 回收站（软删除/恢复/7 天自动清理）
+# ============================================================================
+
+RECYCLE_KEEP_DAYS = 7
+
+
+def _purge_expired_recycle(db: Session, user: SysUser) -> int:
+    """清掉本账号回收站里超过 7 天的资料（连带原件/发布记录）。返回清理条数。"""
+    from datetime import timedelta
+
+    deadline = datetime.now() - timedelta(days=RECYCLE_KEEP_DAYS)
+    rows = (db.query(StudyMaterial)
+            .filter(or_(StudyMaterial.owner_id == user.user_id,
+                        StudyMaterial.creator_id == user.user_id),
+                    StudyMaterial.status == -1,
+                    StudyMaterial.deleted_at.isnot(None),
+                    StudyMaterial.deleted_at < deadline)
+            .all())
+    for m in rows:
+        db.query(MaterialPublish).filter(MaterialPublish.material_id == m.material_id).delete()
+        try:
+            from ....models.models import MaterialFile
+            db.query(MaterialFile).filter(MaterialFile.material_id == m.material_id).delete()
+        except Exception:  # noqa: BLE001
+            pass
+        db.delete(m)
+    if rows:
+        db.commit()
+    return len(rows)
+
+
+def _dup_by_hash(db: Session, user: SysUser, sha256: str):
+    """同账号下是否已上传过相同内容（sha256 命中且未删除）。"""
+    from ....models.models import MaterialFile
+
+    hit = (db.query(MaterialFile, StudyMaterial)
+           .join(StudyMaterial, StudyMaterial.material_id == MaterialFile.material_id)
+           .filter(MaterialFile.sha256 == sha256,
+                   StudyMaterial.owner_id == user.user_id,
+                   StudyMaterial.status != -1)
+           .first())
+    return hit
+
+
+@router.get("/my/recycle", summary="我的回收站（7 天后自动清理）")
+async def my_recycle(
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    purged = _purge_expired_recycle(db, current_user)
+    # 归属口径与本文件其它「我的资料」一致：owner_id 或 creator_id 是本人（历史数据 owner_id 可能为空）
+    mine = or_(StudyMaterial.owner_id == current_user.user_id,
+               StudyMaterial.creator_id == current_user.user_id)
+    rows = (db.query(StudyMaterial)
+            .filter(mine, StudyMaterial.status == -1)
+            .order_by(StudyMaterial.deleted_at.desc(), StudyMaterial.material_id.desc())
+            .limit(200).all())
+    return {
+        "ok": True,
+        "keep_days": RECYCLE_KEEP_DAYS,
+        "purged": purged,
+        "items": [{
+            "id": m.material_id, "title": m.title, "type": m.type,
+            "subject": m.subject, "deleted_at": _iso_cn(m.deleted_at),
+            "days_left": max(0, RECYCLE_KEEP_DAYS - ((datetime.now() - m.deleted_at).days if m.deleted_at else 0)),
+        } for m in rows],
+    }
+
+
+@router.post("/my/{material_id}/restore", summary="从回收站恢复")
+async def my_restore_material(
+        material_id: int,
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    m = db.query(StudyMaterial).filter(StudyMaterial.material_id == material_id).first()
+    if not m or (getattr(m, "owner_id", None) != current_user.user_id
+                 and m.creator_id != current_user.user_id):
+        raise HTTPException(404, "资料不存在")
+    m.status = 1
+    m.deleted_at = None
+    db.commit()
+    return {"ok": True, "material_id": material_id, "note": "已恢复到「我的专属资料」"}
+
+
+@router.post("/my/paper/{material_id}/answers", summary="重传答案文件（改答案；可选补建缺答案的题）")
+async def my_reupload_answers(
+        material_id: int,
+        answer_file: UploadFile = File(...),
+        append_missing: bool = Form(False, description="true=把题本里有、卷里缺的题补建进卷"),
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)):
+    """需求4 + D84-A：重传答案，覆盖 `question_bank.answer`；可选**补建缺答案的题**。
+
+    D84-A 为什么要"补建"：上传建卷只收录"有答案"的题，缺答案的题**从未落库**
+    （`question_bank` 里没有行），所以只覆盖答案补不回来（实测 `parsed=3 changed=0`，
+    卷仍少一题、卷面总分仍是 2.0）。`append_missing=true` 时会重新解析**留档的原始题本**，
+    把卷里没有的题按原题号顺序补进卷，并重算 `question_count/total_score`。
+    幂等：按题干文本判重，已存在的题绝不会重复添加。
+    """
+    from ....models.models import ExamPaper, QuestionBank, PaperQuestionRelation
+    from ....services.paper_docx_parser import extract_lines_any, parse_answer_lines
+
+    m = db.query(StudyMaterial).filter(StudyMaterial.material_id == material_id).first()
+    if not m or getattr(m, "owner_id", None) != current_user.user_id:
+        raise HTTPException(404, "资料不存在")
+    code = (m.paper_code or "").strip()
+    paper = db.query(ExamPaper).filter(ExamPaper.paper_code == code).first() if code else None
+    if paper is None:
+        raise HTTPException(400, "这份资料还没有可作答卷，无法改答案")
+
+    name = (answer_file.filename or "answers.docx").replace("\\", "/").split("/")[-1]
+    if not name.lower().endswith((".docx", ".pdf")):
+        raise HTTPException(400, "答案只支持 docx / pdf")
+    data = await answer_file.read()
+    if not data:
+        raise HTTPException(400, "答案文件是空的")
+
+    import tempfile as _tf
+
+    tmp = _tf.mkdtemp(prefix="answers_")
+    apath = _os.path.join(tmp, name)
+    with open(apath, "wb") as fh:
+        fh.write(data)
+
+    amap = parse_answer_lines(extract_lines_any(apath))
+    if not amap:
+        raise HTTPException(400, "答案文件里没解析出答案（支持：整段答案表 `1-5 ABCDA`、"
+                                 "逐题 `答案：A`、解析体 `故正确答案为A`）")
+
+    rows = (db.query(PaperQuestionRelation, QuestionBank)
+            .join(QuestionBank, QuestionBank.question_id == PaperQuestionRelation.question_id)
+            .filter(PaperQuestionRelation.paper_id == paper.paper_id)
+            .order_by(PaperQuestionRelation.question_order.asc())
+            .all())
+    changed = 0
+    for idx, (rel, qb) in enumerate(rows, start=1):
+        ans = amap.get(idx) or amap.get(int(getattr(qb, "question_number", 0) or 0))
+        if ans and (qb.answer or "").upper() != ans:
+            qb.answer = ans
+            changed += 1
+
+    # ---- D84-A：重新解析留档题本，把卷里缺的题补进来 ----
+    appended = 0
+    missing_in_bank = 0
+    source_file = _primary_material_file(db, material_id)
+    parsed_all = []
+    if source_file is not None:
+        try:
+            from ....services import material_files as _files
+
+            qpath = str(_files.resolve_abs_path(source_file))
+            parsed_all, _stats = _split_questions_safe(qpath)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[materials] 补题时读不到原始题本 material=%s: %s", material_id, e)
+            parsed_all = []
+    if parsed_all:
+        existing_stems = {_stem_key(getattr(qb, "question_content", "")) for _r, qb in rows}
+        order = max([int(getattr(r, "question_order", 0) or 0) for r, _q in rows] or [0])
+        for q in parsed_all:
+            key = _stem_key(q.get("stem") or "")
+            if not key or key in existing_stems:
+                continue
+            missing_in_bank += 1
+            if not append_missing:
+                continue
+            ans = (q.get("answer") or amap.get(int(q.get("index") or 0)) or "").strip().upper()[:10]
+            if not ans:
+                continue                       # 这次答案也没覆盖到它，先不动
+            order += 1
+            qb = QuestionBank(
+                subject_id=paper.subject_id, type_id=1,
+                question_content=(q["stem"] or "")[:2000],
+                options=_json_mod.dumps(
+                    [{"key": o.get("label"), "value": o.get("text")} for o in (q.get("options") or [])],
+                    ensure_ascii=False),
+                answer=ans, answer_analysis=(q.get("explanation") or None),
+                difficulty=3, score=1, status=1, audit_status=1,
+                creator_id=current_user.user_id, question_number=order,
+            )
+            db.add(qb)
+            db.flush()
+            db.add(PaperQuestionRelation(paper_id=paper.paper_id, question_id=qb.question_id,
+                                         question_order=order, question_score=1))
+            existing_stems.add(key)
+            appended += 1
+    if appended:
+        # autoflush=False（core/database.py），不 flush 的话 count 看不到刚 add 的关系行
+        db.flush()
+        total = db.query(PaperQuestionRelation).filter(
+            PaperQuestionRelation.paper_id == paper.paper_id).count()
+        paper.question_count = total
+        paper.total_score = float(total)
+
+    paper.exam_open = 1
+    _audit(db, current_user, "paper_answers", f"material:{material_id}",
+           f"更新 {changed} 题 / 补题 {appended} 题")
+    db.commit()
+
+    if appended:
+        note = (f"已更新 {changed} 题答案，补建 {appended} 题，"
+                f"现在共 {paper.question_count} 题（卷面 {paper.total_score:g} 分）")
+    elif missing_in_bank and not append_missing:
+        note = (f"已更新 {changed} 题答案；题本里还有 {missing_in_bank} 题没进卷"
+                "（当初缺答案），可以点「补建」把它们补进来")
+    elif missing_in_bank:
+        note = f"已更新 {changed} 题答案；还有 {missing_in_bank} 题在这份答案里也没有，未补建"
+    else:
+        note = f"已更新 {changed} 题答案，可以重新考试了"
+    return {"ok": True, "material_id": material_id, "paper_id": paper.paper_id,
+            "parsed": len(amap), "changed": changed, "appended": appended,
+            "missing_in_bank": missing_in_bank,
+            "total_questions": paper.question_count, "total_score": paper.total_score,
+            "note": note}
+
+
+def _primary_material_file(db: Session, material_id: int):
+    """取资料的主原件行（补题要重新解析它）。"""
+    from ....models.models import MaterialFile
+
+    return (db.query(MaterialFile)
+            .filter(MaterialFile.material_id == material_id)
+            .order_by(MaterialFile.file_id.asc())
+            .first())
+
+
+def _split_questions_safe(path: str):
+    """解析题本文件 → (questions, stats)；异常由调用方兜（补题失败不应让改答案整体失败）。"""
+    from ....services.paper_docx_parser import extract_lines_any, split_questions
+
+    return split_questions(extract_lines_any(path))
+
+
+def _stem_key(text: str) -> str:
+    """题干判重用的归一化：去掉全部空白（题本解析出的空格/换行不稳定）。"""
+    return "".join((text or "").split())[:200]
+

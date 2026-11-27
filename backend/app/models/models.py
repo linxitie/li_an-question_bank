@@ -1664,6 +1664,8 @@ class StudyMaterial(Base):
     # 列表里"我的专属资料"不用再 join 或扫 creator_id。
     owner_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=True, index=True,
                       comment="归属人(私有资料): 默认等于 creator_id")
+    # 需求3（2026-11-26）：删除进回收站，7 天后自动清理（status=-1 + deleted_at 非空）
+    deleted_at = Column(DateTime, nullable=True, comment="删除时间(回收站)；超过 7 天清理")
 
     __table_args__ = (
         Index("idx_subject_type", subject, type),
@@ -3482,3 +3484,29 @@ class StudyPlanSnapshot(Base):
     __table_args__ = (
         Index("idx_snapshot_user_plan", user_id, plan_id, version),
     )
+
+
+class MaterialParseJob(Base):
+    """docx 试卷解析任务（T68 / B1，2026-11-26）
+
+    为什么要单独一张表：解析是"上传 → 解析 → 预览确认 → 入库"的多步流程，
+    草稿（draft_json）必须落库，否则刷新页面/换设备就要重传；
+    也便于失败重试与统计（多少题、多少题缺答案）。
+    """
+    __tablename__ = "material_parse_job"
+
+    job_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    uploader_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, index=True)
+    subject = Column(String(20), nullable=False, comment="xingce/shenlun/gongzhuan")
+    material_id = Column(Integer, ForeignKey("study_material.material_id"), nullable=True,
+                         comment="确认后关联的资料")
+    paper_id = Column(BigInteger, nullable=True, comment="确认后建出的 exam_paper")
+    file_name = Column(String(255), comment="题本文件名")
+    answer_file_name = Column(String(255), comment="答案文件名（可选，配对上传）")
+    status = Column(String(16), default="parsing", comment="parsing/ready/confirmed/failed")
+    question_count = Column(Integer, default=0)
+    answer_count = Column(Integer, default=0)
+    draft_json = Column(Text, comment="解析出的题目草稿（JSON 数组）")
+    error = Column(String(500))
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)

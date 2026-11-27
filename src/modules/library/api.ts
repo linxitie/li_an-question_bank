@@ -1427,6 +1427,15 @@ export interface PrivateUploadResult {
   visibility: string;
   note?: string;
   file?: { file_id: number; file_name: string; size_label?: string };
+  /** 试卷用途=exam 时的建卷结果；dropped = 因缺答案没收录的题数 */
+  paper?: {
+    paper_id?: number | null;
+    paper_code?: string | null;
+    question_count?: number;
+    parsed_total?: number;
+    dropped?: number;
+    error?: string;
+  } | null;
 }
 
 /** 上传一份私有资料：后端落到 `visibility=private`，只有自己能看到 */
@@ -1438,9 +1447,8 @@ export async function uploadPrivateMaterial(params: {
   category?: string;
   /** D34：试卷用途 —— exam=考试试卷（建卷可真考）/ material=资料试卷（只留档） */
   paperKind?: 'exam' | 'material';
-  /** D35：考试试卷的开考/结束时间（datetime-local 字符串，可空） */
-  examOpenAt?: string;
-  examCloseAt?: string;
+  /** 需求2：考试试卷必须上传答案文件（docx/pdf），后端解析后直接建卷 */
+  answerFile?: File;
 }): Promise<PrivateUploadResult> {
   const form = new FormData();
   form.append('file', params.file, params.file.name);
@@ -1449,8 +1457,7 @@ export async function uploadPrivateMaterial(params: {
   if (params.title) form.append('title', params.title);
   if (params.category) form.append('category', params.category);
   if (params.paperKind) form.append('paper_kind', params.paperKind);
-  if (params.examOpenAt) form.append('exam_open_at', params.examOpenAt);
-  if (params.examCloseAt) form.append('exam_close_at', params.examCloseAt);
+  if (params.answerFile) form.append('answer_file', params.answerFile, params.answerFile.name);
   const res = await libraryClient.request<PrivateUploadResult>({
     url: '/api/materials/my/files',
     method: 'POST',

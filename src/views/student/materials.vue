@@ -15,7 +15,15 @@
         <div class="mp-upload-row">
           <!-- 2026-11-25（用户要求）：学生端上传与管理端**同款两个入口**，只进自己的资料库 -->
           <button class="mp-upload" type="button" @click="batchOpen = true">＋ 上传资料</button>
+          <!-- 需求1（2026-11-26）：恢复"逐张创建卡片"独立入口（Excel 批量之外的单张路径，支持配图） -->
+          <button class="mp-upload mp-upload--ghost" type="button" @click="createCardOpen = true">＋ 创建卡片</button>
           <button class="mp-upload mp-upload--ghost" type="button" @click="cardImportOpen = true">批量导入卡片</button>
+          <!-- T72'：docx 题本 → 解析 → 逐题确认 → 建卷（可考），与老师端同一弹窗 -->
+          <button class="mp-upload mp-upload--ghost" type="button" @click="parseOpen = true">解析试卷建卷</button>
+          <!-- 需求3：回收站（删除的资料保留 7 天） -->
+          <button class="mp-upload mp-upload--ghost" type="button" @click="openRecycle">回收站</button>
+          <!-- T64：考试情况入口（学生看板） -->
+          <button class="mp-upload mp-upload--ghost" type="button" @click="go('/student/exam-report')">考试情况</button>
           <MaterialFormatHelp
             label="上传格式说明"
             title="上传资料 / 导入卡片说明"
@@ -132,16 +140,31 @@
             <p class="mp-card-meta">
               {{ it.has_files ? `共 ${it.file_count} 份原件` : '暂无原件' }}
             </p>
-            <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap">
-              <button class="mp-upload" style="padding: 6px 14px; font-size: 12.5px" type="button" @click="openAny(it)">
-                打开
-              </button>
+            <div class="mp-ops">
+              <button class="mp-upload" type="button" @click="openAny(it)">打开</button>
+              <!-- 需求2（2026-11-26）：学生自建的考试试卷要有真的"进入考试"入口 -->
               <button
+                v-if="it.type === 'paper' && it.paper && it.paper.exam_paper_id"
                 class="mp-upload mp-upload--ghost"
-                style="padding: 6px 14px; font-size: 12.5px"
                 type="button"
-                @click="openAdminPreview(it)"
-              >预览</button>
+                @click="enterMyExam(it)"
+              >进入考试</button>
+              <button class="mp-upload mp-upload--ghost" type="button" @click="openAdminPreview(it)">
+                预览
+              </button>
+              <!-- 需求4：考试试卷可重传答案 -->
+              <button
+                v-if="it.type === 'paper' && it.paper && it.paper.exam_paper_id"
+                class="mp-upload mp-upload--ghost"
+                type="button"
+                @click="pickAnswers(it)"
+              >改答案</button>
+              <!-- 需求3：删除进回收站 -->
+              <button
+                class="mp-upload mp-upload--ghost mp-upload--danger"
+                type="button"
+                @click="removeMine(it)"
+              >删除</button>
             </div>
           </article>
         </div>
@@ -157,20 +180,14 @@
             <div class="mp-card-top"><span class="mp-tag">{{ typeLabel(it.type) }}</span></div>
             <h3 :title="it.title">{{ it.title }}</h3>
             <p class="mp-card-meta">{{ it.has_files ? `共 ${it.file_count} 份原件` : '暂无原件' }}</p>
-            <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap">
-              <button class="mp-upload" style="padding: 6px 14px; font-size: 12.5px" type="button" @click="openAny(it)">
-                打开
+            <div class="mp-ops">
+              <button class="mp-upload" type="button" @click="openAny(it)">打开</button>
+              <button class="mp-upload mp-upload--ghost" type="button" @click="openAdminPreview(it)">
+                预览
               </button>
-              <button
-                class="mp-upload mp-upload--ghost"
-                style="padding: 6px 14px; font-size: 12.5px"
-                type="button"
-                @click="openAdminPreview(it)"
-              >预览</button>
               <button
                 v-if="it.exam_paper_id && it.exam_open"
                 class="mp-upload mp-upload--ghost"
-                style="padding: 6px 14px; font-size: 12.5px"
                 type="button"
                 @click="enterExam(it)"
               >{{ examLabel(it) }}</button>
@@ -418,6 +435,50 @@
     />
 
     <!-- 2026-11-25（用户要求）：学生端只保留「上传资料」「批量导入卡片」两个入口 -->
+    <input ref="answerInput" type="file" accept=".docx,.pdf" hidden @change="onAnswerPicked" />
+    <CardCreateForm
+      :open="createCardOpen"
+      :subject="subject"
+      @close="createCardOpen = false"
+      @saved="onCardCreated"
+    />
+    <!-- 需求3：回收站（7 天自动清理） -->
+    <Teleport to="body">
+      <div v-if="recycleOpen" class="rc-mask" @click.self="recycleOpen = false">
+        <section class="rc">
+          <header class="rc-hd">
+            <div>
+              <b>回收站</b>
+              <span class="rc-sub">删除的资料保留 {{ recycleKeepDays }} 天，到期自动清理</span>
+            </div>
+            <button class="rc-x" type="button" @click="recycleOpen = false">✕</button>
+          </header>
+          <div class="rc-bd">
+            <p v-if="recycleLoading" class="rc-state">加载中…</p>
+            <p v-else-if="!recycleItems.length" class="rc-state">回收站是空的</p>
+            <ul v-else class="rc-list">
+              <li v-for="it in recycleItems" :key="it.id" class="rc-item">
+                <div class="rc-item__main">
+                  <b :title="it.title">{{ it.title }}</b>
+                  <span class="rc-item__meta">{{ fmtDeleted(it.deleted_at) }} 删除 · 还剩 {{ it.days_left }} 天</span>
+                </div>
+                <button class="rc-btn" type="button" @click="restoreMine(it)">恢复</button>
+              </li>
+            </ul>
+          </div>
+          <footer class="rc-ft">
+            <button class="rc-btn rc-btn--primary" type="button" @click="recycleOpen = false">返回</button>
+          </footer>
+        </section>
+      </div>
+    </Teleport>
+
+    <PaperParseDialog
+      :open="parseOpen"
+      :subject="subject"
+      @close="parseOpen = false"
+      @done="onPaperBuilt"
+    />
     <PrivateBatchUpload
       :open="batchOpen"
       :subject="subject"
@@ -448,7 +509,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   downloadMaterialFile,
   fetchLibraryDetail,
@@ -464,6 +525,8 @@ import {
 } from '@/modules/library/api';
 import MaterialFormatHelp from '@/components/materials/MaterialFormatHelp.vue';
 import PrivateBatchUpload from '@/components/materials/PrivateBatchUpload.vue';
+import PaperParseDialog from '@/components/materials/PaperParseDialog.vue';
+import CardCreateForm from '@/components/materials/CardCreateForm.vue';
 import MaterialPreviewDrawer from '@/components/admin/MaterialPreviewDrawer.vue';
 import MyCardImportDialog from '@/components/materials/MyCardImportDialog.vue';
 import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
@@ -525,6 +588,13 @@ function openAny(it: LibraryMaterial): void {
     return;
   }
   void openReader(it);
+}
+
+/** 需求2：进自己的私有考试卷（有 exam_paper_id 才显示按钮） */
+function enterMyExam(it: LibraryMaterial): void {
+  const pid = (it.paper as { exam_paper_id?: number | null } | null | undefined)?.exam_paper_id;
+  if (!pid) return;
+  void router.push(`/paper-answer?paper_id=${pid}`);
 }
 
 /** D36：分享给我的试卷若已建卷且在时间窗内 → 直接进考试（paper-answer 复用考试页） */
@@ -591,6 +661,17 @@ function toggleFold(key: string) {
 /** 单张建卡弹窗（2026-11-25）：与建卡页 Tab① 共用 CardCreateForm */
 /* ---------------- 专属资料库（2026-11-25） ---------------- */
 const batchOpen = ref(false);
+/* T72'：解析试卷建卷 */
+const parseOpen = ref(false);
+/* 需求1：逐张创建卡片（单张 + 配图） */
+const createCardOpen = ref(false);
+/* 需求3/4：回收站 + 改答案 */
+const recycleOpen = ref(false);
+const recycleLoading = ref(false);
+const recycleKeepDays = ref(7);
+const recycleItems = ref<Array<{ id: number; title: string; deleted_at: string; days_left: number }>>([]);
+const answerInput = ref<HTMLInputElement | null>(null);
+const answeringId = ref<number | null>(null);
 const cardImportOpen = ref(false);
 const mineItems = ref<LibraryMaterial[]>([]);
 const sharedItems = ref<LibraryMaterial[]>([]);
@@ -612,6 +693,135 @@ async function loadMineAndShared(): Promise<void> {
   } catch (e) {
     console.warn('[Materials] 专属/分享加载失败', e);
   }
+}
+
+/* ---------------- 需求3：删除 / 回收站 ---------------- */
+async function removeMine(it: LibraryMaterial): Promise<void> {
+  try {
+    const res = await fetch(`/api/materials/my/${it.id}`, { method: 'DELETE', headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.detail || `删除失败（${res.status}）`);
+    ElMessage.success(data?.note || '已移入回收站（7 天后自动清理）');
+    await loadMineAndShared();
+    await loadAll();
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '删除失败');
+  }
+}
+
+function fmtDeleted(v?: string | null): string {
+  // 后端给的是带 +08:00 的 ISO；回收站里显示成「11-26 16:12」即可
+  if (!v) return '较早';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+async function openRecycle(): Promise<void> {
+  recycleOpen.value = true;
+  recycleLoading.value = true;
+  try {
+    const res = await fetch('/api/materials/my/recycle', { headers: authHeaders() });
+    const data = await res.json();
+    recycleKeepDays.value = data?.keep_days ?? 7;
+    recycleItems.value = data?.items || [];
+  } catch {
+    recycleItems.value = [];
+  } finally {
+    recycleLoading.value = false;
+  }
+}
+
+async function restoreMine(it: { id: number; title: string }): Promise<void> {
+  try {
+    const res = await fetch(`/api/materials/my/${it.id}/restore`, { method: 'POST', headers: authHeaders() });
+    if (!res.ok) throw new Error('恢复失败');
+    ElMessage.success('已恢复');
+    recycleItems.value = recycleItems.value.filter((x) => x.id !== it.id);
+    await loadMineAndShared();
+    await loadAll();
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '恢复失败');
+  }
+}
+
+/* ---------------- 需求4：改答案（重传答案文件） ---------------- */
+function authHeaders(): Record<string, string> {
+  try {
+    const st = JSON.parse(localStorage.getItem('__VTJ_AUTH_STATE__') || 'null');
+    return st?.token ? { Authorization: `Bearer ${st.token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+function pickAnswers(it: LibraryMaterial): void {
+  answeringId.value = it.id;
+  answerInput.value?.click();
+}
+
+async function onAnswerPicked(e: Event): Promise<void> {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  const mid = answeringId.value;
+  (e.target as HTMLInputElement).value = '';
+  if (!f || !mid) return;
+  try {
+    const data = await postAnswers(mid, f, false);
+    ElMessage.success(data?.note || `已更新 ${data?.changed ?? 0} 题答案`);
+    // D84-A：题本里有、卷里缺的题（当初缺答案没收录）——问一句要不要用这份答案补建
+    const missing = Number(data?.missing_in_bank || 0);
+    if (missing > 0) {
+      try {
+        await ElMessageBox.confirm(
+          `题本里还有 ${missing} 题没进卷（当初缺答案）。这份答案能覆盖它们，要补建进卷吗？`,
+          '补建缺答案的题',
+          { confirmButtonText: '补建', cancelButtonText: '先不补', type: 'warning' }
+        );
+      } catch {
+        return;            // 用户选择"先不补"
+      }
+      const done = await postAnswers(mid, f, true);
+      ElMessage.success(done?.note || `已补建 ${done?.appended ?? 0} 题`);
+      await loadMineAndShared();
+      await loadAll();
+    }
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '更新失败');
+  }
+}
+
+async function postAnswers(
+  mid: number,
+  file: File,
+  appendMissing: boolean
+): Promise<Record<string, any>> {
+  const form = new FormData();
+  form.append('answer_file', file, file.name);
+  if (appendMissing) form.append('append_missing', 'true');
+  const res = await fetch(`/api/materials/my/paper/${mid}/answers`, {
+    method: 'POST', headers: authHeaders(), body: form
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.detail || `更新失败（${res.status}）`);
+  return data;
+}
+
+async function onCardCreated(payload: Record<string, unknown>): Promise<void> {
+  createCardOpen.value = false;
+  ElMessage.success('卡片已创建，可在「我的专属资料」里看到');
+  if (payload?.subject && payload.subject !== subject.value) {
+    await router.replace({ path: route.path, query: { ...route.query, subject: String(payload.subject) } });
+  }
+  await loadMineAndShared();
+  await loadAll();
+}
+
+async function onPaperBuilt(payload: { count: number }): Promise<void> {
+  // 弹窗自己留在第 3 步显示成功态，这里只刷新列表
+  await loadMineAndShared();
+  await loadAll();
+  ElMessage.success(`已建卷（${payload.count} 题），可以在「我的专属资料」里进入考试`);
 }
 
 async function onPrivateUploaded(): Promise<void> {
@@ -1565,6 +1775,78 @@ onMounted(loadAll);
   background: #fff;
   box-shadow: 0 4px 12px rgba(26, 43, 95, 0.12);
 }
+/* 2026-11-26 需求3：删除按钮——红色描边，和"进入考试/改答案"区分开 */
+.mp-upload--danger {
+  color: #b3261e;
+  border-color: #f0b8ae;
+}
+.mp-upload--danger:hover {
+  box-shadow: 0 4px 12px rgba(179, 38, 30, 0.16);
+}
+/* 2026-11-26 需求2/3/4：私有试卷卡最多 5 个按钮（打开/进入考试/预览/改答案/删除），
+   统一收紧内边距，保证 1440 宽四列时一行放得下，不再折行。 */
+.mp-ops {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.mp-ops .mp-upload {
+  padding: 5px 9px;
+  font-size: 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+/* 需求3：回收站弹层 */
+.rc-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(16, 22, 34, 0.45);
+}
+.rc {
+  width: min(620px, 96vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+  overflow: hidden;
+}
+.rc-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--app-line, #e6eaf2);
+}
+.rc-hd b { font-size: 15px; color: var(--app-brand, #1a2b5f); }
+.rc-sub { margin-left: 10px; font-size: 11.5px; color: #8896ab; }
+.rc-x { border: 0; background: none; font-size: 15px; color: #6b7387; cursor: pointer; }
+.rc-bd { padding: 10px 18px; overflow: auto; }
+.rc-state { padding: 26px 0; text-align: center; font-size: 12.5px; color: #8896ab; }
+.rc-list { list-style: none; margin: 0; padding: 0; }
+.rc-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-line, #e6eaf2);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+.rc-item__main { flex: 1; min-width: 0; }
+.rc-item__main b { display: block; font-size: 13px; color: #1a2030; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-item__meta { font-size: 11.5px; color: #8896ab; }
+.rc-ft { padding: 12px 18px 16px; border-top: 1px solid var(--app-line, #e6eaf2); display: flex; justify-content: flex-end; }
+.rc-btn { height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--app-line, #e6eaf2); background: #fff; color: #41506a; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.rc-btn--primary { background: var(--app-brand, #1a2b5f); border-color: var(--app-brand, #1a2b5f); color: #fff; }
+
 /* 2026-11-25（专属资料库）：私有分区标记 */
 .mp-private__badge {
   margin-left: 8px;

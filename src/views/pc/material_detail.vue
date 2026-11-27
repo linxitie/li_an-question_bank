@@ -199,13 +199,24 @@ const layerStyle = (i: number) => {
   };
 };
 
+function authHeader(): Record<string, string> {
+  try {
+    const st = JSON.parse(localStorage.getItem('__VTJ_AUTH_STATE__') || 'null');
+    return st?.token ? { Authorization: `Bearer ${st.token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 const load = async () => {
   loading.value = true;
   flipped.value = false;
   index.value = 0;
   try {
     const qs = new URLSearchParams({ subject: subject.value, type: 'card' });
-    const resp = await fetch(`/api/materials?${qs.toString()}`);
+    // 需求1（2026-11-26）：这里原来不带鉴权头 → 服务端按"游客"只返回公共卡片，
+    // 学生自己创建的私有卡片就永远进不了"本科目其他卡片"。带上 token 后列表=公共∪自己的∪分享给我的。
+    const resp = await fetch(`/api/materials?${qs.toString()}`, { headers: authHeader() });
     const data = await resp.json();
     cards.value = (data.items || []) as Card[];
     const id = Number(route.query.id || 0);

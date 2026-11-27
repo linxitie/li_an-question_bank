@@ -191,6 +191,13 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['student', 'teacher', 'admin'] }
   },
   {
+    // T64（2026-11-26）：学生「考试情况」看板（手写页，接 /api/exams/my-report）
+    path: '/student/exam-report',
+    name: 'StudentExamReport',
+    component: () => import('@/views/student/pc/exam_report.vue'),
+    meta: { roles: ['student', 'teacher', 'admin'], title: '考试情况' }
+  },
+  {
     // M3.5（2026-11-05）：我的知识图谱（手写页，不改 .vtj 模板）
     path: '/student/knowledge/graph',
     name: 'StudentKnowledgeGraph',

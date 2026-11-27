@@ -192,7 +192,10 @@ export default createViteConfig({
         clientPort: DEV_PORT,
       },
       watch: {
-        ignored: ['**/.worktrees/**', '**/backend/**'],
+        // 2026-11-25：编辑器/工具用「临时目录 + 原子改名」写文件，OneDrive 下 watcher 可能撞上
+        // 已被占用/已消失的临时文件并抛 EBUSY，直接把 dev server 打挂（实测踩到一次）。
+        // 这里把临时产物整体忽略掉，只监听真正落地的源文件。
+        ignored: ['**/.worktrees/**', '**/backend/**', '**/.*.tmpdir/**', '**/*.tmp', '**/*.tmpdir/**'],
       },
       fs: {
         deny: [

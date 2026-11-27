@@ -284,6 +284,12 @@
             </td>
             <td class="mm-ops">
               <a class="mm-op" @click="openPreview(row)">预览</a>
+                 <a
+                   v-if="row.type === 'paper'"
+                   class="mm-op"
+                   title="这份卷的考试情况：成绩分布 / 耗时分布 / 排名 / 及格率（多次交卷取最高分）"
+                   @click="openExamStat(row)"
+                 >考试情况</a>
               <template v-if="row.status === -1">
                 <a class="mm-op is-restore" @click="restore(row)">恢复</a>
               </template>
@@ -476,6 +482,89 @@
       @applied="onAnswerApplied"
     />
   </div>
+
+    <!-- T66：考试情况看板（试卷类） -->
+    <Teleport to="body">
+      <div v-if="examStatOpen" class="es-mask" @click.self="examStatOpen = false">
+        <section class="es">
+          <header class="es-hd">
+            <div>
+              <b>考试情况 · {{ examStat?.material_title || '' }}</b>
+              <p class="es-sub">
+                及格线 {{ examStat?.pass_line ?? '—' }} 分（卷面 {{ examStat?.total_score ?? '—' }} × 60%）
+                · 同一学生多次交卷取最高分
+              </p>
+            </div>
+            <button class="es-x" type="button" @click="examStatOpen = false">✕</button>
+          </header>
+
+          <div v-if="examStatLoading" class="es-state">加载中…</div>
+          <div v-else-if="!examStat" class="es-state">没有数据</div>
+          <div v-else class="es-bd">
+            <div class="es-kpis">
+              <div class="es-kpi"><b>{{ examStat.total_students }}</b><span>参考人数</span></div>
+              <div class="es-kpi"><b>{{ examStat.submitted }}</b><span>交卷次数</span></div>
+              <div class="es-kpi"><b>{{ examStat.summary.avg }}</b><span>平均分</span></div>
+              <div class="es-kpi"><b>{{ examStat.summary.max }}</b><span>最高分</span></div>
+              <div class="es-kpi"><b>{{ examStat.summary.pass_count }}</b><span>及格人数（{{ examStat.summary.pass_rate }}%）</span></div>
+            </div>
+
+            <div class="es-row2">
+              <div class="es-card">
+                <h3>成绩分布</h3>
+                <p class="es-card__sub">按最高分统计</p>
+                <div class="es-bars">
+                  <div v-for="d in examStat.distribution" :key="d.label" class="es-bar">
+                    <span class="es-bar__lab">{{ d.label }}</span>
+                    <div class="es-bar__track">
+                      <div class="es-bar__fill" :style="{ width: pct(d.count, maxOf(examStat.distribution)) + '%' }" />
+                    </div>
+                    <span class="es-bar__num">{{ d.count }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="es-card">
+                <h3>耗时分布</h3>
+                <p class="es-card__sub">按累计作答时长分段</p>
+                <div class="es-bars">
+                  <div v-for="d in examStat.cost_distribution" :key="d.label" class="es-bar">
+                    <span class="es-bar__lab">{{ d.label }}</span>
+                    <div class="es-bar__track">
+                      <div class="es-bar__fill is-warn" :style="{ width: pct(d.count, maxOf(examStat.cost_distribution)) + '%' }" />
+                    </div>
+                    <span class="es-bar__num">{{ d.count }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="es-card">
+              <h3>成绩排名</h3>
+              <p class="es-card__sub">
+                共 {{ examStat.total_students }} 人 · 显示前 {{ examStat.ranking.length }}；「次数」= 提交次数，分数取最高
+              </p>
+              <table class="es-table">
+                <thead>
+                  <tr><th>#</th><th>学生</th><th>班级</th><th>最高分</th><th>次数</th><th>累计耗时</th><th>最近交卷</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in examStat.ranking" :key="r.user_id">
+                    <td>{{ r.rank }}</td>
+                    <td class="es-name">{{ r.name }}</td>
+                    <td>{{ r.class_name }}</td>
+                    <td><b>{{ r.best }}</b> 分</td>
+                    <td>{{ r.attempts }}</td>
+                    <td>{{ r.minutes }} 分钟</td>
+                    <td>{{ r.last_submitted_at || '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="es-foot">{{ examStat.note }}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -572,6 +661,50 @@ const subjectLabel = (s: string): string => SUBJECT_LABEL[s] || s;
 /** 列表行的一致性标记（纯函数；非试卷/未建卷/ENDED 返回空） */
 function driftOf(row: AdminMaterialListItem): DriftResult {
   return paperDrift(row);
+}
+
+/* T66：考试情况看板（试卷类） */
+const examStatOpen = ref(false);
+const examStatLoading = ref(false);
+interface ExamStatRank {
+  user_id: number; rank: number; name: string; class_name: string;
+  best: number; attempts: number; minutes: number; last_submitted_at: string | null;
+}
+interface ExamStatData {
+  material_title: string; pass_line: number; total_score: number;
+  total_students: number; submitted: number;
+  summary: { avg: number; max: number; pass_count: number; pass_rate: number };
+  distribution: Array<{ label: string; count: number }>;
+  cost_distribution: Array<{ label: string; count: number }>;
+  ranking: ExamStatRank[];
+  note: string;
+}
+const examStat = ref<ExamStatData | null>(null);
+
+const maxOf = (arr: Array<{ count: number }>) => Math.max(1, ...(arr || []).map((x) => x.count));
+const pct = (n: number, max: number) => Math.round((Number(n || 0) / Math.max(1, max)) * 100);
+
+function authHeader(): Record<string, string> {
+  try {
+    const st = JSON.parse(localStorage.getItem('__VTJ_AUTH_STATE__') || 'null');
+    return st?.token ? { Authorization: `Bearer ${st.token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+async function openExamStat(row: { id: number }): Promise<void> {
+  examStatOpen.value = true;
+  examStatLoading.value = true;
+  examStat.value = null;
+  try {
+    const res = await fetch(`/api/materials/admin/${row.id}/exam-stat`, { headers: authHeader() });
+    examStat.value = res.ok ? ((await res.json()) as ExamStatData) : null;
+  } catch {
+    examStat.value = null;
+  } finally {
+    examStatLoading.value = false;
+  }
 }
 
 const loading = ref(false);
@@ -1315,6 +1448,58 @@ onMounted(reload);
 </script>
 
 <style scoped>
+.mm-link-x { display: none; }
+.es-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6vh 16px;
+  background: rgba(15, 23, 42, 0.45);
+}
+.es {
+  width: min(1080px, 96vw);
+  max-height: 86vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+}
+.es-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--adm-line, #e6eaf2);
+}
+.es-hd b { font-size: 16px; color: var(--adm-brand, #1a2b5f); }
+.es-sub { margin: 4px 0 0; font-size: 12px; color: var(--adm-text-sub, #5f6b80); }
+.es-x { border: 0; background: none; font-size: 16px; color: #6b7387; cursor: pointer; }
+.es-state { padding: 40px 0; text-align: center; font-size: 13px; color: #5f6b80; }
+.es-bd { padding: 16px 20px 22px; }
+.es-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px; }
+.es-kpi { border: 1px solid var(--adm-line, #e6eaf2); border-radius: 12px; padding: 12px 14px; }
+.es-kpi b { display: block; font-size: 21px; color: var(--adm-brand, #1a2b5f); }
+.es-kpi span { font-size: 11.5px; color: #5f6b80; }
+.es-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.es-card { border: 1px solid var(--adm-line, #e6eaf2); border-radius: 12px; padding: 14px 16px 16px; }
+.es-card h3 { margin: 0 0 4px; font-size: 13.5px; color: #2b3244; }
+.es-card__sub { margin: 0 0 12px; font-size: 11.5px; color: #8896ab; }
+.es-bars { display: flex; flex-direction: column; gap: 9px; }
+.es-bar { display: grid; grid-template-columns: 64px 1fr 34px; align-items: center; gap: 8px; font-size: 12px; }
+.es-bar__lab { color: #5f6b80; }
+.es-bar__track { height: 9px; background: #eef1f7; border-radius: 999px; overflow: hidden; }
+.es-bar__fill { height: 100%; background: #2c58be; border-radius: 999px; }
+.es-bar__fill.is-warn { background: #f59e0b; }
+.es-bar__num { text-align: right; color: #5f6b80; }
+.es-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.es-table th, .es-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #eef1f7; }
+.es-table th { background: #f7f9fc; color: #5f6b80; font-size: 11.5px; font-weight: 600; }
+.es-name { font-weight: 600; color: #1a2030; }
+.es-foot { margin: 10px 0 0; font-size: 11.5px; color: #8896ab; }
+
 .mm-page {
   padding: var(--adm-s5) var(--adm-s6) var(--adm-s6);
   background: var(--adm-bg);

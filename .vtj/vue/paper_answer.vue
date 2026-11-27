@@ -351,12 +351,23 @@ export default defineComponent({
     },
 
     // 选项解析（4种格式兼容）
+    // 2026-11-26：模板里已经用 `state.optionLabels[oidx]` 渲染了 "A."，
+    // 这里**必须只返回选项正文**，否则界面会显示成 "A. A. 宪法"（真实卷实测）。
+    // 兼容历史数据里选项正文自带 "A．/A、/A." 前缀的情况，一并剥掉。
+    _optionText(raw) {
+      var s = raw == null ? '' : String(raw);
+      // 去掉开头自带的选项序号：A. / A．/ A、/ A) / A：，最多剥一层
+      s = s.replace(/^\s*[A-Ha-h]\s*[.．、:：)）]\s*/, '');
+      return s.trim();
+    },
+
     parseOptions(raw) {
+      var self = this;
       if (!raw) return ['(暂无选项)'];
       if (Array.isArray(raw) && raw.length > 0) {
         return raw.map(function(o) {
-          if (typeof o === 'string') return o;
-          return (o.key || '') + '. ' + (o.value || o.text || '');
+          if (typeof o === 'string') return self._optionText(o);
+          return self._optionText(o.value || o.text || '');
         });
       }
       if (typeof raw === 'string') {
@@ -366,8 +377,8 @@ export default defineComponent({
         }
         if (Array.isArray(parsed)) {
           return parsed.map(function(o) {
-            if (typeof o === 'string') return o;
-            return (o.key || '') + '. ' + (o.value || o.text || '');
+            if (typeof o === 'string') return self._optionText(o);
+            return self._optionText(o.value || o.text || '');
           });
         }
       }

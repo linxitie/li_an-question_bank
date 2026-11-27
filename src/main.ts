@@ -31,6 +31,7 @@ import { installTabletMaterialsEntry } from './utils/tabletMaterialsEntry';  // 
 import { installAdminMaterialTypes } from './utils/adminMaterialTypes';  // 管理页「讲义/试卷」类型与统计卡（DOM 注入，A4 后删除）
 import { installAdminImportTypeFix } from './utils/adminImportTypeFix';  // 旧版导入向导：文档默认「作为讲义」（B3，B2 后删除）
 import { installQuestionSearchEntry } from './utils/questionSearchEntry';  // 题库检索面板（D22，DOM 注入）
+import { installExamResumeEntry } from './utils/examResumeEntry';  // 考试页暂退续考（T62，DOM 注入）
 
 // 注册全局图片重试函数（第9层防线）
 registerImageRetry();
@@ -147,6 +148,7 @@ onReady(async () => {
   installAdminImportTypeFix();
   // 题库检索（D22，2026-11-25）：题库两页在 `.vtj`，R3 禁改模板 → 运行时接管搜索框并弹检索面板
   installQuestionSearchEntry();
+installExamResumeEntry();
 });
 
 if (process.env.NODE_ENV === 'production') {

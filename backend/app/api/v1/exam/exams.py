@@ -263,12 +263,12 @@ async def start_exam(
     if not paper:
         raise HTTPException(status_code=404, detail="考试不存在或未发布")
 
-    # 检查是否在考试时间范围内
-    now = datetime.now()
-    if paper.start_time and now < paper.start_time:
-        raise HTTPException(status_code=400, detail="考试尚未开始")
-    if paper.end_time and now > paper.end_time:
-        raise HTTPException(status_code=400, detail="考试已结束")
+    # T65（2026-11-26）：统一时间窗判定（exam_open 开关 + exam_open_at/close_at，回落 start/end）。
+    # 之前这里只认 start_time/end_time，管理员后台设的"定时开关"实际不生效。
+    _block = _exam_window_reason(paper)
+    if _block:
+        raise HTTPException(status_code=400, detail=_block)
+    now = datetime.now()  # 建记录要用（原来这行在时间窗判断里，统一判定后单独给）
 
     # 未完成记录直接复用：刷新/重新进入时继续原考试，避免一次答题产生多条记录
     # （exam_record 历史库仍有 uk_paper_user 唯一约束时，重复 INSERT 会 500）
@@ -347,6 +347,12 @@ async def submit_answers(
 
     if not exam_record:
         raise HTTPException(status_code=404, detail="考试记录不存在")
+
+    # T63-a（2026-11-26）：交卷时把"首次开始→现在"的耗时落库（D61，与页面倒计时同口径）。
+    # 只填空值，不覆盖已有统计；历史记录不改，看板按 start_time/submit_time 回退算。
+    if not exam_record.duration_used and exam_record.start_time:
+        exam_record.duration_used = max(0, int((datetime.now() - exam_record.start_time).total_seconds() // 60))
+        db.flush()
 
     if exam_record.is_completed:
         raise HTTPException(status_code=400, detail="考试已提交，不能重复提交")
@@ -692,6 +698,14 @@ async def start_exam_new(
     """
     from ....services.exam_service import ExamService
     try:
+        # T63（2026-11-26）：交卷时把"首次开始→现在"的耗时落库（D61：与页面倒计时同口径）。
+        # 只在为空时写，避免覆盖服务端已有统计；历史记录不改，看板按 start_time/submit_time 回退算。
+        _rec = db.query(ExamRecord).filter(ExamRecord.record_id == exam_id,
+                                           ExamRecord.user_id == current_user.user_id).first()
+        if _rec is not None and not _rec.duration_used and _rec.start_time:
+            _delta = (datetime.now() - _rec.start_time).total_seconds()
+            _rec.duration_used = max(0, int(_delta // 60))
+            db.flush()
         result = ExamService.start_exam(db, paper_id, current_user.user_id, exam_type)
         return result
     except ValueError as e:
@@ -889,6 +903,32 @@ async def resume_exam_record(
 def _iso_or_none(dt):
     return dt.isoformat() if dt else None
 
+def _exam_window_reason(paper) -> str:
+    """T65：返回"为什么现在不能开考"，空串表示可以。
+
+    优先级：管理员开关 `exam_open=0` → 未到 `exam_open_at` → 已过 `exam_close_at`；
+    时间优先用 `exam_open_at/exam_close_at`（后台定时设置的就是这两列），
+    为空时回落到 `start_time/end_time`（老数据与教师建卷只填了这两个）。
+    """
+    if paper is None:
+        return "试卷不存在"
+    try:
+        if paper.exam_open is not None and int(paper.exam_open) == 0:
+            return "考试已关闭（管理员未开放）"
+    except (TypeError, ValueError):
+        pass
+    now = datetime.now()
+    open_at = getattr(paper, "exam_open_at", None) or getattr(paper, "start_time", None)
+    close_at = getattr(paper, "exam_close_at", None) or getattr(paper, "end_time", None)
+    if open_at and now < open_at:
+        return f"未到开考时间（{open_at:%m-%d %H:%M} 开考）"
+    if close_at and now > close_at:
+        return f"考试已结束（{close_at:%m-%d %H:%M} 截止）"
+    if getattr(paper, "paper_type", "") != "PUBLISHED":
+        return "试卷未发布"
+    return ""
+
+
 
 def _private_owner_of_paper(db: Session, paper: ExamPaper):
     """这份卷是不是某条**私有资料**的卷？是则返回 (material, owner_id)。"""
@@ -931,12 +971,9 @@ async def exam_session(
     in_window = True
     reason = ""
     if window_enforced:
-        if paper.paper_type != "PUBLISHED":
-            in_window, reason = False, "试卷未发布"
-        elif open_at and now < open_at:
-            in_window, reason = False, f"未到开考时间（{open_at:%m-%d %H:%M} 开考）"
-        elif close_at and now > close_at:
-            in_window, reason = False, f"考试已结束（{close_at:%m-%d %H:%M} 截止）"
+        # T65：与 start 端点共用同一判定，避免"session 说能进、start 报错"
+        reason = _exam_window_reason(paper)
+        in_window = not reason
 
     ongoing = record is not None and int(record.is_completed or 0) == 0
     finished = record is not None and int(record.is_completed or 0) == 1
@@ -949,14 +986,21 @@ async def exam_session(
 
     from . import contract
     questions = contract.question_total(db, paper)
-    ready = questions > 0
+    # D74：与 `POST /{paper_id}/start` 用同一个"能不能考"判定（题数 + 答案缺口），
+    # 否则 session 说 can_enter=True、点进去 start 却 400「还没有录入正确答案」。
+    _missing = contract.answer_gap(db, paper)
+    session_ready = contract.exam_ready(paper, questions=questions, answers_missing=_missing)
+    ready = questions > 0 and session_ready
 
     if ongoing:
         status = "ongoing"
         can_enter, reason = True, ""  # 进行中的卷不受时间窗影响（S2 口径：先允许交卷）
     elif not ready:
         status, can_enter = "blocked", False
-        reason = reason or "该卷暂无题目，暂不能进入考试"
+        if not reason:
+            reason = ("该卷暂无题目，暂不能进入考试" if questions <= 0
+                      else contract.exam_block_message(
+                          contract.exam_state(paper, questions=questions, answers_missing=_missing)))
     elif finished:
         # 已交过卷：允许再考（D44 允许多次提交，统计取最高分）
         status = "finished"
@@ -992,5 +1036,66 @@ async def exam_session(
         "attempts": db.query(ExamRecord).filter(
             ExamRecord.paper_id == paper_id,
             ExamRecord.user_id == current_user.user_id).count(),
+    }
+
+# ============================================================================
+# T63（2026-11-26）：学生「考试情况」数据源
+#   GET /api/exams/my-report
+# 口径（D44）：同一份卷多次交卷取**最高分**；耗时为每次作答的 duration_used 之和；
+# 曲线按交卷时间排；错题 TOP 走既有错题本接口（不在这里重复造）。
+# ============================================================================
+
+@router.get("/my-report", summary="我的考试情况（得分序列/每卷汇总）")
+async def my_exam_report(
+        current_user: SysUser = Depends(get_current_user),
+        db: Session = Depends(get_db)
+):
+    rows = (db.query(ExamRecord, ExamPaper)
+            .join(ExamPaper, ExamPaper.paper_id == ExamRecord.paper_id)
+            .filter(ExamRecord.user_id == current_user.user_id,
+                    ExamRecord.is_completed == 1)
+            .order_by(ExamRecord.submit_time.asc().nullslast(), ExamRecord.record_id.asc())
+            .all())
+
+    series = []
+    papers: dict[int, dict] = {}
+    total_minutes = 0
+    for rec, paper in rows:
+        score = float(rec.total_score or 0)
+        minutes = int(rec.duration_used or 0)
+        if not minutes and rec.start_time and rec.submit_time:
+            minutes = max(0, int((rec.submit_time - rec.start_time).total_seconds() // 60))
+        total_minutes += minutes
+        series.append({
+            "record_id": rec.record_id,
+            "paper_id": paper.paper_id,
+            "paper_name": paper.paper_name,
+            "score": round(score, 1),
+            "submitted_at": _iso_or_none(rec.submit_time),
+            "duration_minutes": minutes,
+        })
+        p = papers.setdefault(paper.paper_id, {
+            "paper_id": paper.paper_id, "paper_name": paper.paper_name,
+            "attempts": 0, "best_score": 0.0, "last_score": 0.0,
+            "last_submitted_at": None, "total_minutes": 0,
+        })
+        p["attempts"] += 1
+        p["best_score"] = max(p["best_score"], round(score, 1))
+        p["last_score"] = round(score, 1)
+        p["last_submitted_at"] = _iso_or_none(rec.submit_time)
+        p["total_minutes"] += minutes
+
+    best = max((x["score"] for x in series), default=0)
+    avg = round(sum(x["score"] for x in series) / len(series), 1) if series else 0
+    return {
+        "summary": {
+            "papers": len(papers),
+            "attempts": len(series),
+            "best_score": best,
+            "avg_score": avg,
+            "total_minutes": total_minutes,
+        },
+        "papers": sorted(papers.values(), key=lambda x: (x["last_submitted_at"] or ""), reverse=True),
+        "series": series,
     }
 
