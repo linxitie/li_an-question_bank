@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""E2E 门禁：把 `_run/` 下"自本周一（2026-11-23）以来所有新增功能"的验收脚本串起来跑。
+"""E2E 门禁：把"自本周一（2026-11-23）以来所有新增功能"的验收脚本串起来跑。
 
 为什么单独一层而不是塞进 L0–L7：
     L0–L7 是**静态/契约**门禁（红线、解析、匹配、API 契约、模块化、底座一致性），
@@ -14,7 +14,7 @@
 
 设计约束：
     · 每个脚本都必须自带"测试数据清理"（本仓库的约定），否则会污染体检基线；
-    · 脚本都在仓库根的 `_run/`（历史位置，未纳入 git），这里只按名字调用，不改它们；
+    · 脚本入库在 `backend/tests/e2e/`（2026-11-27 迁入），找不到时回退仓库根的 `_run/`；
     · 任一脚本非 0 退出 → 本门禁 FAIL，并把该脚本输出的最后几行打出来。
 """
 import os
@@ -24,7 +24,18 @@ import time
 
 BACKEND_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WORKSPACE_ROOT = os.path.abspath(os.path.join(BACKEND_ROOT, '..'))
+# 用例脚本位置（2026-11-27 起入库到 backend/tests/e2e/）。
+# 为什么迁移：原先放在仓库根的 _run/，而 _run/ 被 .gitignore 忽略，
+# 换机或清理后这 22 个验收脚本就会丢；它们其实是门禁的固定组成部分。
+E2E_DIR = os.path.join(BACKEND_ROOT, 'tests', 'e2e')
+# 兼容旧位置：入库目录里没有时回退到 _run/（过渡期用，日后可删）
 RUN_DIR = os.path.join(WORKSPACE_ROOT, '_run')
+
+
+def _case_path(name: str) -> str:
+    """返回用例脚本路径，优先入库目录。"""
+    p = os.path.join(E2E_DIR, name + '.py')
+    return p if os.path.isfile(p) else os.path.join(RUN_DIR, name + '.py')
 
 # 覆盖 2026-11-23（本周一）以来新增功能的最小闭环集合。
 # 命名即脚本名（不含 .py）；顺序按"数据准备 → 主链路 → 边界"排，失败时先看到最贵的。
@@ -81,17 +92,17 @@ def main() -> int:
     cases = [c for c in CASES if (only is None or c in only)]
     if '--list' in sys.argv:
         for c in cases:
-            exists = os.path.isfile(os.path.join(RUN_DIR, c + '.py'))
+            exists = os.path.isfile(_case_path(c))
             print(f'  {"OK " if exists else "MISS"} {c}')
         return 0
 
     child_env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
     results = []
     for name in cases:
-        path = os.path.join(RUN_DIR, name + '.py')
+        path = _case_path(name)
         if not os.path.isfile(path):
             results.append((name, 'MISS', 0.0))
-            print(f'  MISS  {name}  (_run/{name}.py 不存在)')
+            print(f'  MISS  {name}  (tests/e2e 与 _run 都没有 {name}.py)')
             continue
         t0 = time.time()
         r = subprocess.run([sys.executable, path], capture_output=True, text=True,

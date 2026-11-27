@@ -1,0 +1,141 @@
+# -*- coding: utf-8 -*-
+"""Task 5（D86）验收：被「答案覆盖率」拦下时，点「改传为资料试卷」一键完成。
+
+K1 上传 3 题题本 + 只写 2 题答案 → 被拦（失败行）
+K2 失败行出现「改传为资料试卷」按钮
+K3 点它 → 该行变成功、弹窗不报错
+K4 库里新增的是「资料试卷」（paper=None，不建卷）
+K5 清理并回到 152 条资料 / 12 套卷
+"""
+import json
+import sqlite3
+import sys
+import time
+from pathlib import Path
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
+import requests
+from docx import Document
+from playwright.sync_api import sync_playwright
+
+API, BASE = "http://127.0.0.1:8001", "http://127.0.0.1:9527"
+ROOT = Path(__file__).resolve().parents[3]
+DB = (ROOT / "backend/data/question_bank.db").as_posix()
+TMP = ROOT / "_run/_tmp_d86"
+TMP.mkdir(parents=True, exist_ok=True)
+SHOT = ROOT / "docs/superpowers/specs/assets/d86-v1"
+SHOT.mkdir(parents=True, exist_ok=True)
+STAMP = time.strftime("%H%M%S")
+TITLE = f"D86卷{STAMP}"
+res = []
+
+# 动态基线：不写死「必须回到 152 条资料 / 12 套卷」——那是某个时点的快照，
+# 用户随时会自己上传真实资料（实测 2026-11-27 14:34 就有两条真实上传），
+# 写死会让 K5 一直假失败。改为开跑前记录，跑完只验证「本次没留残留」。
+_bcon = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+MATS_BEFORE = _bcon.execute("select count(*) from study_material").fetchone()[0]
+PAPERS_BEFORE = _bcon.execute("select count(*) from exam_paper").fetchone()[0]
+_bcon.close()
+
+
+def check(tag, desc, ok, note=""):
+    res.append(bool(ok))
+    print(("  ✅" if ok else "  ❌"), tag, desc, "|", note)
+
+
+Q = TMP / f"{TITLE}.docx"
+A = TMP / f"{TITLE}_答案2题.docx"
+d = Document()
+d.add_paragraph("一、单项选择题")
+for i in range(1, 4):
+    d.add_paragraph(f"{i}．D86第{i}题（　）。")
+    d.add_paragraph("A．甲    B．乙    C．丙    D．丁")
+d.save(str(Q))
+da = Document()
+da.add_paragraph("1-2 AB")     # 故意只覆盖 2/3
+da.save(str(A))
+
+j = requests.post(f"{API}/api/auth/login", data={"username": "202516001", "password": "test123456"}, timeout=20).json()
+state = {"token": j["access_token"], "refreshToken": j.get("refresh_token"), "username": "202516001",
+         "loginTime": int(time.time() * 1000)}
+
+with sync_playwright() as pw:
+    br = pw.chromium.launch(headless=True, args=["--no-sandbox"])
+    pg = br.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+    pg.add_init_script("localStorage.setItem('__VTJ_AUTH_STATE__', %s);" % json.dumps(json.dumps(state)))
+    pg.goto(f"{BASE}/#/materials/gongzhuan", wait_until="networkidle")
+    pg.wait_for_timeout(3200)
+
+    pg.get_by_role("button", name="＋ 上传资料").first.click()
+    pg.wait_for_selector(".pbu", timeout=15000)
+    pg.get_by_role("button", name="试卷", exact=True).first.click()
+    pg.wait_for_timeout(200)
+    pg.get_by_role("button", name="考试试卷").first.click()
+    pg.wait_for_timeout(200)
+    pg.set_input_files(".pbu input[type=file][multiple]", [str(Q)])
+    pg.locator(".pbu-answer input[type=file]").set_input_files(str(A))
+    pg.wait_for_timeout(300)
+    pg.get_by_role("button", name="开始上传").first.click()
+
+    fail_txt = ""
+    for _ in range(40):
+        pg.wait_for_timeout(700)
+        if pg.locator(".pbu-rowitem.is-failed").count():
+            fail_txt = pg.locator(".pbu-rowitem.is-failed").first.inner_text()
+            break
+    check("K1", "答案只覆盖 2/3 → 被拦下", bool(fail_txt) and "只覆盖" in fail_txt,
+          fail_txt.replace("\n", " | ")[:80])
+
+    btn = pg.locator(".pbu-retry-material")
+    check("K2", "失败行出现「改传为资料试卷」按钮", btn.count() >= 1, f"按钮数={btn.count()}")
+    pg.screenshot(path=str(SHOT / "01_被拦下_带改传按钮.png"))
+
+    if btn.count():
+        btn.first.click()
+        ok_row = ""
+        closed = False
+        for _ in range(60):
+            pg.wait_for_timeout(300)
+            if pg.locator(".pbu-rowitem.is-ok").count():
+                ok_row = pg.locator(".pbu-rowitem.is-ok").first.inner_text()
+                break
+            if pg.locator(".pbu").count() == 0:      # 无失败/无提示 → 成功后弹窗自动关闭
+                closed = True
+                break
+        check("K3", "点按钮后该行变成功（或成功后弹窗自动关闭）", bool(ok_row) or closed,
+              (ok_row.replace("\n", " | ")[:60] if ok_row else f"弹窗已自动关闭={closed}"))
+        pg.screenshot(path=str(SHOT / "02_改传成功.png"))
+    br.close()
+
+# 库内核对：本次应是一条 paper_code 为空的「资料试卷」
+con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+row = con.execute("select material_id,type,paper_code,visibility from study_material "
+                  "where title=? order by material_id desc limit 1", (TITLE,)).fetchone()
+con.close()
+check("K4", "库里新增的是资料试卷（type=paper、无卷号）",
+      bool(row) and row[1] == "paper" and not (row[2] or "").strip(), str(row))
+
+# 清理
+con = sqlite3.connect(DB)
+cur = con.cursor()
+for (mid,) in cur.execute("select material_id from study_material where title like 'D86卷%'"):
+    cur.execute("delete from material_publish where material_id=?", (mid,))
+    cur.execute("delete from material_file where material_id=?", (mid,))
+    cur.execute("delete from study_material where material_id=?", (mid,))
+con.commit()
+left = cur.execute("select count(*) from study_material where title like 'D86卷%'").fetchone()[0]
+mats = cur.execute("select count(*) from study_material").fetchone()[0]
+papers = cur.execute("select count(*) from exam_paper").fetchone()[0]
+con.close()
+check("K5", "测试数据已清理（本次无残留，总量回到开跑前）",
+      left == 0 and mats == MATS_BEFORE and papers == PAPERS_BEFORE,
+      f"残留={left} materials={mats}(开跑前 {MATS_BEFORE}) "
+      f"paper={papers}(开跑前 {PAPERS_BEFORE})")
+
+ok = sum(res)
+print(f"\n合计 {ok}/{len(res)} 通过 · 截图 {SHOT}")
+sys.exit(0 if ok == len(res) else 1)
