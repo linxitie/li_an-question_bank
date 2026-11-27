@@ -220,6 +220,10 @@ backend/app/static/shop/
 # 里面既有一次性探针，也有需要长期跑的验收脚本；正式门禁用 backend/scripts/gates/
 /_run/
 
+# E2E 脚本运行时的临时文件（造 11MB 大文件测上限等，绝不入库）
+backend/tests/e2e/_tmp_*/
+backend/tests/e2e/_tmp*
+
 # 门禁基线的改基线前备份（11-16 起手工留存，属 R8 类"不得清理"的备份，但不入库）
 backend/data/gates/*.bak_*
 
