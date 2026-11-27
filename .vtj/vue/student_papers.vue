@@ -158,11 +158,47 @@ export default defineComponent({
 
     // raw 页模板由设计器维护：这里用脚本接管“题库/返回题库”两个入口，
     // 修复原先 push('/') 跳到学生端首页、而非题库页的问题。
+    //
+    // 2026-11-27（用户要求 1）：
+    //   ① 增加「← 返回备考资料」按钮 —— 从备考资料点进历年真题后没有回路，只能靠浏览器后退；
+    //   ② 把「返回备考资料 / 返回题库」两个按钮从工具栏**右上角挪到页面左上角**。
+    // 为什么用脚本注入而不是改模板：本页是 .vtj 页面，R3 禁止 AI 改其 <template>；
+    // 「脚本接管入口」正是本页既有做法（见下面 backGuard）。样式写在外面的全局 CSS
+    // `src/styles/student-papers-nav.css`（注入节点拿不到 scoped 的 data-v 属性）。
     let backGuard: any = null;
+
+    /** 在页面头部左上角装两个返回按钮（幂等，重复调用不会叠加）。 */
+    function installHeaderActions() {
+      const header = document.querySelector('.student-papers .page-header');
+      if (!header || header.querySelector('.header-actions')) return;
+      const box = document.createElement('div');
+      box.className = 'header-actions';
+
+      const toMaterials = document.createElement('button');
+      toMaterials.type = 'button';
+      toMaterials.className = 'btn-back btn-back--materials';
+      toMaterials.dataset.goto = 'materials';
+      toMaterials.textContent = '← 返回备考资料';
+      toMaterials.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        router.push('/materials/xingce');
+      });
+      box.appendChild(toMaterials);
+
+      // 把模板里原有的「← 返回题库」一起挪进来（它的点击仍由 backGuard 接管）
+      const oldBack = document.querySelector('.student-papers .toolbar .btn-back');
+      if (oldBack) box.appendChild(oldBack);
+
+      header.insertBefore(box, header.firstChild);
+    }
+
     onMounted(async () => {
       backGuard = function (e: any) {
         const el = e.target && e.target.closest && e.target.closest('.nav-logo, .btn-back, .nav-tab');
         if (!el) return;
+        // 新加的「返回备考资料」自己处理路由，别被这个守卫拦截成题库页
+        if (el.dataset && el.dataset.goto === 'materials') return;
         const text = String(el.textContent || '').trim();
         if (!el.classList.contains('nav-logo') && !el.classList.contains('btn-back') && text !== '题库') return;
         e.preventDefault();
@@ -170,6 +206,7 @@ export default defineComponent({
         router.push('/page/question_bank');
       };
       document.addEventListener('click', backGuard, true);
+      installHeaderActions();
       const auth = (window as any).__VTJ_AUTH__;
       if (auth) username.value = auth.getUsername() || '';
       await loadPapers();

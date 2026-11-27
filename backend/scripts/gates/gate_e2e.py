@@ -81,6 +81,8 @@ CASES = [
     'verify_gx_paper_ready',
     # 2026-11-27 试卷详情三种 mode（exam 模式曾 500，且必须不泄露答案）
     'verify_paper_detail_modes',
+    # 2026-11-27 解析建卷 docx/pdf 双格式（原来 PDF 答案必失败）
+    'verify_parse_dual_format',
     # 上传功能实测（2019 广东卷）
     'verify_upload_feature_guangdong',
     # 三步解析建卷（学生/教师）

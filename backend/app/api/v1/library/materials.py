@@ -5795,10 +5795,10 @@ async def _read_docx_upload(file: UploadFile) -> tuple[bytes, str]:
     return data, name
 
 
-@router.post("/my/paper/parse", summary="上传题本(docx)并解析（可同时传答案文件）")
+@router.post("/my/paper/parse", summary="上传题本(docx/pdf)并解析（可同时传答案文件）")
 async def my_paper_parse(
-        file: UploadFile = File(..., description="题本 docx"),
-        answer_file: Optional[UploadFile] = File(None, description="答案解析 docx（可选，配对上传）"),
+        file: UploadFile = File(..., description="题本 docx 或 pdf"),
+        answer_file: Optional[UploadFile] = File(None, description="答案解析 docx/pdf（可选，配对上传）"),
         subject: str = Form("gongzhuan"),
         current_user: SysUser = Depends(get_current_user),
         db: Session = Depends(get_db)):
@@ -5816,8 +5816,16 @@ async def my_paper_parse(
 
     import tempfile, os
 
+    # ★ 2026-11-27 修（真 bug）：临时文件名原来硬编码成 `.docx`，但本接口从 11-26 起
+    #   允许 .pdf（见 `_read_docx_upload`）。当答案文件是 PDF 时，它被存成
+    #   `answers.docx` → `extract_lines_any` 按扩展名选解析器 → 用 docx 解析器去读 PDF
+    #   → 抛异常 → 被下面的兜底 catch 成「解析失败：文件可能已损坏或不是 docx」。
+    #   实测：2017年多省联考（题本 711KB docx + 答案 1230KB pdf）必然失败，
+    #   而题本单独传 docx 是正常的 —— 这就是"pdf 版无法上传"的根因。
+    #   修法：**按真实扩展名落临时文件**，让解析器走对分支。
     tmpdir = tempfile.mkdtemp(prefix="parse_job_")
-    q_path = os.path.join(tmpdir, "questions.docx")
+    q_ext = os.path.splitext(name)[1].lower() or ".docx"
+    q_path = os.path.join(tmpdir, "questions" + q_ext)
     with open(q_path, "wb") as fh:
         fh.write(data)
 
@@ -5825,7 +5833,9 @@ async def my_paper_parse(
     ans_path = None
     if answer_file is not None and (answer_file.filename or "").strip():
         adata, ans_name = await _read_docx_upload(answer_file)
-        ans_path = os.path.join(tmpdir, "answers.docx")
+        # 同上：答案文件也要按真实扩展名落盘（pdf 必须留 .pdf）
+        a_ext = os.path.splitext(ans_name)[1].lower() or ".docx"
+        ans_path = os.path.join(tmpdir, "answers" + a_ext)
         with open(ans_path, "wb") as fh:
             fh.write(adata)
 
@@ -5857,7 +5867,11 @@ async def my_paper_parse(
                                error=f"{type(e).__name__}: {e}"[:480])
         db.add(job)
         db.commit()
-        raise HTTPException(400, "解析失败：文件可能已损坏或不是 docx")
+        # 2026-11-27：文案原本只会说 docx，但接口同时接受 pdf，容易误导用户以为是格式问题。
+        raise HTTPException(
+            400,
+            f"解析失败：{name} 读不出内容（可能已损坏、或是扫描件/图片 PDF）。"
+            "支持 .docx 与 .pdf；.doc 请先另存为 .docx")
 
     # D85：解析阶段就把题本字节落到内容寻址存储（此时资料还没建，material_id 未知），
     # confirm 时再挂成 primary 原件 —— 否则"解析建的卷"没有原件可预览，与上传建卷产物不一致。
