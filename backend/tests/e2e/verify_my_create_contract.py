@@ -72,7 +72,36 @@ for mid in created:
     dr = requests.delete(f"{API}/api/materials/my/{mid}", headers=h, timeout=20)
     if dr.status_code != 200:
         left += 1
-check("C3", "探针数据已清理", left == 0, f"清理 {len(created)} 条，失败 {left}")
+
+# ★ 关键：`DELETE /api/materials/my/{id}` 只是**软删**（写 deleted_at，进回收站保留 7 天）。
+#   如果不补一步硬删，每跑一次本用例就往用户回收站留 2 条"E5探针"，越积越多
+#   —— 实测跑几次后 materials 从 154 涨到 162，回收站里全是探针。
+#   这里按本轮唯一 TAG 精确硬删（只认自己刚建的标题，不碰任何其它数据）。
+import os
+import sqlite3
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+DB = os.path.join(ROOT, "backend", "data", "question_bank.db")
+purged = 0
+try:
+    con = sqlite3.connect(DB)
+    cur = con.cursor()
+    ids = [r[0] for r in cur.execute(
+        "select material_id from study_material where title like ? "
+        "and status=-1 and deleted_at is not null", (f"%{STAMP}%",))]
+    for mid in ids:
+        cur.execute("delete from material_file where material_id=?", (mid,))
+        cur.execute("delete from material_publish where material_id=?", (mid,))
+        cur.execute("delete from study_material where material_id=?", (mid,))
+        purged += 1
+    con.commit()
+    con.close()
+except Exception as e:  # noqa: BLE001
+    print(f"   硬删探针失败（不影响断言，仅留痕）：{e}")
+
+check("C3", "探针数据已彻底清理（软删 + 硬删回收站残留）",
+      left == 0 and purged == len(created),
+      f"软删 {len(created)} 条失败 {left}；硬删 {purged} 条")
 
 print(f"\n合计 {sum(res)}/{len(res)} 通过")
 sys.exit(0 if sum(res) == len(res) else 1)
