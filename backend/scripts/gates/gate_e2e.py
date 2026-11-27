@@ -70,6 +70,10 @@ CASES = [
     'verify_d86_retry_material',
     # 交卷判分闭环（2026-11-27 修 P0 后新增）
     'verify_submit_scoring',
+    # 2026-11-27 两个 P0 回归：答案覆盖（第 27 题类）+ 开始考试不再 500
+    'verify_answer_coverage_q27',
+    'verify_start_routes',
+    'verify_start_exam_ui',
     # 上传功能实测（2019 广东卷）
     'verify_upload_feature_guangdong',
     # 三步解析建卷（学生/教师）

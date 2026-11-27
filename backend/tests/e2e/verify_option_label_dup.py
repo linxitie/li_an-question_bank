@@ -62,10 +62,10 @@ print("paper_id =", pid, "（按卷名实时查找）")
 # 记录开跑时的最大 record_id：打开答题页会自启建一条作答记录，跑完按 >= 精确清理
 import sqlite3
 
-_dbp = ROOT / "backend/data/question_bank.db"
-_con = sqlite3.connect(f"file:{_dbp}?mode=ro", uri=True)
-max_rid_before = _con.execute(
-    "select coalesce(max(record_id), 0) from exam_record").fetchone()[0]
+# 开跑前的 record_id 集合（清理只删「不在此集合」的，避开 rowid 复用与边界误删）
+_db = ROOT / "backend/data/question_bank.db"
+_con = sqlite3.connect(f"file:{_db}?mode=ro", uri=True)
+ids_before = {r[0] for r in _con.execute("select record_id from exam_record")}
 _con.close()
 
 st = {"token": j["access_token"], "refreshToken": j.get("refresh_token"), "username": "202516001",
@@ -92,18 +92,17 @@ with sync_playwright() as pw:
 
 # 清理：打开答题页时，页面会自启并 POST /start 建一条作答记录（这是 11-27 修 P0 后的行为）。
 # 不清理的话，后面跑 verify_submit_scoring 时这条记录会让它变成「第二次作答」
-# （卷是 max_attempts=1），交卷路径不同 → 它的 S3 假失败。只删本次新产生的。
+# （卷是 max_attempts=1），交卷路径不同 → 它的 S3 假失败。只删本次新产生的
+# （判据：该卷现有 id 中不属开跑前集合的那些；不能用 >= max，会误删开跑前就存在的同号记录）。
 import sqlite3
 
 dbp = ROOT / "backend/data/question_bank.db"
-if "max_rid_before" in dir():
-    pass
 con = sqlite3.connect(str(dbp))
 cur = con.cursor()
-left_rows = cur.execute(
-    "select record_id from exam_record where paper_id=? and record_id >= ?",
-    (pid, max_rid_before)).fetchall()
+left_rows = [r for r in cur.execute(
+    "select record_id from exam_record where paper_id=?", (pid,)) if r[0] not in ids_before]
 for (rid,) in left_rows:
+    cur.execute("delete from exam_answer_detail where record_id=?", (rid,))
     cur.execute("delete from exam_record where record_id=?", (rid,))
 con.commit()
 con.close()

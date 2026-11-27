@@ -31,7 +31,7 @@ import sqlite3 as _sqlite3
 
 _db = ROOT / "backend/data/question_bank.db"
 _c = _sqlite3.connect(f"file:{_db}?mode=ro", uri=True)
-max_rid_before = _c.execute("select coalesce(max(record_id), 0) from exam_record").fetchone()[0]
+ids_before = {r[0] for r in _c.execute("select record_id from exam_record")}
 _c.close()
 
 
@@ -133,15 +133,16 @@ with sync_playwright() as pw:
 
 # 清理：E5 打开 /paper-answer?paper_id=11 时，页面会自启并 POST /start 建一条作答记录
 # （11-27 修 P0 后的行为）。不收尾就会堆在那里，让同卷后续用例变成「非首次作答」。
-# 只删本次新产生的（record_id >= 开跑时的最大值）。
+# 只删本次新产生的（判据：该卷现有 id 中不属开跑前集合的那些）。
 import sqlite3
 
-_dbp = ROOT / "backend/data/question_bank.db"
-_con = sqlite3.connect(str(_dbp))
+_db = ROOT / "backend/data/question_bank.db"
+_con = sqlite3.connect(str(_db))
 _cur = _con.cursor()
-_left = _cur.execute("select record_id from exam_record where paper_id=11 and record_id >= ?",
-                     (max_rid_before,)).fetchall()
+_left = [r for r in _cur.execute("select record_id from exam_record where paper_id=11")
+         if r[0] not in ids_before]
 for (_rid,) in _left:
+    _cur.execute("delete from exam_answer_detail where record_id=?", (_rid,))
     _cur.execute("delete from exam_record where record_id=?", (_rid,))
 _con.commit()
 _con.close()

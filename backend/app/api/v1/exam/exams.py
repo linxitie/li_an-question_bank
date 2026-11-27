@@ -350,8 +350,10 @@ async def submit_answers(
 
     # T63-a（2026-11-26）：交卷时把"首次开始→现在"的耗时落库（D61，与页面倒计时同口径）。
     # 只填空值，不覆盖已有统计；历史记录不改，看板按 start_time/submit_time 回退算。
+    # 2026-11-27 修：单位必须是**秒**（与下方 `duration_used = int(elapsed_seconds)` 一致），
+    # 原来这里写的是分钟，虽随后被 444 行覆盖、不影响结果，但口径错误会误导后来人。
     if not exam_record.duration_used and exam_record.start_time:
-        exam_record.duration_used = max(0, int((datetime.now() - exam_record.start_time).total_seconds() // 60))
+        exam_record.duration_used = max(0, int((datetime.now() - exam_record.start_time).total_seconds()))
         db.flush()
 
     if exam_record.is_completed:
@@ -698,14 +700,15 @@ async def start_exam_new(
     """
     from ....services.exam_service import ExamService
     try:
-        # T63（2026-11-26）：交卷时把"首次开始→现在"的耗时落库（D61：与页面倒计时同口径）。
-        # 只在为空时写，避免覆盖服务端已有统计；历史记录不改，看板按 start_time/submit_time 回退算。
-        _rec = db.query(ExamRecord).filter(ExamRecord.record_id == exam_id,
-                                           ExamRecord.user_id == current_user.user_id).first()
-        if _rec is not None and not _rec.duration_used and _rec.start_time:
-            _delta = (datetime.now() - _rec.start_time).total_seconds()
-            _rec.duration_used = max(0, int(_delta // 60))
-            db.flush()
+        # 2026-11-27 修 P0（管理员上传的卷点「开始考试」全部 500）：
+        #   原来这里有一段 T63 遗留代码，查 `ExamRecord.record_id == exam_id`，
+        #   而本函数的参数只有 paper_id，**没有 exam_id** → NameError → 全局 500
+        #   「系统内部错误，请稍后重试」，学生端从试卷列表点「开始考试」全挂
+        #   （实测 POST /api/exams/start?paper_id=8|3|14 均 500）。
+        #   而且那段逻辑本身也是错的：`duration_used` 的单位是**秒**
+        #   （见下方 submit 里 `int(max(0, elapsed_seconds))`），它却写的是分钟；
+        #   真正落库点在交卷（submit），start 阶段不该去补这个值。
+        #   故整段删除，不做等价替换。
         result = ExamService.start_exam(db, paper_id, current_user.user_id, exam_type)
         return result
     except ValueError as e:

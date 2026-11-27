@@ -5694,6 +5694,12 @@ def _build_paper_from_questions(db: Session, material, user, questions, raw_name
     import time as _t
 
     code = f"MY-{_t.strftime('%Y%m%d')}-{material.material_id}"
+    # 2026-11-27：同一份资料的**同一天**重复建卷时 `MY-日期-material_id` 会撞唯一键 → 500。
+    # 这里先让编号唯一（追加序号），避免把用户挡在 500 上。
+    _base, _n = code, 2
+    while db.query(ExamPaper).filter(ExamPaper.paper_code == code).first() is not None:
+        code = f"{_base}-{_n}"
+        _n += 1
     paper = ExamPaper(
         paper_name=(material.title or "我的试卷")[:120], original_title=raw_name,
         paper_code=code, subject_id=subj.subject_id, creator_id=user.user_id,
@@ -5970,26 +5976,58 @@ async def my_paper_parse_confirm(
     import time as _t
 
     code = f"MY-{_t.strftime('%Y%m%d')}-{job.job_id}"
+    # ★ 2026-11-27 修（真实 500）：同一份解析草稿被**重复确认**时，`paper_code`
+    #   （= MY-日期-job_id）会重复插入 → `UNIQUE constraint failed: exam_paper.paper_code`
+    #   → 全局 500「系统内部错误，请稍后重试」（实测 material 161 的 confirm 连报两次）。
+    #   处理：先看这个 code 是不是已经建过卷——已存在就**复用**，不重复建
+    #   （重复确认本该幂等）；若编号被别的卷占用，则追加序号保证唯一。
+    _exist = db.query(ExamPaper).filter(ExamPaper.paper_code == code).first()
+    if _exist is not None:
+        _owner_ok = int(_exist.creator_id or 0) == int(current_user.user_id)
+        if _owner_ok:
+            # 幂等：直接沿用已有卷（老代码会在下面重复建题，故这里先清掉旧关联
+            # 再由后续步骤重新写入，语义等同"重建这套卷"，但不会撞唯一键）
+            code = _exist.paper_code
+            for _rel in db.query(PaperQuestionRelation).filter(
+                    PaperQuestionRelation.paper_id == _exist.paper_id).all():
+                db.delete(_rel)
+            db.flush()
+            paper = _exist
+            paper.question_count = len(questions)
+            paper.total_score = round(sum(float(q.get("score") or 1) for q in questions), 1)
+            paper.paper_type = "PUBLISHED"
+            paper.exam_open = 1
+            db.flush()
+        else:
+            _suffix = 2
+            while db.query(ExamPaper).filter(ExamPaper.paper_code == f"{code}-{_suffix}").first():
+                _suffix += 1
+            code = f"{code}-{_suffix}"
+            paper = None
+    else:
+        paper = None
+
     total = sum(float(q.get("score") or 1) for q in questions)
-    paper = ExamPaper(
-        paper_name=(job.file_name or "我的试卷").rsplit(".", 1)[0][:120],
-        original_title=job.file_name,
-        paper_code=code,
-        subject_id=subject_id,
-        creator_id=current_user.user_id,
-        duration=100,
-        total_score=round(total, 1),
-        question_count=len(questions),
-        # exam_type 是枚举（SIMULATION/PRACTICE/FORMAL）；老师/学生自建卷按 "练习" 记
-        exam_type="PRACTICE",
-        paper_type="PUBLISHED",
-        # composition_method 是 NOT NULL（库里枚举），不给值会 IntegrityError；
-        # 老师/学生自建卷来源是"手工/上传"，用 OTHER 语义最贴近既有取值。
-        composition_method="MANUAL",
-        exam_open=1,
-    )
-    db.add(paper)
-    db.flush()
+    if paper is None:
+        paper = ExamPaper(
+            paper_name=(job.file_name or "我的试卷").rsplit(".", 1)[0][:120],
+            original_title=job.file_name,
+            paper_code=code,
+            subject_id=subject_id,
+            creator_id=current_user.user_id,
+            duration=100,
+            total_score=round(total, 1),
+            question_count=len(questions),
+            # exam_type 是枚举（SIMULATION/PRACTICE/FORMAL）；老师/学生自建卷按 "练习" 记
+            exam_type="PRACTICE",
+            paper_type="PUBLISHED",
+            # composition_method 是 NOT NULL（库里枚举），不给值会 IntegrityError；
+            # 老师/学生自建卷来源是"手工/上传"，用 OTHER 语义最贴近既有取值。
+            composition_method="MANUAL",
+            exam_open=1,
+        )
+        db.add(paper)
+        db.flush()
 
     # 3) 建题 + 绑题
     created = 0

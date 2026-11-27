@@ -37,11 +37,13 @@ st = {"token": j["access_token"], "refreshToken": j.get("refresh_token"), "usern
       "loginTime": int(time.time() * 1000)}
 
 con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
-# 开跑时的最大 record_id。注意 SQLite 会**复用**删掉的 rowid：上一轮删了 record 9，
-# 本轮「页面 /start 新建」的记录就可能拿到 9，即 **等于** max_before+0 而非大于。
-# 所以清理条件用 >=（含边界），否则本轮的记录永远删不掉、留到下一轮变成「已有旧记录」，
-# 让下次变成第二次作答（卷是 max_attempts=1）→ S3 稳定失败。这是实测踩过的坑。
-max_record_id_before = con.execute("select coalesce(max(record_id), 0) from exam_record").fetchone()[0]
+# 开跑前的 record_id 全量集合 —— 清理时只删「不在这个集合里」的记录。
+# 为什么不用 `>= max` 或 `> max`：两种都有坑，且都在 2026-11-27 实测踩到：
+#   · `> max`  漏掉 SQLite 复用 rowid 的情况（本轮新记录恰好拿到 max 本身）；
+#   · `>= max` 会把**开跑前就存在、id 正好等于 max** 的历史记录一起删掉
+#     （实际发生：误删用户 11-25 的一条已完成记录，已从备份恢复）。
+# 用集合做差集两头都稳。
+ids_before = {r[0] for r in con.execute("select record_id from exam_record")}
 preexisting = con.execute(
     "select record_id from exam_record where paper_id=?", (PAPER_ID,)).fetchall()
 con.close()
@@ -103,21 +105,20 @@ with sync_playwright() as pw:
 # ---- 清理本次作答记录（只删本卷本次新增的） ----
 con = sqlite3.connect(DB)
 cur = con.cursor()
-# 只删「本次运行新建」的记录：record_id >= 开跑时的最大值。
-# 用 >= 而不是 >：SQLite 复用 rowid 时，本轮新建的记录可能就是 max_before 本身。
-rows = cur.execute(
-    "select record_id,paper_id,user_id from exam_record "
-    "where paper_id=? and record_id >= ? order by record_id desc",
-    (PAPER_ID, max_record_id_before)).fetchall()
+# 只删「本次运行新建」的记录：判据 = 该卷现有 id 中**不属于开跑前集合**的那些。
+rows = [r for r in cur.execute(
+    "select record_id,paper_id,user_id from exam_record where paper_id=? order by record_id desc",
+    (PAPER_ID,)).fetchall() if r[0] not in ids_before]
 print("   本卷本次新增作答记录（新→旧）:", rows)
 removed = 0
 for rid, pid, uid in rows:
+    cur.execute("delete from exam_answer_detail where record_id=?", (rid,))
     cur.execute("delete from exam_record where record_id=?", (rid,))
     removed += 1
 con.commit()
-left = cur.execute(
-    "select count(*) from exam_record where paper_id=? and record_id >= ?",
-    (PAPER_ID, max_record_id_before)).fetchone()[0]
+left = len([1 for r in cur.execute(
+    "select record_id from exam_record where paper_id=?", (PAPER_ID,))
+    if r[0] not in ids_before])
 con.close()
 # 断言口径：本次新写的记录一条都不剩（残留 0 条）。
 # 不要求 removed>=1 —— 说明本次运行**没有新建真的记录**（例如复用了同卷已有 record_id，

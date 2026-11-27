@@ -215,18 +215,32 @@ def parse_answer_lines(lines: Iterable[str]) -> dict[int, str]:
 
         m = Q_NO.match(line)
         if m:
-            last_no = int(m.group(1))
-            rest = Q_NO.sub("", line).strip()
-            letters = re.findall(r"[A-Da-d]", rest)
-            # 只在"题号 后面就是答案字母"时才认（避免把题干里的 A、B 当答案）
-            if letters and len(rest) <= 12:
-                out[last_no] = "".join(letters).upper()[:4]
+            n = int(m.group(1))
+            # ★ 2026-11-27 修（真实事故）：解析正文里的**编号枚举**会被误当成新题号。
+            #   典型：C 项枚举「…2.违规制造、销售枪支案3.非法持有…」中有一行以
+            #   「5.丢失枪支不报案6.…」开头 → Q_NO 命中 5 → last_no 从 27 被拽到 5，
+            #   于是该题结尾的「故正确答案为D。」归给了第 5 题，**第 27 题永远缺答案**
+            #   （实测 2016 多省联考《公安基础知识》卷：100 题里恰缺第 27 题，
+            #    上传时被判「答案只覆盖 99/100 题」而拦下）。
+            #   判定依据：答案文件的题号是**递增**的，故只接受比当前更大的编号。
+            #   为什么不放行 n == 1：枚举项本身常以「1、」「1.」开头（实测天津卷第 22 题、
+            #   广西卷第 57 题、2019 国考第 74 题等 6 份文件都卡在这条），放行 1 等于
+            #   把劫持口重新打开。严格递增后才能把这些题的结论归还给正确的题号。
+            if last_no is not None and n <= last_no:
+                pass          # 正文里的枚举编号，不重置 last_no
+            else:
+                last_no = n
+                rest = Q_NO.sub("", line).strip()
+                letters = re.findall(r"[A-Da-d]", rest)
+                # 只在"题号 后面就是答案字母"时才认（避免把题干里的 A、B 当答案）
+                if letters and len(rest) <= 12:
+                    out[last_no] = "".join(letters).upper()[:4]
+                    continue
+                # 题号行本身也可能带答案：`3、答案：D`
+                im = ANSWER_INLINE.search(rest)
+                if im and last_no not in out:
+                    out[last_no] = im.group(1).upper()[:4]
                 continue
-            # 题号行本身也可能带答案：`3、答案：D`
-            im = ANSWER_INLINE.search(rest)
-            if im and last_no not in out:
-                out[last_no] = im.group(1).upper()[:4]
-            continue
 
         am = ANSWER_LINE.match(line)
         if am and last_no is not None:
