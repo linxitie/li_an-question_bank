@@ -77,28 +77,45 @@ def scan_pending(con: sqlite3.Connection) -> list[dict]:
 
 
 def scan(con: sqlite3.Connection) -> tuple[list[dict], list[dict]]:
-    """返回 (可修清单, 需人工清单)。"""
+    """返回 (可修清单, 需人工清单)。
+
+    两类进入清单：
+      A. 「没有选项 + 没有答案」的题 —— 选项都还没补，是 D93 早期的形态；
+      B. 「已有判断题选项 + 答案为空」的题 —— 选项已补好、只差答案，
+         例如广西卷 GZ-2018-GX 因「解析错位」被清空答案的 10 题。
+         2026-11-27 补：此前只匹配 A，导致清空答案后 --list-manual 出 0 行。
+
+    注意：这里**不看库里的 answer_analysis 去猜答案**——该卷的解析本身就错位，
+    拿它猜等于把错答案再写回去一次。B 类一律进「需人工」，答案列留空等人填。
+    """
     rows = con.execute(
         "select q.question_id, q.question_content, coalesce(q.answer_analysis,''), "
         "       coalesce(q.options,''), coalesce(q.answer,'') "
         "from question_bank q "
-        "where (q.options is null or trim(q.options) in ('', '[]')) "
-        "  and (q.answer is null or trim(q.answer) = '') "
+        "where (q.answer is null or trim(q.answer) = '') "
         "order by q.question_id").fetchall()
     fixable, manual = [], []
     for qid, stem, ana, opts, ans in rows:
-        m = VERDICT.findall(ana or "")
         papers = [r[0] for r in con.execute(
             "select distinct paper_id from paper_question_relation where question_id=?", (qid,))]
         base = {"question_id": qid, "papers": papers, "opt_before": opts, "ans_before": ans,
                 "stem": _tail(stem, 46), "tail": _tail(ana)}
-        if m:
-            verdict = m[-1]                     # 取最后一次：解析中途可能出现"…是正确的"
-            base["verdict"] = verdict
-            base["answer"] = "A" if verdict == "正确" else "B"
-            fixable.append(base)
-        else:
+        has_judge_options = "正确" in (opts or "") and "错误" in (opts or "")
+        if has_judge_options:
+            # B 类：选项已就位，只差答案 → 必须人工核对，不猜
+            base["answer"] = ""
+            base["confidence"] = ""
             manual.append(base)
+            continue
+        if (opts or "").strip() in ("", "[]"):
+            m = VERDICT.findall(ana or "")
+            if m:
+                verdict = m[-1]                 # 取最后一次：解析中途可能出现"…是正确的"
+                base["verdict"] = verdict
+                base["answer"] = "A" if verdict == "正确" else "B"
+                fixable.append(base)
+            else:
+                manual.append(base)
     return fixable, manual
 
 

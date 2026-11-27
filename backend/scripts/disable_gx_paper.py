@@ -48,8 +48,10 @@ def backup():
 def main():
     ap = argparse.ArgumentParser(description="停用广西卷并清除错位答案")
     ap.add_argument("--dry-run", action="store_true", help="只看清单不写库（默认）")
-    ap.add_argument("--apply", action="store_true", help="真正写库")
+    ap.add_argument("--apply", action="store_true", help="真正写库（停用+清答案）")
     ap.add_argument("--restore", action="store_true", help="按最近流水恢复（开回考试 + 还原答案）")
+    ap.add_argument("--open", action="store_true",
+                    help="只开考（exam_open=1），用于答案已人工补全并校验通过之后")
     a = ap.parse_args()
 
     con = sqlite3.connect(DB)
@@ -70,6 +72,17 @@ def main():
         (pid,)).fetchall()
 
     print(f"=== 目标卷 === {paper['paper_code']} (paper_id={pid}) 当前 exam_open={paper['exam_open']}")
+
+    # --open：只把考试开关打开（答案补全并校验通过后用）
+    if a.open:
+        backup_path, _ = backup()
+        print(f"已备份：{backup_path}")
+        cur.execute("update exam_paper set exam_open=1 where paper_id=?", (pid,))
+        con.commit()
+        con.close()
+        print("已开考：exam_open=1")
+        return 0
+
     print(f"=== 将清空答案的题（{len(rows)} 道）===")
     for r in rows:
         print(f"  Q{r['question_order']:>2} qid={r['question_id']} 现答案={r['answer'] or '(空)'}")
