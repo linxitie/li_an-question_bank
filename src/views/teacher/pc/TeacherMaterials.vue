@@ -13,8 +13,8 @@
         <button class="tm-btn" type="button" @click="cardImportOpen = true">批量导入卡片</button>
         <!-- T72：与管理端同款「导入资料」（多文件、可解析；老师导入即私有归属） -->
         <button class="tm-btn" type="button" @click="batchAdminOpen = true">导入资料</button>
-        <!-- T70：docx 题本 → 解析 → 逐题确认 → 建卷（可考） -->
-        <button class="tm-btn" type="button" @click="parseOpen = true">解析试卷建卷</button>
+        <!-- D79（2026-11-27）：与学生端同口径 —— 工具条不再放「解析试卷建卷」，
+             它降级为「＋ 上传资料」弹窗里的次要链接，避免两个"建卷"入口并存。 -->
         <router-link class="tm-btn tm-btn--link" to="/teacher/publish">发布资料 →</router-link>
       </div>
     </header>
@@ -52,7 +52,13 @@
       </article>
     </div>
 
-    <PrivateBatchUpload :open="batchOpen" :subject="subject" @close="batchOpen = false" @done="reload" />
+    <PrivateBatchUpload
+      :open="batchOpen"
+      :subject="subject"
+      @close="batchOpen = false"
+      @done="reload"
+      @open-parse="startParseFromUpload"
+    />
     <PaperParseDialog
       :open="parseOpen"
       :subject="subject"
@@ -231,6 +237,15 @@ async function onPaperBuilt(payload: { count: number }): Promise<void> {
 }
 
 onMounted(reload);
+
+/**
+ * D79（2026-11-27）：从「上传资料」弹窗的次要链接进入三步解析建卷。
+ * 必须先关上传弹窗，否则两层 fixed 遮罩叠在一起，解析弹窗点不到。
+ */
+function startParseFromUpload(): void {
+  batchOpen.value = false;
+  parseOpen.value = true;
+}
 </script>
 
 <style scoped>

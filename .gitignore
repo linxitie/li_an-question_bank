@@ -212,6 +212,21 @@ node_modules/
 # 管理员上传的商品图（运行时数据，不入库）
 backend/app/static/shop/
 
+# 仓库根的同名缓存目录（与 backend/storage/ 不同一位置）：
+# 里面是原件预览缓存（preview_cache），跟随运行环境生成，不入库
+/storage/
+
+# 验收/排查用的临时脚本与产物（AI 会话生成，供写库前核对，不入库）：
+# 里面既有一次性探针，也有需要长期跑的验收脚本；正式门禁用 backend/scripts/gates/
+/_run/
+
+# 门禁基线的改基线前备份（11-16 起手工留存，属 R8 类"不得清理"的备份，但不入库）
+backend/data/gates/*.bak_*
+
+# macOS/编辑器误创建的空文件（历史遗留 0 字节）
+/文件
+
+
 # 本地改前备份（AI 改动前自动生成，不入库）
 *.bak-*
 

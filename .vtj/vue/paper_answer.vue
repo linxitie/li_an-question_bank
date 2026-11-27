@@ -289,6 +289,28 @@ export default defineComponent({
       this.state.paperId = parseInt(paperId);
       this.state.recordId = recordId ? parseInt(recordId) : null;
 
+      // 2026-11-27 修复（P0）：从资料页「进入考试」进来时 URL 只有 paper_id、没有 record_id。
+      // 之前只有注入层 `examResumeEntry.autoStartIfNeeded()` 会 POST /start 建记录，
+      // 但它拿到的 record_id **没有回写**给本页 → `state.recordId` 仍是 null →
+      // 交卷时请求打到 `/api/exams/null/submit`，后端 422、页面无提示（实测）。
+      // 这里在本页内自己补一次 start（后端对重复 start 是幂等的，会复用未完成记录）。
+      if (!this.state.recordId) {
+        try {
+          var startRes = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + paperId + '/start', {
+            method: 'POST',
+            headers: window.__VTJ_AUTH__.getJsonHeaders()
+          });
+          if (startRes.ok) {
+            var startData = await startRes.json();
+            var rid = (startData && (startData.record_id || (startData.data && startData.data.record_id))) || null;
+            if (rid) this.state.recordId = parseInt(rid);
+          }
+        } catch (e) {
+          // 开考被拒（时间窗/缺答案等）不阻断答题页展示；交卷前还会再兜一次
+          console.warn('[PaperAnswer] start 失败：', e);
+        }
+      }
+
       try {
         var res = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + paperId + '/questions', {
           headers: window.__VTJ_AUTH__.getJsonHeaders()
@@ -992,6 +1014,24 @@ export default defineComponent({
       try {
         var timeSpent = Math.max(0, this.state.totalDuration - this.state.timeLeft);
         this._submitting = true;
+        // 2026-11-27 兜底：极端情况下（直接带 paper_id 打开、start 又失败过）recordId 可能仍为空，
+        // 此时不要往 `/api/exams/null/submit` 发请求——那会静默 422，用户以为交卷了其实没有。
+        if (!this.state.recordId && this.state.paperId) {
+          var retryStart = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + this.state.paperId + '/start', {
+            method: 'POST',
+            headers: window.__VTJ_AUTH__.getJsonHeaders()
+          });
+          if (retryStart.ok) {
+            var rd = await retryStart.json();
+            var rid2 = (rd && (rd.record_id || (rd.data && rd.data.record_id))) || null;
+            if (rid2) this.state.recordId = parseInt(rid2);
+          }
+        }
+        if (!this.state.recordId) {
+          this._submitting = false;
+          window.alert('交卷失败：还没拿到本次作答记录（可能这套卷已关闭或缺少答案）。请返回资料页重新进入考试。');
+          return;
+        }
         var res = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + this.state.recordId + '/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

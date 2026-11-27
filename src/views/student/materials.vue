@@ -18,8 +18,8 @@
           <!-- 需求1（2026-11-26）：恢复"逐张创建卡片"独立入口（Excel 批量之外的单张路径，支持配图） -->
           <button class="mp-upload mp-upload--ghost" type="button" @click="createCardOpen = true">＋ 创建卡片</button>
           <button class="mp-upload mp-upload--ghost" type="button" @click="cardImportOpen = true">批量导入卡片</button>
-          <!-- T72'：docx 题本 → 解析 → 逐题确认 → 建卷（可考），与老师端同一弹窗 -->
-          <button class="mp-upload mp-upload--ghost" type="button" @click="parseOpen = true">解析试卷建卷</button>
+          <!-- D79（2026-11-27）：两个"建卷"入口收敛成一个 —— 工具条不再放「解析试卷建卷」，
+               它降级为「＋ 上传资料」弹窗底部的次要链接（三步弹窗能力一个都没删）。 -->
           <!-- 需求3：回收站（删除的资料保留 7 天） -->
           <button class="mp-upload mp-upload--ghost" type="button" @click="openRecycle">回收站</button>
           <!-- T64：考试情况入口（学生看板） -->
@@ -487,6 +487,7 @@
       :subject="subject"
       @close="batchOpen = false"
       @done="onPrivateUploaded"
+      @open-parse="startParseFromUpload"
     />
     <MyCardImportDialog
       :open="cardImportOpen"
@@ -830,6 +831,15 @@ async function onPaperBuilt(payload: { count: number }): Promise<void> {
 async function onPrivateUploaded(): Promise<void> {
   await loadMineAndShared();
   await loadAll();
+}
+
+/**
+ * D79（2026-11-27）：从「上传资料」弹窗的次要链接进入三步解析建卷。
+ * 为什么要先关上传弹窗：两个弹窗都是 fixed 遮罩，叠在一起会把解析弹窗压在下面点不到。
+ */
+function startParseFromUpload(): void {
+  batchOpen.value = false;
+  parseOpen.value = true;
 }
 
 /* ---------------- 检索（方案 B） ---------------- */

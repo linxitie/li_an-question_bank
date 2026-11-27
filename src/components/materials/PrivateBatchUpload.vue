@@ -75,11 +75,26 @@
               <span class="pbu-rowitem__name" :title="r.name">{{ r.name }}</span>
               <span class="pbu-rowitem__status">{{ statusText(r.status) }}</span>
               <span v-if="r.error" class="pbu-rowitem__err" :title="r.error">{{ r.error }}</span>
+            <!-- D86（2026-11-27）：被「答案覆盖率」拦下时，给一个一键出口 —— 用同一批文件改传「资料试卷」 -->
+            <button
+              v-if="r.canRetryAsMaterial"
+              class="pbu-retry-material"
+              type="button"
+              :disabled="running"
+              title="这份卷的答案不完整，学生考不了；改传成「资料试卷」（只留档、不建卷）即可保存这本题本"
+              @click="retryAsMaterial"
+            >改传为资料试卷</button>
             </li>
           </ul>
 
           <p class="pbu-hint">
             上传后进入「我的专属资料」，<b>别的账号看不到</b>；老师可以把它发布给自己班的学生。
+          </p>
+          <!-- D79（2026-11-27）：原工具条上的「解析试卷建卷」与「上传资料」功能重叠约 80%，
+               收敛为这里的次要链接：想逐题改答案/删错题走它；日常一步建卷仍走上传。 -->
+          <p class="pbu-more">
+            <a class="pbu-more__link" @click="emit('open-parse')">解析效果不理想？逐题确认后再建卷 →</a>
+            <span class="pbu-more__tip">（三步：选题本+答案 → 逐题确认 → 建卷，可补答案、可删错题）</span>
           </p>
           <p v-if="error" class="pbu-error">{{ error }}</p>
         </div>
@@ -115,7 +130,12 @@ const props = withDefaults(
   defineProps<{ open: boolean; subject?: LibrarySubject; defaultType?: 'article' | 'lecture' | 'paper' }>(),
   { subject: 'gongzhuan', defaultType: 'lecture' }
 );
-const emit = defineEmits<{ (e: 'close'): void; (e: 'done', payload: { created: number }): void }>();
+const emit = defineEmits<{
+  (e: 'close'): void;
+  (e: 'done', payload: { created: number }): void;
+  /** D79：请求父级关闭本弹窗并打开「解析试卷建卷」三步弹窗 */
+  (e: 'open-parse'): void;
+}>();
 
 const TYPES = [
   { value: 'lecture' as const, label: '讲义', hint: '只留原件，预览时看原件' },
@@ -140,7 +160,8 @@ const input = ref<HTMLInputElement | null>(null);
 const running = ref(false);
 const error = ref('');
 type RowStatus = 'waiting' | 'uploading' | 'ok' | 'failed';
-const rows = reactive<Array<{ key: string; name: string; status: RowStatus; error: string; warn?: boolean }>>([]);
+type Row = { key: string; name: string; status: RowStatus; error: string; warn?: boolean; canRetryAsMaterial?: boolean };
+const rows = reactive<Row[]>([]);
 
 const typeHint = computed(() => TYPES.find((t) => t.value === type.value)?.hint || '');
 const doneCount = computed(() => rows.filter((r) => r.status === 'ok' || r.status === 'failed').length);
@@ -196,6 +217,23 @@ function onPickAnswer(e: Event): void {
   answerFile.value = f;
 }
 
+/**
+ * D86（2026-11-27）：一键把「考试试卷」改传为「资料试卷」。
+ *
+ * 场景：答案覆盖率不足时后端会 400（学生考不了，避免残卷进成绩），用户原来的唯一出路是
+ * 自己把「用途」拨回「资料试卷」再点一次上传（3 步）。这里改成点一下：
+ *   1) 把 paperKind 切成 material（只留档，不建卷）；
+ *   2) 清掉失败行的按钮标记，重跑 start()；
+ *   3) start() 会跳过已经成功的行，所以不会和 sha256 去重打架。
+ */
+async function retryAsMaterial(): Promise<void> {
+  if (running.value) return;
+  paperKind.value = 'material';
+  rows.forEach((r) => { r.canRetryAsMaterial = false; });
+  error.value = '';
+  await start();
+}
+
 function close(): void {
   if (running.value) return;
   emit('close');
@@ -215,11 +253,14 @@ async function start(): Promise<void> {
   for (let i = 0; i < files.value.length; i += 1) {
     const f = files.value[i];
     const row = rows[i];
+    // 重试场景（D86「改传为资料试卷」）：已经成功的行不要重传，否则会命中 sha256 去重报 409
+    if (row.status === 'ok') continue;
     row.status = 'uploading';
     // 每轮先清上一轮的提示：否则"改用途后重传成功"的那一行还挂着上一次 400 的报错
     // （2026-11-26 界面走查实测：is-ok 行显示"成功 答案只覆盖 2/3 题…"）
     row.error = '';
     row.warn = false;
+    row.canRetryAsMaterial = false;
     try {
       const res = await uploadPrivateMaterial({
         file: f,
@@ -243,6 +284,9 @@ async function start(): Promise<void> {
     } catch (e) {
       row.status = 'failed';
       row.error = errorMessage(e, '上传失败');
+      // D86：被「答案覆盖率」拦下的行，给一个一键出口（改传「资料试卷」= 只留档不建卷）
+      row.canRetryAsMaterial = type.value === 'paper' && paperKind.value === 'exam'
+        && /只覆盖|没找到答案|没匹配上/.test(row.error);
     }
   }
   running.value = false;
@@ -463,6 +507,36 @@ async function start(): Promise<void> {
   line-height: 1.7;
   color: var(--app-text-sub, #5f6b80);
 }
+/* D79：上传弹窗里的「解析试卷建卷」次要入口 */
+.pbu-more {
+  margin: 2px 0 8px;
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+.pbu-more__link {
+  color: #2c58be;
+  cursor: pointer;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.pbu-more__link:hover { color: #1a3f9e; }
+.pbu-more__tip { margin-left: 6px; color: var(--app-text-sub, #8896ab); font-size: 11.5px; }
+/* D86：失败行右侧的「改传为资料试卷」出口 */
+.pbu-retry-material {
+  flex: none;
+  margin-left: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #b3261e;
+  background: #fff;
+  border: 1px solid #f0b8ae;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pbu-retry-material:hover { background: #fff6f4; }
+.pbu-retry-material:disabled { opacity: 0.55; cursor: not-allowed; }
 .pbu-error {
   margin: 0 0 8px;
   font-size: 12.5px;

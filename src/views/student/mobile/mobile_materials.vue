@@ -9,6 +9,9 @@
       </button>
       <!-- 2026-11-25：与电脑端对齐两个入口——「批量」进建卡页的 Excel 页签，「创建」直接开单张表单 -->
       <button class="upload-btn" @click="goUpload()">批量</button>
+      <!-- D82（2026-11-27）：手机端补「我的」入口。此前手机端只能浏览公共资料库，
+           自己上传的私有资料（含建好的考试卷）在手机上一个入口都没有。 -->
+      <button class="upload-btn" type="button" @click="openMine">我的</button>
       <button class="create-btn" @click="createOpen = true">
         <span class="create-plus">＋</span>创建
       </button>
@@ -188,6 +191,65 @@
     </div>
     <div v-if="loading" class="empty empty-page">加载中...</div>
 
+
+    <!-- D82（2026-11-27）：手机端「我的」私有资料库 + 回收站。
+         此前手机端只能浏览公共库，自己上传的资料（含建好的考试卷）在手机上没有任何入口，
+         等于电脑端上传完就看不见了。数据源与电脑端完全一致：
+           scope=mine / scope=shared 拉私有与老师分享，/my/recycle 拉回收站。 -->
+    <div v-if="mineOpen" class="modal-mask" @click="mineOpen = false">
+      <div class="modal" @click.stop>
+        <div class="modal-header">
+          <span class="modal-title">{{ mineView === 'mine' ? '我的资料' : '回收站' }}</span>
+          <button class="modal-close" @click="mineOpen = false" aria-label="关闭">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="mine-switch">
+            <button :class="['mine-switch-btn', { on: mineView === 'mine' }]" type="button"
+                    @click="mineView = 'mine'; loadMine()">我的资料</button>
+            <button :class="['mine-switch-btn', { on: mineView === 'recycle' }]" type="button"
+                    @click="mineView = 'recycle'; loadRecycle()">回收站</button>
+          </div>
+
+          <div v-if="mineLoading" class="empty">加载中...</div>
+
+          <template v-else-if="mineView === 'mine'">
+            <p v-if="!mineItems.length" class="empty">还没有私有资料。用上面的「批量」或「创建」上传。</p>
+            <ul v-else class="mine-list">
+              <li v-for="it in mineItems" :key="it.id" class="mine-item">
+                <div class="mine-title">{{ it.title }}</div>
+                <div class="m-meta">
+                  <span class="tag">私有</span>
+                  <span class="tag">{{ typeName(it.type) }}</span>
+                  <!-- D82：建好卷的私有考试卷，手机上直接能进考试。
+                       注意取的是嵌套的 paper.exam_paper_id（与电脑端 materials.vue:147 同一口径）；
+                       顶层 exam_paper_id 只有 scope=shared 的「老师分享」才有值。 -->
+                  <button v-if="examPaperIdOf(it)" class="mine-btn mine-btn--primary" type="button"
+                          @click="gotoExam(examPaperIdOf(it)!)">进入考试</button>
+                </div>
+                <div class="mine-ops">
+                  <button class="mine-btn" type="button" @click="openDetail(it)">查看</button>
+                  <button class="mine-btn mine-btn--danger" type="button" @click="removeMine(it)">删除</button>
+                </div>
+              </li>
+            </ul>
+          </template>
+
+          <template v-else>
+            <p class="mine-hint">删除的资料保留 {{ recycleKeepDays }} 天，到期自动清理</p>
+            <p v-if="!recycleItems.length" class="empty">回收站是空的</p>
+            <ul v-else class="mine-list">
+              <li v-for="it in recycleItems" :key="it.id" class="mine-item">
+                <div class="mine-title">{{ it.title }}</div>
+                <div class="mine-hint">{{ fmtDeleted(it.deleted_at) }} 删除 · 还剩 {{ it.days_left }} 天</div>
+                <div class="mine-ops">
+                  <button class="mine-btn mine-btn--primary" type="button" @click="restoreMine(it)">恢复</button>
+                </div>
+              </li>
+            </ul>
+          </template>
+        </div>
+      </div>
+    </div>
 
     <!-- 资料详情弹层（页内展示；原实现跳 /materials/{subject}?id= 该路由不存在，必然 404） -->
     <div v-if="detailVisible" class="modal-mask" @click="closeDetail">
@@ -437,6 +499,121 @@ const onCardCreated = async (payload: Record<string, unknown>) => {
   ElMessage.success('卡片已创建并公开展示');
   await fetchMaterials();
 };
+
+// ===== D82（2026-11-27）：我的私有资料库 + 回收站 =====
+// 数据源与电脑端 `views/student/materials.vue` 完全一致，不新增后端端点：
+//   scope=mine / scope=shared → 私有资料与老师分享；/api/materials/my/recycle → 回收站。
+const mineOpen = ref(false);
+const mineView = ref<'mine' | 'recycle'>('mine');
+const mineLoading = ref(false);
+const mineItems = ref<LibraryMaterial[]>([]);
+const recycleItems = ref<Array<{ id: number; title: string; deleted_at: string; days_left: number; legacy?: boolean }>>([]);
+const recycleKeepDays = ref(7);
+
+/** 与电脑端同款取 token 的方式，避免多出第二套凭据逻辑 */
+function authHeaders(): Record<string, string> {
+  try {
+    const st = JSON.parse(localStorage.getItem('__VTJ_AUTH_STATE__') || 'null');
+    return st?.token ? { Authorization: `Bearer ${st.token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+function openMine(): void {
+  mineOpen.value = true;
+  mineView.value = 'mine';
+  void loadMine();
+}
+
+async function loadMine(): Promise<void> {
+  mineLoading.value = true;
+  try {
+    // subject 必传：后端 /api/materials 对 scope=mine/shared 缺 subject 会 422（实测），
+    // 且私有资料本来就按学科分区，与电脑端传法一致。
+    const subject = activeSubject.value;
+    const [mine, shared] = await Promise.all([
+      fetchLibraryList({ subject, scope: 'mine', pageSize: 50 }),
+      fetchLibraryList({ subject, scope: 'shared', pageSize: 50 })
+    ]);
+    // 私有在前、老师分享在后（与电脑端同序）
+    mineItems.value = [...(mine.items || []), ...(shared.items || [])];
+  } catch (e) {
+    mineItems.value = [];
+    ElMessage.error('私有资料加载失败');
+    console.warn('[MobileMaterials] 私有资料加载失败', e);
+  } finally {
+    mineLoading.value = false;
+  }
+}
+
+async function loadRecycle(): Promise<void> {
+  mineLoading.value = true;
+  try {
+    const res = await fetch('/api/materials/my/recycle', { headers: authHeaders() });
+    const data = await res.json();
+    recycleKeepDays.value = data?.keep_days ?? 7;
+    recycleItems.value = data?.items || [];
+  } catch {
+    recycleItems.value = [];
+  } finally {
+    mineLoading.value = false;
+  }
+}
+
+async function removeMine(it: LibraryMaterial): Promise<void> {
+  try {
+    const res = await fetch(`/api/materials/my/${it.id}`, { method: 'DELETE', headers: authHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.detail || `删除失败（${res.status}）`);
+    ElMessage.success(data?.note || '已移入回收站（7 天后自动清理）');
+    await loadMine();
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '删除失败');
+  }
+}
+
+async function restoreMine(it: { id: number; title: string }): Promise<void> {
+  try {
+    const res = await fetch(`/api/materials/my/${it.id}/restore`, { method: 'POST', headers: authHeaders() });
+    if (!res.ok) throw new Error('恢复失败');
+    ElMessage.success('已恢复');
+    await loadRecycle();
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '恢复失败');
+  }
+}
+
+/**
+ * 回收站里 deleted_at 是带 +08:00 的 ISO，显示成「11-26 16:15」即可。
+ * 历史行 deleted_at 为 NULL（改造前的删除没有记录时间），显示「较早」。
+ */
+function fmtDeleted(v?: string | null): string {
+  if (!v) return '较早';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
+ * 取一条资料的可作答卷 id。
+ *
+ * 两个来源，缺一不可（与电脑端 materials.vue 完全同口径）：
+ *   · `paper.exam_paper_id` —— 自己上传建好的私有考试卷（scope=mine 走这条）
+ *   · `exam_paper_id`       —— 老师分享给我的卷（scope=shared 才有顶层字段，后端注释已说明）
+ * 任一为 null 就说明这条资料没有可作答卷，不该显示「进入考试」。
+ */
+function examPaperIdOf(it: LibraryMaterial): number | null {
+  const nested = (it.paper as { exam_paper_id?: number | null } | null | undefined)?.exam_paper_id;
+  return nested ?? it.exam_paper_id ?? null;
+}
+
+/** 进自己的私有考试卷（与电脑端「进入考试」同一目标路径） */
+function gotoExam(paperId: number): void {
+  mineOpen.value = false;
+  void router.push(`/paper-answer?paper_id=${paperId}`);
+}
 
 // ===== 资料详情弹层 =====
 const detailVisible = ref(false);
@@ -1324,6 +1501,73 @@ onMounted(fetchMaterials);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   flex: 1;
+}
+/* D82（2026-11-27）：手机端「我的资料 / 回收站」弹层。
+   触摸热区一律撑到 44px（手机端既有约定），删除用红色描边区别于查看。 */
+.mine-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mine-switch-btn {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid #d8ddf0;
+  background: #fff;
+  color: #5a6488;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.mine-switch-btn.on {
+  background: #4a6cf7;
+  border-color: #4a6cf7;
+  color: #fff;
+  font-weight: 600;
+}
+.mine-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mine-item {
+  padding: 12px 0;
+  border-bottom: 1px solid #eef1f8;
+}
+.mine-title {
+  font-size: 14px;
+  color: #26304d;
+  line-height: 1.5;
+  margin-bottom: 6px;
+  word-break: break-all;
+}
+.mine-hint {
+  font-size: 12px;
+  color: #8a92ad;
+  line-height: 1.6;
+  margin: 4px 0;
+}
+.mine-ops {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mine-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #d8ddf0;
+  background: #fff;
+  color: #5a6488;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.mine-btn--primary {
+  background: #4a6cf7;
+  border-color: #4a6cf7;
+  color: #fff;
+}
+.mine-btn--danger {
+  border-color: #f0b4b4;
+  color: #d64545;
 }
 .detail-video {
   width: 100%;

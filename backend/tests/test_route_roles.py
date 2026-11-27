@@ -56,7 +56,11 @@ def test_page_route_count():
     #            （/tablet/teacher/questions、/mobile/teacher/questions —— 同一只读组件双端复用）
     # 138 → 142：2026-11-16 三端登录 P4 新增教师设备端「试卷」「成绩概览」4 条页面路由
     #            （/tablet|/mobile/teacher/papers、/tablet|/mobile/teacher/scores，均只读、组件双端复用）
-    assert len(_pages()) == 142
+    # 142 → 145：2026-11-27 资料/考试四条需求收口 + T64 补齐漏记 3 条页面路由
+    #            （/student/exam-report 学生考试情况看板、/teacher/materials 教师端资料库、
+    #             /teacher/publish 教师端发布页）。前两次提交只加路由未同步两处门禁，
+    #             本次一并补齐（与 verify-modularization-constraints.mjs 的 145 同步）
+    assert len(_pages()) == 145
 
 
 def test_whitelist_has_no_roles():

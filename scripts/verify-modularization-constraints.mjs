@@ -65,7 +65,12 @@ const VTJ_LOCKED_VERSIONS = {
 // 142 = 138 + 4（2026-11-16 三端登录 P4：教师设备端「试卷」与「成绩概览」只读页，
 //   /tablet|/mobile/teacher/papers、/tablet|/mobile/teacher/scores 共 4 条，
 //   每类页面同一组件双端复用；与 test_route_roles 的 142 同步）
-const EXPECTED_DYNAMIC_IMPORTS = 142;
+// 145 = 142 + 3（2026-11-27 资料/考试四条需求收口 + T64 补齐漏记：
+//   /student/exam-report 学生考试情况看板（T64，接 /api/exams/my-report），
+//   /teacher/materials 教师端资料库（D79 建卷入口收敛，与电脑端共用动作），
+//   /teacher/publish 教师端发布页；三条均为真实页面路由，此前提交只加路由未同步门禁，
+//   2026-11-27 一并补齐。与 test_route_roles 的 145 同步）
+const EXPECTED_DYNAMIC_IMPORTS = 145;
 
 const violations = [];
 
