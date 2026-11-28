@@ -167,6 +167,8 @@
                 type="checkbox"
                 class="mm-check"
                 :checked="selected.includes(row.id)"
+                :disabled="isReadonlyRow(row)"
+                :title="isReadonlyRow(row) ? '学生自己上传的试卷：只读，不能批量改/删' : ''"
                 :aria-label="`选择 ${row.title}`"
                 @change="onToggleRow(row.id)"
               />
@@ -190,8 +192,10 @@
                 <span
                   v-if="parseChip(row)"
                   class="mm-parse"
-                  :class="`is-${row.parse_draft?.status}`"
-                  :title="parseChipTitle(row)"
+                  :class="[`is-${row.parse_draft?.status}`, { 'is-ro': isReadonlyRow(row) }]"
+                  :title="isReadonlyRow(row)
+                    ? '学生自己上传的试卷：管理端只读，不能导题'
+                    : parseChipTitle(row)"
                   @click="openDraft(row)"
                 >{{ parseChip(row) }}</span>
               </div>
@@ -219,7 +223,14 @@
             </td>
             <!-- P2：考试开关。仅「试卷 + 投放位含考试页」显示；0 题时开关灰掉并说明原因 -->
             <td class="mm-exam-cell">
-              <template v-if="examSwitchVisible(row)">
+              <!-- 2026-11-28 用户口径：学生自己上传的试卷，管理员不能开/关考试、不能设时间窗 -->
+              <template v-if="isReadonlyRow(row)">
+                <span class="mm-exam__text">
+                  <AdminTag :tone="row.exam?.known ? 'ok' : 'muted'">{{ examStatusLabel(row.exam) }}</AdminTag>
+                  <span class="mm-exam__sub">学生自传 · 只读</span>
+                </span>
+              </template>
+              <template v-else-if="examSwitchVisible(row)">
                 <div class="mm-exam">
                   <button
                     class="mm-switch"
@@ -255,7 +266,12 @@
             <td class="adm-mono mm-time">{{ fmtTime(row.created_at) }}</td>
             <td>{{ row.view_count || 0 }}</td>
             <td class="mm-status-cell">
-              <template v-if="row.status === -1">
+              <template v-if="isReadonlyRow(row)">
+                <AdminTag tone="muted" title="学生自己上传的试卷：管理员只读（不能上下架/删除）">
+                  学生上传 · 只读
+                </AdminTag>
+              </template>
+              <template v-else-if="row.status === -1">
                 <AdminTag tone="danger">已删除</AdminTag>
               </template>
               <template v-else>
@@ -284,7 +300,17 @@
             </td>
             <td class="mm-ops">
               <a class="mm-op" @click="openPreview(row)">预览</a>
-                 <a
+              <!-- 2026-11-28 用户口径：学生自己上传的试卷，管理端**只保留预览**。
+                   其余六个入口（考试情况/导题/补答案/改信息/删除/上下架）全部不渲染；
+                   后端同样有守卫（403），不是只靠藏按钮。 -->
+              <template v-if="isReadonlyRow(row)">
+                <span class="mm-hint mm-hint--ro"
+                      title="学生自己上传的试卷：管理员只能查看内容，不能导题/补答案/改信息/设考试时间/上下架/删除">
+                  只读
+                </span>
+              </template>
+              <template v-else>
+              <a
                    v-if="row.type === 'paper'"
                    class="mm-op"
                    title="这份卷的考试情况：成绩分布 / 耗时分布 / 排名 / 及格率（多次交卷取最高分）"
@@ -338,6 +364,7 @@
                 >{{ row.type === 'card' ? '改内容' : '改正文' }}</a>
                 <a class="mm-op" @click="openMeta(row)">改信息</a>
                 <a class="mm-op is-danger" @click="remove(row)">删除</a>
+              </template>
               </template>
             </td>
           </tr>
@@ -693,6 +720,21 @@ function authHeader(): Record<string, string> {
   }
 }
 
+/* ───────── 学生自己上传的试卷：管理端只读（用户口径，2026-11-28） ─────────
+ * 要求原文：「管理员端不能设置学生自己上传的试卷的开始/结束时间，并且不能更改任何信息，
+ *   六个功能中只保留预览功能，即管理员端只能看到有学生上传了试卷并看内容」。
+ * 后端在列表里带 `student_uploaded`，并在中间件里对写操作返回 403（不是只藏按钮）。 */
+function isReadonlyRow(row: { id: number }): boolean {
+  return (row as unknown as { student_uploaded?: boolean }).student_uploaded === true;
+}
+
+/** 兜底提示：万一有代码路径绕过 v-if 调到这里（快捷键/旧缓存），别静默什么都不做。 */
+function denyReadonly(row: { id: number }, what = '修改'): boolean {
+  if (!isReadonlyRow(row)) return false;
+  ElMessage.warning(`学生自己上传的试卷只能预览，管理员不能${what}`);
+  return true;
+}
+
 async function openExamStat(row: { id: number }): Promise<void> {
   examStatOpen.value = true;
   examStatLoading.value = true;
@@ -924,6 +966,7 @@ async function reload(): Promise<void> {
  * P0 裁定：上传默认未上架，**上架这一个动作就是审批**，所以这里做二次确认并说明后果。
  */
 async function toggleStatus(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '上架/下架')) return;
   const next = row.status === 1 ? 0 : 1;
   const isOn = next === 1;
   try {
@@ -953,6 +996,7 @@ async function toggleStatus(row: AdminMaterialListItem): Promise<void> {
 }
 
 async function remove(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '删除')) return;
   try {
     await confirmOverlay(
       `移入回收站后学生端立即不可见，数据保留、学习进度保留，可随时恢复。确认删除「${row.title}」？`,
@@ -987,6 +1031,7 @@ async function remove(row: AdminMaterialListItem): Promise<void> {
  * 编号随请求送后端写回资料，再建卷。
  */
 async function ensurePaper(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '建卷')) return;
   let code = paperCodeOf(row);
   if (!code) {
     const suggest = suggestPaperCode(row);
@@ -1053,6 +1098,7 @@ const examWinExam = ref<LibraryExamState | null>(null);
  * 所以这里**不提示"会影响成绩"**，反而要说明"不影响"，否则管理员不敢点。
  */
 async function toggleExam(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '开/关考试')) return;
   if (!examSwitchEnabled(row.exam) || examBusyId.value === row.id) return;
   // 2026-11-12 修：以前用 `row.exam?.manual_open === 0` 直接算下一步。
   // 一旦回包缺 `manual_open`（写端点曾漏字段），这里恒为 false → 永远发"关闭"，开关再也打不开。
@@ -1080,6 +1126,7 @@ async function toggleExam(row: AdminMaterialListItem): Promise<void> {
 
 /** 打开定时弹层：把当前行状态一起带进去，弹层里能显示"现在能不能进" */
 function openExamWindow(row: AdminMaterialListItem): void {
+  if (denyReadonly(row, '设置考试时间')) return;
   examWinId.value = row.id;
   examWinCode.value = paperCodeOf(row);
   examWinName.value = row.title;
@@ -1123,6 +1170,7 @@ function parseChipTitle(row: AdminMaterialListItem): string {
 
 /** 「导题」入口：有 pending 草稿 → 打开确认页；否则先解析再打开 */
 async function openDraft(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '导题')) return;
   const d = row.parse_draft;
   if (d && d.status === 'pending') {
     draftId.value = d.draft_id;
@@ -1188,6 +1236,7 @@ const answerPaperName = ref('');
 
 /** 「补答案」入口：只有"已有可作答卷且有题"的试卷行才显示（没题补了也没用） */
 function openAnswer(row: AdminMaterialListItem): void {
+  if (denyReadonly(row, '补答案')) return;
   const paperId = row.exam?.paper_id;
   if (!paperId) return;
   answerPaperId.value = paperId;
@@ -1206,6 +1255,7 @@ async function onAnswerApplied(payload: { paperId: number; filled: number; missi
 
 /** 从回收站恢复：status -1 → 0（未上架），需管理员再点「上架」才对学生可见 */
 async function restore(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '恢复')) return;
   try {
     await confirmOverlay(
       `恢复后为「未上架」状态，学生仍不可见；需要再点「上架（=审批通过）」才可见。确认恢复「${row.title}」？`,
@@ -1237,7 +1287,8 @@ async function restore(row: AdminMaterialListItem): Promise<void> {
  * 服务端也就能为每条单独写审计、单独联动可作答卷（P5）。
  */
 async function batchSetStatus(status: BatchStatus): Promise<void> {
-  const picked = pickSelected(rows.value, selected.value);
+  // 学生自传卷是只读的：批量操作先剔掉，别让"上架/下架"把它带进去
+  const picked = pickSelected(rows.value, selected.value).filter((r) => !isReadonlyRow(r));
   const targets = targetsForStatus(picked, status);
   if (targets.length === 0) {
     ElMessage.info('选中的资料都已是该状态，无需操作');
@@ -1290,7 +1341,8 @@ async function batchSetStatus(status: BatchStatus): Promise<void> {
  * 与单条删除同语义：进回收站、可恢复、学习进度保留。
  */
 async function batchRemove(): Promise<void> {
-  const targets = pickSelected(rows.value, selected.value);
+  // 学生自传卷是只读的：批量删除先剔掉
+  const targets = pickSelected(rows.value, selected.value).filter((r) => !isReadonlyRow(r));
   if (targets.length === 0) return;
   try {
     await confirmOverlay(
@@ -1366,6 +1418,7 @@ const editorDefaultType = computed(() => {
 
 /** 不带参数 = 新建；带行 = 改该行正文（文章/讲义）或正反面（卡片） */
 function openEditor(row?: AdminMaterialListItem): void {
+  if (row && denyReadonly(row, '改正文/内容')) return;
   editorMode.value = row ? 'edit' : 'create';
   editorId.value = row ? row.id : null;
   editorOpen.value = true;
@@ -1384,6 +1437,7 @@ const metaId = ref<number | null>(null);
 const metaTypeLabel = ref('资料');
 
 function openMeta(row: AdminMaterialListItem): void {
+  if (denyReadonly(row, '改信息')) return;
   metaId.value = row.id;
   metaTypeLabel.value = materialTypeLabel(row.type);
   metaOpen.value = true;
@@ -1694,6 +1748,19 @@ onMounted(reload);
 .mm-parse.is-failed { background: var(--adm-danger-weak, #fdeceb); color: var(--adm-danger, #d9463b); }
 .mm-parse.is-confirmed { background: #eafaf1; color: var(--adm-ok, #12a150); }
 .mm-parse:hover { text-decoration: underline; }
+/* 2026-11-28：学生自传卷只读 —— 草稿徽标保留信息（让人知道扫描件/草稿状态），但不可点 */
+.mm-parse.is-ro { cursor: not-allowed; opacity: .72; }
+.mm-parse.is-ro:hover { text-decoration: none; }
+.mm-hint--ro {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: var(--adm-text-weak, #6b7280);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: default;
+}
 .mm-op {
   color: var(--adm-primary);
   font-weight: 600;

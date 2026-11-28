@@ -30,6 +30,8 @@
           >
             <b>把答案文件拖进来，或点这里选文件</b>
             <span>支持 PDF / docx / xlsx / 纯文本（一行一题：`1 A`）；也可以传空模板只补解析</span>
+            <!-- 2026-11-28 用户要求：上传提醒 —— Word 秒出，扫描版 PDF 要逐页 OCR -->
+            <span class="ad-tip">💡 优先用 <b>Word（.docx）</b>：几秒出结果；扫描版 PDF 要逐页 OCR，20 页约 1–2 分钟</span>
             <input
               ref="fileInput"
               class="ad-file"
@@ -560,6 +562,17 @@ function close(): void {
 }
 .ad-drop b { font-size: 13.5px; color: var(--adm-primary, #4054e0); }
 .ad-drop.is-over { background: #eef3ff; border-color: var(--adm-primary, #4054e0); }
+/* 2026-11-28：上传提醒（Word 优先，扫描版 PDF 慢） */
+.ad-drop .ad-tip {
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fff7e8;
+  color: #b4620a;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.ad-drop .ad-tip b { font-size: 11.5px; color: #b4620a; }
 .ad-file { display: none; }
 .ad-hint { margin: 10px 0 0; font-size: 11.5px; color: var(--adm-text-sub); }
 .ad-error { margin: 10px 0 0; font-size: 12px; color: var(--adm-danger, #d9463b); }

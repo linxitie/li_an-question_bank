@@ -32,6 +32,11 @@
             audience="student"
           />
         </div>
+        <!-- 2026-11-28 用户要求：上传提醒 —— 优先 Word（.docx）秒出，扫描版 PDF 要逐页 OCR -->
+        <p class="mp-format-tip">
+          💡 建议用 <b>Word（.docx）</b> 上传：文本直接读，几秒出结果；
+          PDF 如果是<b>扫描件</b>要逐页 OCR，20 页大约 1–2 分钟（越清晰越快）。
+        </p>
       </div>
       <nav class="mp-tabs">
         <button
@@ -135,6 +140,12 @@
             <div class="mp-card-top">
               <span class="mp-tag">{{ typeLabel(it.type) }}</span>
               <span class="mp-tag mp-private__tag">私有</span>
+              <span
+                v-if="examBadge(it)"
+                class="mp-exam-tag"
+                :class="`mp-exam-tag--${examBadge(it)!.tone}`"
+                :title="examBadge(it)!.title"
+              >{{ examBadge(it)!.text }}</span>
             </div>
             <h3 :title="it.title">{{ it.title }}</h3>
             <p class="mp-card-meta">
@@ -143,22 +154,26 @@
             <div class="mp-ops">
               <button class="mp-upload" type="button" @click="openAny(it)">打开</button>
               <!-- 需求2（2026-11-26）：学生自建的考试试卷要有真的"进入考试"入口 -->
+              <!-- 2026-11-28（软门槛 B）：卷没就绪（尤其"待补答案"）时置灰，避免点进去才 400 -->
               <button
                 v-if="it.type === 'paper' && it.paper && it.paper.exam_paper_id"
                 class="mp-upload mp-upload--ghost"
                 type="button"
+                :disabled="!isExamReady(it)"
+                :title="isExamReady(it) ? '' : examBlockedReason(it)"
                 @click="enterMyExam(it)"
               >进入考试</button>
               <button class="mp-upload mp-upload--ghost" type="button" @click="openAdminPreview(it)">
                 预览
               </button>
-              <!-- 需求4：考试试卷可重传答案 -->
+              <!-- 需求4：考试试卷可重传答案；待补答案时按钮改成「补答案 ⚠」并打开三步抽屉 -->
               <button
                 v-if="it.type === 'paper' && it.paper && it.paper.exam_paper_id"
                 class="mp-upload mp-upload--ghost"
+                :class="{ 'mp-upload--warn': isPendingAnswers(it) }"
                 type="button"
-                @click="pickAnswers(it)"
-              >改答案</button>
+                @click="openAnswerDrawer(it)"
+              >{{ isPendingAnswers(it) ? '补答案 ⚠' : '改答案' }}</button>
               <!-- 需求3：删除进回收站 -->
               <button
                 class="mp-upload mp-upload--ghost mp-upload--danger"
@@ -434,6 +449,17 @@
       @close="previewOpen = false"
     />
 
+    <!-- 2026-11-28（软门槛 B）：补答案抽屉（上传 / 手动补一题 / 校验结果） -->
+    <MyAnswerDrawer
+      v-model:open="answerDrawer.open"
+      :material-id="answerDrawer.mid"
+      :paper-id="answerDrawer.pid"
+      :title="answerDrawer.title"
+      :pending-count="answerDrawer.pending"
+      :hint="answerDrawer.hint"
+      @done="onAnswerDrawerDone"
+    />
+
     <!-- 2026-11-25（用户要求）：学生端只保留「上传资料」「批量导入卡片」两个入口 -->
     <input ref="answerInput" type="file" accept=".docx,.pdf" hidden @change="onAnswerPicked" />
     <CardCreateForm
@@ -534,6 +560,8 @@ import CardCreateForm from '@/components/materials/CardCreateForm.vue';
 import MaterialPreviewDrawer from '@/components/admin/MaterialPreviewDrawer.vue';
 import MyCardImportDialog from '@/components/materials/MyCardImportDialog.vue';
 import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
+// 2026-11-28（软门槛 B）：补答案抽屉（三步式：上传 → 手动补一行 → 校验结果）
+import MyAnswerDrawer from '@/components/materials/MyAnswerDrawer.vue';
 import { sanitizeHtml } from '@/utils/questionRender';
 import { highlightHtml, splitKeywords } from '@/utils/materialSearch';
 import { clearRecentSearches, loadRecentSearches, pushRecentSearch } from '@/utils/recentSearch';
@@ -760,9 +788,103 @@ function authHeaders(): Record<string, string> {
   }
 }
 
+/* ============================================================
+ * 2026-11-28（软门槛 B）：卷状态 → 卡片徽标 / 进入考试闸门 / 补答案抽屉
+ * 依据：docs/superpowers/specs/上传软门槛与补答案页_设计_v1.md
+ * ============================================================ */
+type MyExamState = {
+  ready?: boolean;
+  reason?: string;
+  answers_pending?: boolean;
+  answers_pending_count?: number;
+  answers_missing?: number | null;
+  question_count?: number;
+};
+
+function examOf(it: LibraryMaterial): MyExamState | null {
+  const p = it.paper as { exam?: MyExamState } | null | undefined;
+  return p?.exam ?? null;
+}
+
+function isExamReady(it: LibraryMaterial): boolean {
+  return Boolean(examOf(it)?.ready);
+}
+
+function isPendingAnswers(it: LibraryMaterial): boolean {
+  return examOf(it)?.reason === 'answers_pending';
+}
+
+function pendingAnswerCount(it: LibraryMaterial): number {
+  const e = examOf(it);
+  return e?.reason === 'answers_pending' ? Number(e.answers_pending_count || 0) : 0;
+}
+
+/** 进不去时鼠标悬停看到的原因（与后端 reason 一一对应，不自己算时间） */
+function examBlockedReason(it: LibraryMaterial): string {
+  switch (examOf(it)?.reason) {
+    case 'answers_pending':
+      return '答案没录全，补齐后才能开考（点「补答案」）';
+    case 'closed':
+      return '考试已关闭';
+    case 'no_questions':
+      return '这张卷还没有题目';
+    case 'draft':
+      return '试卷未发布';
+    case 'not_started':
+      return '未到开考时间';
+    case 'expired':
+      return '考试已结束';
+    default:
+      return '当前不可进入考试';
+  }
+}
+
+function examBadge(
+  it: LibraryMaterial
+): { text: string; tone: 'ok' | 'warn' | 'muted'; title: string } | null {
+  if (it.type !== 'paper') return null;
+  const p = it.paper as { exam_paper_id?: number | null } | null | undefined;
+  if (!p?.exam_paper_id) return null;
+  const e = examOf(it);
+  if (!e) return null;
+  if (e.reason === 'answers_pending') {
+    const n = pendingAnswerCount(it);
+    return { text: `待补答案 · 缺 ${n || '?'} 题`, tone: 'warn', title: examBlockedReason(it) };
+  }
+  if (e.ready) return { text: '可开考', tone: 'ok', title: '答案齐全，可以直接进入考试' };
+  if (e.reason === 'no_questions') return { text: '无题', tone: 'warn', title: examBlockedReason(it) };
+  return { text: '不可考', tone: 'muted', title: examBlockedReason(it) };
+}
+
+/** 补答案抽屉状态（组件见 components/materials/MyAnswerDrawer.vue） */
+const answerDrawer = reactive({
+  open: false,
+  mid: 0,
+  pid: null as number | null,
+  title: '',
+  pending: null as number | null,
+  hint: ''
+});
+
+function openAnswerDrawer(it: LibraryMaterial): void {
+  const p = it.paper as { exam_paper_id?: number | null } | null | undefined;
+  answerDrawer.mid = it.id;
+  answerDrawer.pid = p?.exam_paper_id ?? null;
+  answerDrawer.title = it.title;
+  answerDrawer.pending = pendingAnswerCount(it) || null;
+  answerDrawer.hint = isPendingAnswers(it) ? '补齐后这套卷会自动转为可开考' : '';
+  answerDrawer.open = true;
+}
+
+async function onAnswerDrawerDone(payload: { examReady: boolean }): Promise<void> {
+  await loadMineAndShared();
+  await loadAll();
+  if (payload.examReady) answerDrawer.pending = null;
+}
+
+/** 兼容旧入口：卡片上的「改答案」现在统一走补答案抽屉 */
 function pickAnswers(it: LibraryMaterial): void {
-  answeringId.value = it.id;
-  answerInput.value?.click();
+  openAnswerDrawer(it);
 }
 
 async function onAnswerPicked(e: Event): Promise<void> {
@@ -1448,6 +1570,31 @@ onMounted(loadAll);
   color: #0f766e;
   margin-left: 6px;
 }
+/* 2026-11-28（软门槛 B）：卡片上的考试状态徽标（可开考 / 待补答案·缺 N 题 / 不可考） */
+.mp-exam-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  border: 1px solid transparent;
+  cursor: help;
+}
+.mp-exam-tag--ok {
+  background: #eaf9f0;
+  color: #0b7a3b;
+  border-color: #a8e3c1;
+}
+.mp-exam-tag--warn {
+  background: #fff7e6;
+  color: #8a5a00;
+  border-color: #f7d68a;
+}
+.mp-exam-tag--muted {
+  background: #f2f4f7;
+  color: #6b7a90;
+  border-color: #e5e9f0;
+}
 .mp-card-top {
   min-height: 20px;
 }
@@ -1764,6 +1911,19 @@ onMounted(loadAll);
   gap: 10px;
   flex-wrap: wrap;
 }
+/* 2026-11-28：上传提醒（Word 优先，扫描版 PDF 慢） */
+.mp-format-tip {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--adm-text-weak, #6b7280);
+  background: #f7f9fc;
+  border: 1px solid #e6ecf5;
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: inline-block;
+}
+.mp-format-tip b { color: #b4620a; font-weight: 700; }
 .mp-upload {
   border: 1px solid var(--c, #2c58be);
   background: var(--c, #2c58be);
@@ -1795,6 +1955,23 @@ onMounted(loadAll);
 }
 .mp-upload--danger:hover {
   box-shadow: 0 4px 12px rgba(179, 38, 30, 0.16);
+}
+/* 2026-11-28（软门槛 B）：待补答案时的「补答案 ⚠」按钮 —— 橙色描边，与徽标同色系 */
+.mp-upload--warn {
+  color: #8a5a00;
+  border-color: #f7d68a;
+  background: #fff7e6;
+  font-weight: 700;
+}
+.mp-upload--warn:hover {
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2);
+}
+/* 进入考试置灰时不要有 hover 阴影 */
+.mp-upload:disabled,
+.mp-upload:disabled:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 /* 2026-11-26 需求2/3/4：私有试卷卡最多 5 个按钮（打开/进入考试/预览/改答案/删除），
    统一收紧内边距，保证 1440 宽四列时一行放得下，不再折行。 */

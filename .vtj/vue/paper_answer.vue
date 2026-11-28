@@ -1121,9 +1121,11 @@ export default defineComponent({
       var right = d ? String(d.correct_answer || '').trim() : '';
       if (!right) return false;
       var letter = this.state.optionLabels[oidx];
-      // 多选题答案是 "A,C" 这种，用逗号/中文逗号切分后逐项比对
-      return right.replace(/，/g, ',').split(',').map(function (s) { return s.trim(); })
-        .indexOf(letter) >= 0;
+      // 2026-11-28 修（实测 2025 广东卷）：库里多选答案有 `ABCD`（无逗号）这种写法，
+      // 原来只按逗号切分 → 切出 `["ABCD"]`，单字母找不到 → 全对也不标绿。
+      // 现在统一抽出字母再判断：`AB` / `A,B` / `A、B` 三种写法都认。
+      var letters = right.toUpperCase().replace(/[^A-H]/g, '');
+      return letters.indexOf(letter) >= 0;
     },
 
     viewDetails() {

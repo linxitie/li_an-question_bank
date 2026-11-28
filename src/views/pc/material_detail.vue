@@ -32,6 +32,7 @@
       <!-- 中：5 层堆叠卡 + 3D 翻转 -->
       <main class="md-stage" :style="{ '--sm-font-scale': String(scale) }">
         <div v-if="loading" class="md-empty">加载中…</div>
+        <div v-else-if="notFound" class="md-empty">{{ notFound }}</div>
         <div v-else-if="!cards.length" class="md-empty">该模块暂无卡片</div>
         <div v-else class="md-stack" :class="{ flipped }">
           <div
@@ -163,6 +164,8 @@ const scale = ref(1);
 const loading = ref(true);
 const cards = ref<Card[]>([]);
 const activeModule = ref<string>('');
+/** 2026-11-28：按 id 打不开时的提示（不要拿"最新那张"冒充目标卡片） */
+const notFound = ref<string>('');
 
 const current = computed<Card | null>(() => cards.value[index.value] || null);
 const stack = computed<Card[]>(() => cards.value.slice(index.value, index.value + 5));
@@ -212,17 +215,52 @@ const load = async () => {
   loading.value = true;
   flipped.value = false;
   index.value = 0;
+  notFound.value = '';
   try {
+    const wantId = Number(route.query.id || 0);
     const qs = new URLSearchParams({ subject: subject.value, type: 'card' });
     // 需求1（2026-11-26）：这里原来不带鉴权头 → 服务端按"游客"只返回公共卡片，
     // 学生自己创建的私有卡片就永远进不了"本科目其他卡片"。带上 token 后列表=公共∪自己的∪分享给我的。
-    const resp = await fetch(`/api/materials?${qs.toString()}`, { headers: authHeader() });
-    const data = await resp.json();
-    cards.value = (data.items || []) as Card[];
-    const id = Number(route.query.id || 0);
-    if (id) {
-      const pos = cards.value.findIndex((c) => c.id === id);
-      if (pos >= 0) index.value = pos;
+    //
+    // 2026-11-28 修（卡片详情总是显示最新那张）：
+    //   列表接口默认只返回 **20 条**（本机实测 total=39、items=20），而老卡片排在后面。
+    //   原逻辑 `findIndex(id)` 找不到就静默把 index 留在 0 → 永远展示"最新创建的卡片"，
+    //   URL 里的 id 形同虚设。现在：
+    //     1) 逐页拉（服务端 page_size 上限 50，传更大直接 400），直到找到目标卡或取完；
+    //     2) 仍然不在列表里 → 按 id 取单张详情，插到首位并选中，保证"点哪张看哪张"；
+    //     3) 单张也取不到（已下架/无权/不存在）→ 明确提示，不再拿最新那张冒充。
+    const PAGE_SIZE = 50;
+    const MAX_PAGES = 10;
+    let all: Card[] = [];
+    let total = Number.POSITIVE_INFINITY;
+    for (let page = 1; page <= MAX_PAGES && all.length < total; page += 1) {
+      qs.set('page', String(page));
+      qs.set('page_size', String(PAGE_SIZE));
+      const resp = await fetch(`/api/materials?${qs.toString()}`, { headers: authHeader() });
+      if (!resp.ok) break;
+      const data = await resp.json();
+      total = Number(data.total ?? 0);
+      const items = (data.items || []) as Card[];
+      if (!items.length) break;
+      all = all.concat(items);
+      if (wantId && all.some((c) => c.id === wantId)) break;
+    }
+    cards.value = all;
+    if (wantId) {
+      let pos = cards.value.findIndex((c) => c.id === wantId);
+      if (pos < 0) {
+        const one = await fetch(`/api/materials/${wantId}`, { headers: authHeader() });
+        if (one.ok) {
+          const card = (await one.json()) as Card;
+          cards.value = [card, ...cards.value.filter((c) => c.id !== card.id)];
+          pos = 0;
+        }
+      }
+      if (pos >= 0) {
+        index.value = pos;
+      } else {
+        notFound.value = `这张卡片打不开（编号 ${wantId}）：可能已下架、被删除，或没有查看权限`;
+      }
     }
     activeModule.value = cards.value[index.value]?.category || '';
   } catch (e) {

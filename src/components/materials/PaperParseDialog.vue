@@ -26,18 +26,21 @@
           <label class="pp-drop" :class="{ 'has-file': !!qFile }">
             <input type="file" accept=".docx,.pdf" hidden @change="onPickQ" />
             <span class="pp-drop__main">{{ qFile ? qFile.name : '选择题本 docx / pdf（题干 + 选项）' }}</span>
-            <span class="pp-drop__sub">{{ qFile ? humanSize(qFile.size) : '支持 .docx / .pdf' }}</span>
+            <span class="pp-drop__sub">{{ qFile ? humanSize(qFile.size) : '支持 .docx / .pdf；推荐 Word（PDF 扫描件要 OCR，较慢）' }}</span>
           </label>
 
           <label class="pp-drop pp-drop--sm" :class="{ 'has-file': !!aFile }">
             <input type="file" accept=".docx,.pdf" hidden @change="onPickA" />
             <span class="pp-drop__main">{{ aFile ? aFile.name : '选择答案 docx / pdf（可选）' }}</span>
-            <span class="pp-drop__sub">{{ aFile ? '将按题号回填答案' : '不传的话，下一步可以逐题手填答案' }}</span>
+            <span class="pp-drop__sub">{{ aFile ? '将按题号回填答案' : '不传的话，下一步可以逐题手填答案；仍推荐 Word' }}</span>
           </label>
 
           <p class="pp-hint">
             解析只做"切题 + 认选项 + 找答案"，**不会直接入库**；下一步逐题确认后才建卷。
+            格式上优先 <b>Word（.docx）</b>：秒级解析；扫描版 PDF 走 OCR，20 页约 1–2 分钟。
           </p>
+          <!-- T107：扫描件（图片型 PDF）自动 OCR，识别期间在这里显示进度 -->
+          <p v-if="ocrHint" class="pp-err" style="color:#2563eb">{{ ocrHint }}</p>
           <p v-if="error" class="pp-err">{{ error }}</p>
         </div>
 
@@ -126,9 +129,13 @@ interface ParsedQ {
   confidence: 'high' | 'mid' | 'low';
 }
 
+/**
+ * 2026-11-27（用户要求）：本弹窗只用于「解析试卷建卷」，产物是可作答的考试试卷。
+ * 现有试卷只有纯选择题类（行测/公专）；申论是主观题、没有可自动判分的客观题，
+ * 故这里直接去掉「申论」，不参与建卷。
+ */
 const SUBJECTS = [
   { value: 'xingce' as const, label: '行测' },
-  { value: 'shenlun' as const, label: '申论' },
   { value: 'gongzhuan' as const, label: '公专' }
 ];
 
@@ -191,10 +198,29 @@ function authHeader(): Record<string, string> {
   } catch { return {}; }
 }
 
+/** T107（2026-11-27）：扫描件（图片型 PDF）走后台 OCR，需要轮询任务进度。
+ *  为什么要轮询：24/48 页扫描件在本机 OCR 要 2.5–4.5 分钟，不能把一次 HTTP 请求
+ *  挂那么久（网关 60s 就掐断），后端因此立刻返回 `status=parsing` + job_id。 */
+const ocrHint = ref('');
+
+async function waitOcrReady(job: number): Promise<boolean> {
+  const started = Date.now();
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const r = await fetch(`/api/materials/my/paper/parse/${job}`, { headers: authHeader() });
+    const st = await r.json().catch(() => ({} as Record<string, unknown>));
+    if (st.status === 'ready') { ocrHint.value = ''; return true; }
+    if (st.status === 'failed') { error.value = String(st.error || 'OCR 识别失败'); return false; }
+    ocrHint.value = st.progress ? `正在 OCR 识别扫描件：${st.progress}` : '正在 OCR 识别扫描件…';
+    if (Date.now() - started > 30 * 60 * 1000) { error.value = 'OCR 超时，请稍后重试'; return false; }
+  }
+}
+
 async function doParse(): Promise<void> {
   if (!qFile.value || busy.value) return;
   busy.value = true;
   error.value = '';
+  ocrHint.value = '';
   try {
     const form = new FormData();
     form.append('file', qFile.value, qFile.value.name);
@@ -203,11 +229,15 @@ async function doParse(): Promise<void> {
     const res = await fetch('/api/materials/my/paper/parse', { method: 'POST', headers: authHeader(), body: form });
     const data = await res.json();
     if (!res.ok) throw new Error(data?.detail || `解析失败（${res.status}）`);
-    if (!data.question_count) {
+    jobId.value = data.job_id;
+    // T107：扫描件（图片型 PDF）后端已转后台 OCR → 轮询到 ready 再取草稿
+    if (data.ocr || data.status === 'parsing') {
+      ocrHint.value = data.note || '正在 OCR 识别扫描件…';
+      if (!(await waitOcrReady(data.job_id))) return;
+    } else if (!data.question_count) {
       error.value = data.note || '没解析到题目，请检查文件格式';
       return;
     }
-    jobId.value = data.job_id;
     const pv = await fetch(`/api/materials/my/paper/parse/${data.job_id}/preview`, { headers: authHeader() });
     const pj = await pv.json();
     list.value = (pj.questions || []).map((q: ParsedQ) => ({ ...q, answer: q.answer || '' }));
@@ -216,6 +246,7 @@ async function doParse(): Promise<void> {
   } catch (e) {
     error.value = e instanceof Error ? e.message : '解析失败';
   } finally {
+    ocrHint.value = '';
     busy.value = false;
   }
 }

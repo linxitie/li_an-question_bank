@@ -31,7 +31,7 @@
             <span class="pbu-lab">科目</span>
             <div class="pbu-seg">
               <button
-                v-for="s in SUBJECTS"
+                v-for="s in subjectOptions"
                 :key="s.value"
                 type="button"
                 class="pbu-seg__btn"
@@ -125,6 +125,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { uploadPrivateMaterial, type LibrarySubject } from '@/modules/library/api';
 import { errorMessage } from '@/utils/apiError';
+import { isExamPaperSubject } from '@/utils/examPaperSubjects';
 
 const props = withDefaults(
   defineProps<{ open: boolean; subject?: LibrarySubject; defaultType?: 'article' | 'lecture' | 'paper' }>(),
@@ -150,6 +151,13 @@ const SUBJECTS = [
 const MAX_FILES = 50;
 
 const type = ref<'article' | 'lecture' | 'paper'>(props.defaultType);
+/**
+ * 2026-11-27（用户要求）：考试试卷只有纯选择题类卷（行测/公专），
+ * 选「试卷」时科目里去掉了「申论」；讲义/文章不受影响。
+ */
+const subjectOptions = computed(() =>
+  type.value === 'paper' ? SUBJECTS.filter((s) => isExamPaperSubject(s.value)) : SUBJECTS
+);
 /** D34/D35：试卷用途与考试时间窗（仅 type=paper 生效） */
 const paperKind = ref<'exam' | 'material'>('material');
 /** 需求2：考试试卷必传答案文件（docx/pdf），后端解析后直接建卷 */
@@ -180,6 +188,13 @@ watch(
     if (input.value) input.value.value = '';
   }
 );
+
+// 先选了「申论」再切成「试卷」时，自动纠正为可用科目（否则提交会被后端拒绝）
+watch(type, (t) => {
+  if (t === 'paper' && !isExamPaperSubject(subject.value)) {
+    subject.value = 'gongzhuan';
+  }
+});
 
 function statusText(s: RowStatus): string {
   return { waiting: '等待', uploading: '上传中', ok: '成功', failed: '失败' }[s];

@@ -30,7 +30,7 @@
             <span class="pu-lab">科目</span>
             <div class="pu-seg">
               <button
-                v-for="s in SUBJECTS"
+                v-for="s in subjectOptions"
                 :key="s.value"
                 type="button"
                 class="pu-seg__btn"
@@ -86,10 +86,11 @@
  * 只有本人（和知道 id 的管理员审计）可见；学生与老师共用。
  * 为什么做成独立弹窗：备考资料页要能"就地传"，跳页面会丢失科目与滚动位置。
  */
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { uploadPrivateMaterial, type LibrarySubject } from '@/modules/library/api';
 import { errorMessage } from '@/utils/apiError';
+import { isExamPaperSubject } from '@/utils/examPaperSubjects';
 
 const props = withDefaults(
   defineProps<{ open: boolean; subject?: LibrarySubject }>(),
@@ -107,6 +108,14 @@ const SUBJECTS = [
   { value: 'shenlun' as const, label: '申论' },
   { value: 'gongzhuan' as const, label: '公专' }
 ];
+
+/**
+ * 2026-11-27（用户要求）：考试试卷只有纯选择题类卷（行测/公专），
+ * 选「试卷」时科目里去掉了「申论」；讲义/文章/卡片不受影响。
+ */
+const subjectOptions = computed(() =>
+  form.type === 'paper' ? SUBJECTS.filter((s) => isExamPaperSubject(s.value)) : SUBJECTS
+);
 
 const form = reactive({
   type: 'lecture' as 'article' | 'lecture' | 'paper',
@@ -127,6 +136,16 @@ watch(
     file.value = null;
     error.value = '';
     if (fileInput.value) fileInput.value.value = '';
+  }
+);
+
+// 先选了「申论」再切成「试卷」时，自动纠正为可用科目（否则提交会被后端拒绝）
+watch(
+  () => form.type,
+  (t) => {
+    if (t === 'paper' && !isExamPaperSubject(form.subject)) {
+      form.subject = 'gongzhuan';
+    }
   }
 );
 

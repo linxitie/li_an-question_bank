@@ -68,7 +68,9 @@
                 <span>科目</span>
                 <select v-model="form.subject" class="adm-select" :disabled="running">
                   <option value="xingce">行测</option>
-                  <option value="shenlun">申论</option>
+                  <!-- 2026-11-27（用户要求）：考试试卷只有纯选择题类（行测/公专），
+                       类型=试卷时不再提供「申论」（主观题无法自动判分，不参与建卷） -->
+                  <option v-if="form.type !== 'paper'" value="shenlun">申论</option>
                   <option value="gongzhuan">公专</option>
                 </select>
               </label>
@@ -131,7 +133,8 @@
                 <button v-if="answerFile && !running" class="mbu-clear" type="button" @click="clearAnswer">移除</button>
               </div>
               <p class="mbu-answer__hint">
-                支持 pdf / docx / xlsx / xls / txt / csv；PDF 最准。上传后会自动解析成答案草稿，
+                支持 docx / pdf / xlsx / xls / txt / csv；**优先用 Word（.docx）**：文本直接读、几秒出结果。
+                扫描版 PDF 要逐页 OCR（20 页约 1–2 分钟），能转 Word 就先转。上传后自动解析成答案草稿，
                 和试卷不符会被拦下（提示「答案与试卷不符」）。批量多份试卷时请逐张用「补答案」。
               </p>
             </div>
@@ -213,6 +216,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import MaterialUploadPreview from '@/components/materials/MaterialUploadPreview.vue';
 import { parseAnswerFile, uploadMaterialFile, type LibrarySubject } from '@/modules/library/api';
+import { isExamPaperSubject } from '@/utils/examPaperSubjects';
 import { MATERIAL_PLACEMENTS } from '@/modules/library/materialTypes';
 import {
   MAX_BATCH_BYTES,
@@ -306,6 +310,17 @@ const form = reactive({
   /** W2（2026-11-09）：立即上架，默认关（先落未上架 → 核对 → 再上架） */
   publish: false
 });
+
+// 2026-11-27（用户要求）：先选了「申论」再把类型切成「试卷」时自动纠正，
+// 否则会提交一个不被「考试试卷」支持的科目。
+watch(
+  () => form.type,
+  (t) => {
+    if (t === 'paper' && !isExamPaperSubject(form.subject)) {
+      form.subject = 'gongzhuan';
+    }
+  }
+);
 
 const plan = computed(() => planUploadGroups(picked.value.map((f) => ({ name: f.name, size: f.size }))));
 const groups = computed(() => plan.value.groups);

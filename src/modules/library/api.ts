@@ -890,6 +890,12 @@ export interface MaterialChapter {
   paper_code?: string | null;
   /** D10：没有编号时后端给的建议编号，供「建卷」弹窗预填（如 MAT-20261115-139） */
   paper_code_suggest?: string | null;
+  /**
+   * 2026-11-28 用户口径：是不是**学生自己上传**的资料。
+   * true → 管理端只保留「预览」：不渲染导题/补答案/改信息/上下架/删除/考试时间，
+   * 后端同样返回 403（列表字段 + 路由中间件双重保障）。
+   */
+  student_uploaded?: boolean;
 }
 
 /**
