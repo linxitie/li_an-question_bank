@@ -54,8 +54,11 @@ def test_page_route_count():
     #   home / questions / papers / scores，组件双端复用，守 R12）→ 134 + 8 = 142；
     #   本线 v9 再补 4 条真实页面（/practice-center、/teacher/point-review、
     #   /teacher/content-repair、/inbox）→ 146。
-    #   与 scripts/verify-modularization-constraints.mjs 的 146 同步，改一处必须改两处。
-    assert len(_pages()) == 146
+    # 146 -> 144（2026-11-28 v12.1 手机端重构）：
+    #   /mobile/question-bank 改 redirect（-1 组件路由）、/mobile/calendar 删除（-1）、
+    #   /mobile/paper-result 删除（-1，交卷改就地解析），新增 /mobile/tasks（+1）→ 144。
+    #   与 scripts/verify-modularization-constraints.mjs 的 144 同步，改一处必须改两处。
+    assert len(_pages()) == 144
 
 
 def test_whitelist_has_no_roles():

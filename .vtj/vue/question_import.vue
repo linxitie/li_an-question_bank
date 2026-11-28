@@ -267,6 +267,22 @@
               <button class="btn-secondary" @click="state.separateQuestionsLoaded = false; state.separateAnswersLoaded = false; state.separateQuestionsFileName = ''; state.separateAnswersFileName = ''; state.separateQuestionsRawText = ''; state.separateAnswersRawText = ''">重置</button>
             </div>
             <!-- 分离导入统一预览 -->
+            <!-- B2（v11）：解析门禁结果。blocking>0 时提示先修正，仍保留人工放行路径。 -->
+            <div v-if="state.parseResult && state.parseResult.gates && state.parseResult.gates.summary" class="gate-banner">
+              <div class="gate-banner__head">
+                <span class="gate-banner__title">导入体检</span>
+                <span class="gate-banner__count" :class="{ 'is-block': state.parseResult.gates.summary.blocking > 0 }">
+                  必修 {{ state.parseResult.gates.summary.blocking }} · 警告 {{ state.parseResult.gates.summary.flagged - state.parseResult.gates.summary.blocking }}
+                </span>
+              </div>
+              <div class="gate-banner__row" v-for="it in (state.parseResult.gates.items || []).slice(0, 6)" :key="it.index">
+                <span class="gate-banner__no">第 {{ it.number }} 题</span>
+                <span class="gate-banner__msg">{{ it.gates.map(function(g){return g.message}).join('；') }}</span>
+              </div>
+              <div class="gate-banner__more" v-if="(state.parseResult.gates.items || []).length > 6">
+                另有 {{ state.parseResult.gates.items.length - 6 }} 题存在缺陷，可在题目预览中逐条查看。
+              </div>
+            </div>
             <div v-if="state.parsedDocsQuestions.length" style="margin-top:16px;">
               <div class="preview-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
                 <div>
@@ -534,6 +550,7 @@ import { renderQuestionContent } from '@/utils/questionRender';
         batchPreviewData: [],
         // 复合题组总题干：后端按「给定材料」聚合，缺省空数组时行为与旧版一致
         previewGroups: [],
+        forceGate: false, // B2：门禁弹窗确认后放行一次
         rawTextPreview: '',
         parsedDocsQuestions: [],
         importId: null,
@@ -658,6 +675,40 @@ import { renderQuestionContent } from '@/utils/questionRender';
         const keys = Object.keys(seen);
         if (!keys.length) return '';
         return keys.map(function (k) { return seen[k]; }).join('；');
+      },
+      // B2（v11）：前端门禁。/parse 已返回 gates，但 /batch-parsed、OCR、
+      // 手工编辑都会绕过它，因此提交前用同一套硬规则再算一次。
+      gateBlocksFor(list) {
+        var out = [];
+        (list || []).forEach(function (q, i) {
+          var msgs = [];
+          var opts = q.options || [];
+          if (typeof opts === 'string') { try { opts = JSON.parse(opts); } catch (e) { opts = []; } }
+          if (!Array.isArray(opts)) opts = [];
+          var keys = opts.map(function (o, idx) {
+            return String((o && o.key) || String.fromCharCode(65 + idx)).toUpperCase();
+          });
+          if (keys.length <= 1) msgs.push('选项少于 2 个');
+          if (new Set(keys).size !== keys.length) msgs.push('选项键重复');
+          opts.forEach(function (o, idx) {
+            var v = o && (o.value !== undefined ? o.value : o.text);
+            if (!String(v || '').trim()) msgs.push('选项 ' + keys[idx] + ' 为空');
+          });
+          var ans = String(q.answer || '').trim();
+          if (!ans || ans === '待补充') msgs.push('答案为空');
+          else if (keys.length) {
+            var bad = ans.toUpperCase().split('').some(function (c) {
+              return /[A-H]/.test(c) && keys.indexOf(c) < 0;
+            });
+            if (bad) msgs.push('答案超出选项范围');
+          }
+          var stem = String(q.question_content || '');
+          if (/[一二三四五六七八九十]\s*、\s*(?:言语理解与表达|数量关系|判断推理|资料分析|常识判断|知觉速度与准确性|科学推理|公安专业科目|申论)\s*[:：]/.test(stem)) {
+            msgs.push('题干混入试卷分节说明');
+          }
+          if (msgs.length) out.push({ n: q.question_number || (i + 1), msgs: msgs });
+        });
+        return out;
       }
     },
     methods: {
@@ -2815,6 +2866,25 @@ converted.push({
         const pending = this.state.parsedDocsQuestions.filter(function(q) {
           return !q._imported && !q._is_duplicate;
         });
+        // B2（v11）：存在必修缺陷时先拦一次，人工确认后才允许写入。
+        var gateBlocks = this.gateBlocksFor(pending);
+        if (gateBlocks.length && !this.state.forceGate) {
+          var head = gateBlocks.slice(0, 5).map(function (b) {
+            return '第' + b.n + '题 ' + b.msgs.join('/');
+          }).join('；');
+          var self = this;
+          ElMessageBox.confirm(
+            '有 ' + gateBlocks.length + ' 道题存在必修缺陷：' + head +
+              (gateBlocks.length > 5 ? '…' : '') +
+              '。继续入库会把缺陷写进题库，建议先修正。',
+            '导入质量门禁',
+            { confirmButtonText: '仍然入库', cancelButtonText: '返回修正', type: 'warning' }
+          ).then(function () {
+            self.state.forceGate = true;
+            self.importAllParsedQuestions();
+          }).catch(function () {});
+          return;
+        }
         if (!pending.length) {
           var already = this.state.parsedDocsQuestions.filter(function(q) { return q._imported; }).length;
           var dups = this.state.parsedDocsQuestions.filter(function(q) { return q._is_duplicate; }).length;
@@ -3818,4 +3888,15 @@ converted.push({
     border-radius: 2px;
   }
 
+
+/* B2（v11）：导入体检横幅 */
+.gate-banner { margin: 0 0 12px; padding: 12px 14px; border: 1px solid #f3d6a0; border-radius: 10px; background: #fffaf0; }
+.gate-banner__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.gate-banner__title { font-size: 13px; font-weight: 700; color: #92400e; }
+.gate-banner__count { font-size: 12px; color: #b45309; }
+.gate-banner__count.is-block { color: #b42318; font-weight: 700; }
+.gate-banner__row { display: flex; gap: 8px; font-size: 12px; color: #7c3a06; line-height: 1.7; }
+.gate-banner__no { flex: 0 0 64px; color: #92400e; font-weight: 600; }
+.gate-banner__msg { flex: 1 1 0; word-break: break-all; }
+.gate-banner__more { margin-top: 4px; font-size: 12px; color: #a16207; }
 </style>

@@ -322,7 +322,12 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 .pomo__switch { border: none; background: none; color: #2563eb; font-size: 11px; cursor: pointer; }
 
 @media (max-width: 768px) {
-  .pomo { right: 14px; bottom: 84px; }
+  /* 手机端：空闲时收成 44px 圆钮，避免压住正文；计时中才显示时间。 */
+  .pomo { right: 12px; bottom: 82px; }
+  .pomo:not(.pomo--running) .pomo__bubble { width: 44px; height: 44px; padding: 0; border-radius: 999px; justify-content: center; }
+  .pomo:not(.pomo--running) .pomo__bubble-time { display: none; }
+  .pomo:not(.pomo--running) { opacity: 0.72; }
+  .pomo:not(.pomo--running):hover, .pomo:not(.pomo--running):focus-within { opacity: 1; }
   .pomo__panel { width: 210px; }
 }
 @media (prefers-reduced-motion: reduce) {

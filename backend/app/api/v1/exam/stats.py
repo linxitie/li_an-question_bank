@@ -14,7 +14,8 @@ from ....models.models import (
     StudyGoal,
     SysUser,
     CoinRecord,
-    QuestionType
+    QuestionType,
+    NewsRead
 )
 
 from ....core.security import get_current_user, get_optional_user
@@ -340,12 +341,21 @@ async def get_learning_report(
         else:
             comment = head + "；样本还不够定位短板，继续积累到每科 3 题以上。"
 
+    # 近 7 天新闻阅读数：news_read 是按 (user_id, news_id) 去重的首次阅读记录，
+    # 与题目练习不是同一张表，单独聚合一次，供「我的 - 近 7 天学习」展示真实值。
+    news_read = db.query(func.count(NewsRead.read_id)).filter(
+        NewsRead.user_id == current_user.user_id,
+        NewsRead.create_time >= window_start,
+        NewsRead.create_time < window_end
+    ).scalar()
+
     return {
         "period": period,
         "days": days,
         "minutes": study_minutes,
         "questions": questions_done,
         "accuracy": accuracy,
+        "news_read": int(news_read or 0),
         "streak": streak,
         "trend": trend,
         "labels": labels,

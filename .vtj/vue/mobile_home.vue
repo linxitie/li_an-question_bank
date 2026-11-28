@@ -39,37 +39,8 @@
         </div>
       </section>
 
-      <!-- 学习趋势：取代原「今日做题/本周做题/正确率/学习时长」四张卡片 -->
-      <section class="trend-section">
-        <div class="section-header">
-          <h2 class="section-title">
-            <XIcon :icon="DataAnalysis" :size="20" color="#1A365D"></XIcon>
-            本周学习趋势
-          </h2>
-          <div class="chart-switch">
-            <button
-              class="switch-btn"
-              :class="{ active: chartType === 'bar' }"
-              @click="switchChart('bar')"
-            >柱状</button>
-            <button
-              class="switch-btn"
-              :class="{ active: chartType === 'line' }"
-              @click="switchChart('line')"
-            >折线</button>
-          </div>
-        </div>
-        <div class="trend-chart">
-          <div v-if="!trendHasData" class="chart-empty">本周还没有做题记录</div>
-          <div v-else ref="trendChartRef" class="chart-canvas"></div>
-        </div>
-      </section>
-
       <!-- 每日金句 -->
       <MobileDailyQuote />
-
-      <!-- 招考雷达：放在每日新闻之前，避免入口沉到长列表底部 -->
-      <RecruitmentRadarEntry />
 
       <!-- 每日新闻 -->
       <!-- 每日新闻 -->
@@ -156,7 +127,6 @@ import { ElMessage } from 'element-plus';
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue';
 import MobileDailyQuote from '@/components/quotes/MobileDailyQuote.vue';
 import MobileDailyNews from '@/components/news/MobileDailyNews.vue';
-import RecruitmentRadarEntry from '@/components/recruitment/RecruitmentRadarEntry.vue';
 // 最近做题记录：三端共用的单一真源组件，保证排序/条数/空态完全一致
 import RecentPracticeRecords from '@/components/domain/RecentPracticeRecords.vue';
 import {
@@ -191,8 +161,7 @@ export default defineComponent({
       MobileTabBar,
       MobileDailyQuote,
       MobileDailyNews,
-      RecruitmentRadarEntry,
-      RecentPracticeRecords
+        RecentPracticeRecords
     },
   setup() {
     const router = useRouter();

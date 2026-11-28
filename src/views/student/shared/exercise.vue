@@ -218,34 +218,53 @@
     <!-- ========== 答题卡弹窗 ========== -->
     <div class="ex-sheet-overlay" v-if="state.showAnswerSheet" @click.self="toggleAnswerSheet">
       <div class="ex-sheet-panel">
-        <div class="ex-sheet-header">
-          <h3>答题卡</h3>
-          <div class="ex-sheet-stats">
-            <span class="stat-item">已答 <b>{{ answeredCount }}</b></span>
-            <span class="stat-item">未答 <b>{{ unansweredCount }}</b></span>
-            <span class="stat-item">收藏 <b>{{ favoritedCount }}</b></span>
-            <span class="stat-item">标记 <b>{{ markedCount }}</b></span>
+        <div class="ex-sheet-header sheet-head">
+          <div class="sheet-headline">
+            <h3>答题卡</h3>
+            <span class="sheet-progress">已答 {{ answeredCount }} / {{ state.questions.length }}</span>
           </div>
-          <button class="ex-sheet-close" @click="toggleAnswerSheet">&times;</button>
+          <button class="ex-sheet-close" aria-label="关闭答题卡" @click="toggleAnswerSheet">&times;</button>
         </div>
-        <div class="ex-sheet-grid">
+        <div class="sheet-stats-row">
+          <span class="sheet-stat is-answered">已答 <b>{{ answeredCount }}</b></span>
+          <span class="sheet-stat is-empty">未答 <b>{{ unansweredCount }}</b></span>
+          <span class="sheet-stat">收藏 <b>{{ favoritedCount }}</b></span>
+          <span class="sheet-stat">标记 <b>{{ markedCount }}</b></span>
+        </div>
+        <div class="sheet-legend" v-if="state.submitted">
+          <span class="legend-item"><i class="legend-dot is-right"></i>正确 {{ correctCount }}</span>
+          <span class="legend-item"><i class="legend-dot is-wrong"></i>错误 {{ wrongCount }}</span>
+          <span class="legend-item"><i class="legend-dot is-blank"></i>未答 {{ unansweredCount }}</span>
+          <button
+            class="sheet-filter"
+            :class="{ 'is-active': state.sheetOnlyWrong }"
+            @click="state.sheetOnlyWrong = !state.sheetOnlyWrong"
+          >{{ state.sheetOnlyWrong ? '显示全部' : '只看错题' }}</button>
+        </div>
+        <div class="ex-sheet-grid" v-if="sheetIndices.length">
           <div
-            v-for="(q, idx) in state.questions"
+            v-for="idx in sheetIndices"
             :key="idx"
             class="ex-sheet-cell"
             :class="{
               'cell-current': idx === state.currentIndex,
-              'cell-answered': state.userAnswers[idx],
-              'cell-fav': (state.questionActions[q.question_id] || {}).favorited,
-              'cell-marked': (state.questionActions[q.question_id] || {}).hasMarker
+              'cell-answered': !state.submitted && state.userAnswers[idx],
+              'cell-right': sheetStatus(idx) === 'right',
+              'cell-wrong': sheetStatus(idx) === 'wrong',
+              'cell-fav': (state.questionActions[state.questions[idx].question_id] || {}).favorited,
+              'cell-marked': (state.questionActions[state.questions[idx].question_id] || {}).hasMarker
             }"
             @click="jumpToQuestion(idx)"
           >
             <span class="cell-num">{{ idx + 1 }}</span>
-            <span class="cell-ans" v-if="state.userAnswers[idx]">{{ state.userAnswers[idx] }}</span>
-            <span class="cell-dot" v-else>·</span>
+            <!-- 对错只用符号+颜色表达，不直接显示答案字母，避免答题卡变成答案表 -->
+            <span class="cell-mark" v-if="sheetStatus(idx) === 'right'">✓</span>
+            <span class="cell-mark" v-else-if="sheetStatus(idx) === 'wrong'">✕</span>
+            <span class="cell-dot" v-else-if="state.userAnswers[idx]"></span>
+            <span class="cell-dot is-empty" v-else>·</span>
           </div>
         </div>
+        <p class="sheet-empty" v-else>本卷没有错题，继续保持。</p>
       </div>
     </div>
 
@@ -312,6 +331,8 @@ export default defineComponent({
       timerInterval: null,
       // 答题卡
       showAnswerSheet: false,
+      // 交卷后只看错题
+      sheetOnlyWrong: false,
       // 操作状态: { question_id: { favorited, hasNote, hasMarker, markerType, markerLabel } }
       questionActions: {},
       // 笔记编辑
@@ -499,6 +520,15 @@ export default defineComponent({
         if (act && act.hasMarker) cnt++;
       }
       return cnt;
+    },
+    // 答题卡格子索引：交卷后「只看错题」时只保留判错的题
+    sheetIndices() {
+      var list = [];
+      for (var i = 0; i < this.state.questions.length; i++) {
+        if (this.state.sheetOnlyWrong && this.sheetStatus(i) !== 'wrong') continue;
+        list.push(i);
+      }
+      return list;
     },
   },
   watch: {
@@ -932,6 +962,13 @@ export default defineComponent({
     // ========== 答题卡 ==========
     toggleAnswerSheet() {
       this.state.showAnswerSheet = !this.state.showAnswerSheet;
+    },
+    // 交卷后的单题判定：right / wrong / ''（未交卷或主观题）
+    sheetStatus(idx) {
+      if (!this.state.submitted) return '';
+      var d = this.state.resultDetails[idx];
+      if (!d || d.is_subjective || d.is_correct === null || d.is_correct === undefined) return '';
+      return d.is_correct ? 'right' : 'wrong';
     },
     jumpToQuestion(idx) {
       this.state.currentIndex = idx;
@@ -1712,7 +1749,7 @@ export default defineComponent({
   background: #ffffff;
   border-radius: 16px;
   padding: 28px 32px;
-  width: 480px;
+  width: 520px;
   max-width: 90vw;
   max-height: 80vh;
   overflow-y: auto;
@@ -1736,19 +1773,50 @@ export default defineComponent({
   line-height: 1;
 }
 .ex-sheet-close:hover { color: #c41e3a; }
-.ex-sheet-stats {
-  display: flex;
-  gap: 16px;
-  margin-left: 16px;
-}
-.stat-item {
+.sheet-head { align-items: flex-start; }
+.sheet-headline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sheet-progress { font-size: 12px; color: #8899aa; }
+/* 统计改独立一行并允许换行，避免 390px 下标题/标签被挤成竖排 */
+.sheet-stats-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.sheet-stat {
   font-size: 12px;
   color: #8899aa;
   background: #f8f9fc;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
 }
-.stat-item b { color: #1a2b5f; margin-left: 2px; }
+.sheet-stat b { color: #1a2b5f; margin-left: 2px; }
+.sheet-stat.is-answered b { color: #1a2b5f; }
+.sheet-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  background: #f8f9fc;
+  border-radius: 10px;
+}
+.legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #555876; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.legend-dot.is-right { background: #2e9d57; }
+.legend-dot.is-wrong { background: #d64545; }
+.legend-dot.is-blank { background: #d5dae4; }
+.sheet-filter {
+  margin-left: auto;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #c41e3a;
+  background: #ffffff;
+  border: 1px solid rgba(196,30,58,0.35);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.sheet-filter.is-active { background: #c41e3a; color: #ffffff; border-color: #c41e3a; }
+.sheet-filter:focus-visible { outline: 2px solid #c41e3a; outline-offset: 2px; }
+.sheet-empty { margin: 8px 0 0; padding: 24px 0; text-align: center; font-size: 13px; color: #8899aa; }
 /* 答题卡网格 */
 .ex-sheet-grid {
   display: grid;
@@ -1771,8 +1839,12 @@ export default defineComponent({
 }
 .ex-sheet-cell:hover { border-color: #c41e3a; background: #fef5f6; }
 .cell-current { border-color: #c41e3a; background: rgba(200,22,30,0.06); box-shadow: 0 0 0 2px rgba(200,22,30,0.15); }
-.cell-answered { background: #e8f5e9; border-color: #a5d6a7; }
+.cell-answered { background: #eef2ff; border-color: #c7d2fe; }
 .cell-answered.cell-current { border-color: #c41e3a; background: rgba(200,22,30,0.06); }
+.cell-right { background: #e8f5e9; border-color: #a5d6a7; }
+.cell-wrong { background: #fdeaea; border-color: #f3b4b4; }
+.cell-current.cell-right { border-color: #2e9d57; }
+.cell-current.cell-wrong { border-color: #d64545; }
 .cell-fav::after {
   content: '★';
   position: absolute;
@@ -1796,17 +1868,12 @@ export default defineComponent({
   font-weight: 700;
   color: #1a2b5f;
 }
-.cell-ans {
-  font-size: 12px;
-  color: #43a047;
-  font-weight: 600;
-  margin-top: 2px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cell-dot { color: #ccc; font-size: 12px; }
+.cell-mark { font-size: 13px; font-weight: 700; line-height: 1; margin-top: 3px; }
+.cell-right .cell-mark { color: #2e9d57; }
+.cell-wrong .cell-mark { color: #d64545; }
+.cell-dot { color: #b8c2d0; font-size: 14px; line-height: 1; margin-top: 3px; }
+.cell-answered .cell-dot { width: 5px; height: 5px; border-radius: 50%; background: #5b7bd5; font-size: 0; margin-top: 6px; }
+.cell-dot.is-empty { background: none; }
 
 /* ========== 笔记面板 ========== */
 .ex-note-panel {
@@ -2032,5 +2099,24 @@ export default defineComponent({
   }
   /* 圆点导航在手机上不可点准，改用头部「答题卡」按钮 */
   .ex-dot-nav { display: none; }
+
+  /* 答题卡：手机端占满宽度，统计/图例各自成行，标题不再竖排 */
+  .ex-sheet-panel {
+    width: calc(100vw - 24px);
+    max-width: none;
+    max-height: 86vh;
+    padding: 18px 14px;
+    border-radius: 14px;
+  }
+  .ex-sheet-header.sheet-head { margin-bottom: 12px; padding-bottom: 10px; }
+  .ex-sheet-header h3 { font-size: 17px; }
+  .sheet-progress { font-size: 11px; }
+  .sheet-stats-row { gap: 6px; margin-bottom: 12px; }
+  .sheet-stat { padding: 4px 8px; font-size: 11px; }
+  .sheet-legend { gap: 8px 10px; padding: 8px 10px; margin-bottom: 12px; }
+  .legend-item { font-size: 11px; }
+  .sheet-filter { margin-left: 0; }
+  .ex-sheet-grid { gap: 8px; }
+  .ex-sheet-cell { min-height: 46px; padding: 8px 2px; border-radius: 8px; }
 }
 </style>

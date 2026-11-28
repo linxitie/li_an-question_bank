@@ -47,7 +47,7 @@
           <h3>📋 最新动态</h3>
           <div class="log-list">
             <div v-for="log in recentLogs" :key="log.id" class="log-item">
-              <span class="log-time">{{ log.time }}</span>
+              <span class="log-time">{{ formatLogTime(log.time) }}</span>
               <span class="log-user">{{ log.user }}</span>
               <span class="log-action">{{ log.action }}</span>
             </div>
@@ -79,7 +79,7 @@
 
 <script lang="ts">
 // @ts-nocheck
-import { defineComponent, ref, onMounted, onUnmounted } from 'vue';
+import { defineComponent, ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useProvider } from '@vtj/renderer';
 
@@ -95,6 +95,7 @@ export default defineComponent({
       { label: '总试卷数', value: '--', icon: '📝', route: '/admin/papers', change: '' },
       { label: '今日活跃', value: '--', icon: '📈', route: '/admin/dashboard', change: '' }
     ]);
+    const dashboardData = ref<any>(null);
     const recentLogs = ref([]);
     const todos = ref([]);
     const diskUsage = ref(0);
@@ -131,11 +132,45 @@ export default defineComponent({
       window.addEventListener('resize', handleResize);
     }
 
+    /** 把已经取到的看板数据灌进 echarts（初始化前后都可调用）。 */
+    function applyCharts() {
+      const data: any = dashboardData.value;
+      if (!data) return;
+      if (data.weekly_trend && trendInstance) {
+        trendInstance.setOption({
+          xAxis: { data: data.weekly_trend.dates || [] },
+          series: [{ data: data.weekly_trend.active_counts || [] }]
+        });
+      }
+      if (data.subject_distribution && pieInstance) {
+        const colorMap: Record<string, string> = { '行测': '#1A3C6D', '申论': '#C41E3A', '公专': '#E6A23C' };
+        pieInstance.setOption({
+          series: [{
+            data: data.subject_distribution.map((item: any) => ({
+              name: item.subject,
+              value: item.count,
+              itemStyle: { color: colorMap[item.subject] || '#999' }
+            }))
+          }]
+        });
+      }
+    }
+
     function handleResize() { trendInstance?.resize(); pieInstance?.resize(); }
 
+    /** 后端返回 ISO 时间（含微秒）；列表只显示到分钟，避免 T/小数秒干扰阅读。 */
+    function formatLogTime(value: string | null | undefined) {
+      if (!value) return '';
+      return String(value).replace('T', ' ').replace(/\.\d+$/, '').slice(0, 16);
+    }
+
     onMounted(async () => {
+      // 先取数、等骨架屏退场后再初始化图表：图表容器在 loading 分支里不存在，
+      // 反过来先 init 会拿到 null ref，导致两个图永远空着（v11 实测根因）。
       await loadDashboard();
+      await nextTick();
       await initCharts();
+      applyCharts();
       refreshInterval = setInterval(loadDashboard, 30000);
     });
 
@@ -155,6 +190,7 @@ export default defineComponent({
           return;
         }
         const data = await res.json();
+        dashboardData.value = data;
         if (data.stats) {
           cards.value = [
             { label: '总用户数', value: String(data.stats.total_users ?? '--'), icon: '👥', route: '/admin/users', change: data.stats.users_change ? `↑${data.stats.users_change}%` : '' },
@@ -166,25 +202,8 @@ export default defineComponent({
           recentLogs.value = data.recent_logs || [];
           todos.value = data.todos || [];
           diskUsage.value = data.disk_usage || 0;
-          // 用真实数据更新图表
-          if (data.weekly_trend && trendInstance) {
-            trendInstance.setOption({
-              xAxis: { data: data.weekly_trend.dates || [] },
-              series: [{ data: data.weekly_trend.active_counts || [] }]
-            });
-          }
-          if (data.subject_distribution && pieInstance) {
-            const colorMap: Record<string, string> = { '行测': '#1A3C6D', '申论': '#C41E3A', '公专': '#E6A23C' };
-            pieInstance.setOption({
-              series: [{
-                data: data.subject_distribution.map((item: any) => ({
-                  name: item.subject,
-                  value: item.count,
-                  itemStyle: { color: colorMap[item.subject] || '#999' }
-                }))
-              }]
-            });
-          }
+          // 图表可能尚未初始化；统一交给 applyCharts 处理（初始化后也会再灌一次）。
+          applyCharts();
         }
       } catch (e) {
         console.error('加载仪表盘失败:', e);
@@ -211,7 +230,7 @@ export default defineComponent({
 
     return {
       provider, loading, cards, recentLogs, todos, diskUsage,
-      trendChart, pieChart, loadDashboard, navigateTo, toggleFullscreen, handleTodo
+      trendChart, pieChart, loadDashboard, navigateTo, toggleFullscreen, handleTodo, formatLogTime
     };
   }
 })

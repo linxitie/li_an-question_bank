@@ -114,3 +114,22 @@ u,
     padding: 22px 14px 48px;
   }
 }
+
+
+/* ── 手机题库快捷入口（2026-11-28）：.vtj 页面样式由 DSL 生成，直接改 .vue 会被回写覆盖；
+   这里用全局覆盖把 7 个入口在 <=480px 铺成两列，避免第三张卡被横向裁切且无提示。 ── */
+.mobile-question-bank-page .action-scroll {
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+  gap: 10px !important;
+}
+@media (max-width: 480px) {
+  .mobile-question-bank-page .action-scroll { gap: 8px !important; }
+  .mobile-question-bank-page .action-btn {
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 0 !important;
+    padding: 10px 12px !important;
+    white-space: normal !important;
+  }
+  .mobile-question-bank-page .action-name { font-size: 13px !important; line-height: 1.3; }
+}

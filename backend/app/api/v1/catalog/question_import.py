@@ -2688,6 +2688,23 @@ async def confirm_batch_import(
         if _confirm_gap and not payload.get('force_import'):
             raise HTTPException(status_code=422, detail=_format_numbering_gap(_confirm_gap))
 
+        # B2（v11）：入库前质量门禁。block 级缺陷（空选项/选项键重复/答案越界/缺答案/
+        # 题干混入分节说明/配图缺失）默认拒绝入库，避免把已知坏数据写进题库再靠前端兜。
+        from ....services.question_ingest.gates import evaluate as _gate_eval
+        _confirm_gates = _gate_eval(items)
+        if _confirm_gates['summary']['blocking'] and not payload.get('force_import'):
+            _blocked = [i for i in _confirm_gates['items']
+                        if any(x['level'] == 'block' for x in i['gates'])]
+            _head = '；'.join(
+                f"第{i['number']}题 " + '/'.join(x['message'] for x in i['gates'] if x['level'] == 'block')
+                for i in _blocked[:5])
+            raise HTTPException(
+                status_code=422,
+                detail=f"有 {_confirm_gates['summary']['blocking']} 道题存在必修缺陷，已阻止入库：{_head}"
+                       + ('…' if len(_blocked) > 5 else '')
+                       + '。请回到预览修正后重试（确属原卷缺失可点「仍然入库」）。',
+            )
+
         _confirm_pending = [
             it for it in items
             if isinstance(it, dict)
@@ -4240,6 +4257,17 @@ async def unified_parse(
         _response['subcategory_suggestion'] = subcategory_suggestion
         # F-8：返回复合题组结构（与 /upload 预览同构），供前端按组同框渲染
         _response['groups'] = _build_preview_groups(_group_items)
+        # B2（v11）：导入质量门禁 —— 预览阶段即给出可定位的缺陷清单，
+        # blocking>0 时前端默认禁止确认入库（可用 force_import 人工越过）。
+        try:
+            from ....services.question_ingest.gates import evaluate as _gate_eval
+            _response['gates'] = _gate_eval([
+                q.model_dump() if hasattr(q, 'model_dump') else q.dict()
+                for q in questions
+            ])
+        except Exception as _gate_err:
+            logger.warning(f'[gates] 预览门禁计算失败: {_gate_err}')
+            _response['gates'] = None
         # P5：/parse 也提示缺材料题组，行为与 /upload 保持一致
         _mat_warnings = _build_material_warnings(_group_items)
         if _mat_warnings:

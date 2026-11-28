@@ -790,6 +790,12 @@ const routes: RouteRecordRaw[] = [
     meta: { platform: 'mobile', roles: ['student'] }
   },
   {
+    path: '/mobile/tasks',
+    name: 'MobileTasks',
+    component: () => import('@/views/student/mobile/mobile_tasks.vue'),
+    meta: { platform: 'mobile', roles: ['student'] }
+  },
+  {
     path: '/mobile/study-plan',
     name: 'MobileStudyPlan',
     component: () => import('$vtj/vue/study_plan.vue'),
@@ -893,12 +899,7 @@ const routes: RouteRecordRaw[] = [
       import('@/views/student/mobile/mobile_recruitment_radar.vue'),
     meta: { platform: 'mobile', roles: ['student'] }
   },
-  {
-    path: '/mobile/calendar',
-    name: 'MobileCalendar',
-    component: () => import('@/views/student/mobile/mobile_calendar.vue'),
-    meta: { platform: 'mobile', roles: ['student'] }
-  },
+
   {
     path: '/mobile/materials',
     name: 'MobileMaterials',
@@ -936,10 +937,13 @@ const routes: RouteRecordRaw[] = [
     meta: { platform: 'mobile', roles: ['student'] }
   },
   {
+    // 2026-11-28：题库练习页已删除，功能全部上移到 /mobile/practice；旧链接 302 兼容
     path: '/mobile/question-bank',
-    name: 'MobileQuestionBank',
-    component: () => import('$vtj/vue/mobile_question_bank.vue'),
-    meta: { platform: 'mobile', roles: ['student'] }
+    redirect: '/mobile/practice'
+  },
+  {
+    path: '/mobile/paper-result',
+    redirect: '/mobile/practice'
   },
   {
     path: '/mobile/practice',
@@ -971,13 +975,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/student/mobile/mobile_answer.vue'),
     meta: { platform: 'mobile', roles: ['student'] }
   },
-  {
-    // D6（2026-11-15）：手机端结果页 —— 以前答完试直接跳 PC 的 /paper-result（桌面版式）
-    path: '/mobile/paper-result',
-    name: 'MobilePaperResult',
-    component: () => import('@/views/student/mobile/mobile_paper_result.vue'),
-    meta: { platform: 'mobile', roles: ['student'] }
-  },
+
   {
     path: '/mobile/notifications',
     name: 'MobileNotifications',

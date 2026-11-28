@@ -5,7 +5,9 @@ POST /api/wrong-questions/collect  - 收录错题
 DELETE /api/wrong-questions/{id}   - 删除错题
 PUT  /api/wrong-questions/{id}/mastery - 更新掌握度
 """
+import html
 import logging
+import re
 from collections import OrderedDict
 from ....services.event_consumer import outbox_mode_enabled, record_user_action
 from ....core.trigger_types import (
@@ -29,6 +31,30 @@ from ....services import image_markers
 
 router = APIRouter(prefix="/api/wrong-questions", tags=["错题集"])
 logger = logging.getLogger(__name__)
+
+_IMG_TAG_RE = re.compile(r"<img[^>]*>", re.IGNORECASE)
+_IMAGE_MARKER_RE = re.compile(r"\[IMAGE:[^\]]*\]", re.IGNORECASE)
+_TAG_RE = re.compile(r"<[^>]+>")
+_WS_RE = re.compile(r"\s+")
+
+
+def _plain_summary(content, limit: int = 200) -> str:
+    """把题干富文本压成安全纯文本摘要。
+
+    列表接口原先直接 content[:200] 硬截断，会把 <img src="/static/..."> 切成
+    半截标签，前端 renderQuestionSummary 无法识别，导致卡片上直接露出图片源码。
+    这里先剥图片/标记/标签再截断，保证任何前端都能安全展示。
+    """
+    if not content:
+        return ""
+    text = _IMG_TAG_RE.sub(" ", content)
+    text = _IMAGE_MARKER_RE.sub(" ", text)
+    text = _TAG_RE.sub(" ", text)
+    text = html.unescape(text)
+    text = _WS_RE.sub(" ", text).strip()
+    if limit and len(text) > limit:
+        text = text[:limit].rstrip() + "…"
+    return text
 
 
 # === E4「错题复习」事件去重（P2-13） ===
@@ -189,7 +215,8 @@ async def get_wrong_questions(
         result.append({
             'wrong_id': wq.wrong_id,
             'question_id': q.question_id if q else None,
-            'question_content': q.question_content[:200] if q and q.question_content else '',
+            'question_content': _plain_summary(q.question_content) if q else '',
+            'summary': _plain_summary(q.question_content) if q else '',
             'question_type_detail': _get_question_type_detail(q, db),
             'options': q.options if q else None,
             'answer': q.answer if q else '',
@@ -428,7 +455,8 @@ def _serialize_wrong_question(wq, question, subject_name='', db=None):
     return {
         'wrong_id': wq.wrong_id,
         'question_id': question.question_id if question else None,
-        'question_content': question.question_content[:200] if question and question.question_content else '',
+        'question_content': _plain_summary(question.question_content) if question else '',
+        'summary': _plain_summary(question.question_content) if question else '',
         'question_type_detail': _get_question_type_detail(question, db) if db else '单选题',
         'question_options': question.options if question else None,
         'question_answer': question.answer if question else '',
@@ -628,7 +656,8 @@ async def get_zhanti_list(
         result.append({
             'wrong_id': wq.wrong_id,
             'question_id': wq.question_id,
-            'question_content': (q.question_content[:200] if q.question_content else ''),
+            'question_content': _plain_summary(q.question_content),
+            'summary': _plain_summary(q.question_content),
             'subject_id': q.subject_id,
             'subject_name': subject_name,
             'type': type_name,

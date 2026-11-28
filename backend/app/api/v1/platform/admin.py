@@ -461,10 +461,9 @@ async def get_dashboard(
         SysUser.user_type == "admin"
     ).scalar()
 
-    # 题目统计
-    total_questions = db.query(func.count(QuestionBank.question_id)).filter(
-        QuestionBank.status == 1
-    ).scalar()
+    # 在库题目全部计数（含未发布/待修正），与「题库管理」列表口径一致；
+    # 旧实现只算 status=1，导致系统总览 3223 与库内 4326 对不上。
+    total_questions = db.query(func.count(QuestionBank.question_id)).scalar()
     # 试卷总数：只统计已发布的试卷（paper_type == "PUBLISHED"），
     # 草稿/审批中/已结束的试卷不计入"已有试卷"数，与教师端"点击发布才统计"口径一致
     total_papers = db.query(func.count(ExamPaper.paper_id)).filter(
