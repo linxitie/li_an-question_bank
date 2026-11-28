@@ -204,15 +204,31 @@ with sync_playwright() as p:
         back = pg.locator(".mp-private .mp-card", has_text=PAPER_T).count() >= 1
         check("R4-2", "恢复后回到列表", back, "")
 
-        # ---------- 5) 改答案 ----------
+        # ---------- 5) 改答案（2026-11-28：走「补答案抽屉」，不再是直接弹文件框） ----------
         card2 = pg.locator(".mp-private .mp-card", has_text=PAPER_T).first
-        with pg.expect_file_chooser() as fc:
-            card2.get_by_role("button", name="改答案").click()
-        fc.value.set_files(str(adoc2))
-        pg.wait_for_timeout(2600)
-        toast = pg.locator(".el-message").inner_text() if pg.locator(".el-message").count() else ""
-        check("R5-1", "改答案成功提示", "答案" in toast, toast[:50])
+        card2.get_by_role("button", name="改答案").click()
+        pg.wait_for_selector("aside.ad-drawer", timeout=20000)
+        pg.wait_for_timeout(600)
+        pg.set_input_files("aside.ad-drawer input[type=file]", str(adoc2))
+        pg.wait_for_timeout(300)
+        pg.get_by_role("button", name="上传并写入").first.click()
+        toast = ""
+        for _ in range(45):
+            pg.wait_for_timeout(700)
+            if pg.locator(".el-message").count():
+                toast = pg.locator(".el-message").last.inner_text()
+                if toast:
+                    break
+            if pg.locator("aside.ad-drawer .ad-result").count():
+                toast = pg.locator("aside.ad-drawer .ad-result").first.inner_text()
+                break
+        check("R5-1", "改答案成功提示", ("答案" in toast) or ("写入" in toast), toast[:50])
         pg.screenshot(path=str(SHOT / "10_改答案成功.png"))
+        try:
+            pg.locator("aside.ad-drawer .ad-x").first.click()
+            pg.wait_for_timeout(500)
+        except Exception:
+            pass
         con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
         codes = con.execute("select paper_code from study_material where title=?", (PAPER_T,)).fetchone()
         ans = [r[0] for r in con.execute(

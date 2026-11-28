@@ -19,13 +19,17 @@ from __future__ import annotations
 
 import atexit
 import json
+import logging
 import os
 import queue
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 #: 覆盖 OCR 解释器的环境变量（换机/换目录不用改代码）
 OCR_PYTHON_ENV = "OCR_PYTHON"
@@ -65,9 +69,71 @@ class OcrTimeout(OcrError):
     """条带重跑超时 —— 调用方可据此停止继续补行，而不是逐条等满。"""
 
 
-def python_exe() -> str:
-    """OCR 解释器路径（环境变量优先）。"""
+def configured_python() -> str:
+    """配置里的 OCR 解释器（环境变量优先；不做任何探测，纯读配置）。"""
     return (os.environ.get(OCR_PYTHON_ENV) or DEFAULT_OCR_PYTHON).strip()
+
+
+#: 探测解释器能否跑 worker：真导一次依赖（与 rapidocr_worker 的 import 一致）
+#: B 方案（2026-11-28）：默认引擎换成 `rapidocr` 3.x（PP-OCRv6），旧包保留回退。
+#: 探测和 worker 用同一套判据，避免"探测过、跑起来却缺包"。
+_PROBE_CODE = "import cv2, rapidocr"
+_PROBE_CODE_LEGACY = "import cv2, rapidocr_onnxruntime"
+
+
+def _ocr_engine_kind() -> str:
+    """`OCR_ENGINE`：auto（默认）/ v3 / legacy。"""
+    return (os.environ.get("OCR_ENGINE") or "auto").strip().lower()
+_PROBE_TIMEOUT = 120.0
+#: 进程内缓存：只探测一次（import cv2 + onnxruntime 要几秒）
+_resolved_python: Optional[str] = None
+
+
+def _can_ocr(exe: str) -> bool:
+    """这个解释器能不能跑 OCR（导一次 worker 的依赖，不启动 worker）。"""
+    if not exe or not os.path.isfile(exe):
+        return False
+    code = _PROBE_CODE if _ocr_engine_kind() != "legacy" else _PROBE_CODE_LEGACY
+    try:
+        cp = subprocess.run(
+            [exe, "-c", code], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=_PROBE_TIMEOUT,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0))
+        return cp.returncode == 0
+    except Exception:  # noqa: BLE001 —— 探测失败一律视为不可用
+        return False
+
+
+def python_exe() -> str:
+    """OCR 解释器路径（环境变量优先 + 首次解析时一次自愈探测）。
+
+    D1（2026-11-28 修）：`C:\\ocr-env` 可能被装坏 —— 实测该环境 `cv2.pyd` 缺失，
+    `import cv2` 直接抛 `recursion is detected during loading of "cv2" binary extensions`，
+    于是 OCR 常驻进程全线起不来、扫描件答案解析全挂，而且没有任何兜底。
+    这里在**首次解析解释器时**真导一次依赖：配置的解释器不可用就退到当前进程解释器
+    （前提是它确实具备 OCR 依赖），并打一条 warn。探测结果缓存，不影响后续调用。
+    """
+    global _resolved_python
+    if _resolved_python is not None:
+        return _resolved_python
+    configured = configured_python()
+    resolved = configured
+    if not _can_ocr(configured):
+        fallback = sys.executable
+        if (fallback and os.path.abspath(fallback) != os.path.abspath(configured)
+                and _can_ocr(fallback)):
+            logger.warning(
+                "OCR 解释器 %s 依赖导入失败（OCR 会整体不可用），已自动回退到当前解释器 %s；"
+                "要恢复原路径请修好该环境，或设置 %s 指定可用解释器",
+                configured, fallback, OCR_PYTHON_ENV)
+            resolved = fallback
+        else:
+            logger.warning(
+                "OCR 解释器 %s 依赖导入失败，且当前解释器 %s 也不具备 OCR 依赖；"
+                "OCR 请求会报错（安装步骤见 docs/plans/扫描件OCR能力_方案_v1.md §9.1）",
+                configured, fallback)
+    _resolved_python = resolved
+    return resolved
 
 
 def ocr_mode() -> str:
@@ -76,10 +142,16 @@ def ocr_mode() -> str:
 
 
 def available() -> Tuple[bool, str]:
-    """快速自检：只看文件在不在（不跑 import，便于健康检查/报错前置）。"""
-    exe = python_exe()
+    """快速自检：配置的解释器在就只看文件在不在（不跑 import，便于健康检查/报错前置）。
+
+    D1（2026-11-28 修）：配置的解释器**根本不存在**时，再看当前解释器能否顶替，
+    避免「明明能跑却报 OCR 没装」。
+    """
+    exe = configured_python()
     if not os.path.isfile(exe):
-        return False, (f"OCR 运行时没装：找不到 {exe}"
+        if _can_ocr(sys.executable):
+            return True, ""
+        return False, (f"OCR 运行时没装：找不到 {exe}，当前解释器也不具备 OCR 依赖"
                        f"（安装步骤见 docs/plans/扫描件OCR能力_方案_v1.md §9.1）")
     if not WORKER_PATH.is_file():
         return False, f"OCR worker 脚本缺失：{WORKER_PATH}"
@@ -296,13 +368,15 @@ class _Daemon:
 
     def read(self, abs_path: str, *, dpi: int, max_pages: int,
              page_timeout: float, total_timeout: float,
-             progress: Progress, with_layout: bool = False) -> Tuple[str, Dict]:
+             progress: Progress, with_layout: bool = False,
+             binarize: bool = False) -> Tuple[str, Dict]:
         self._ensure()
         self.last_used = time.monotonic()
         assert self.proc is not None and self.q is not None
         cmd = json.dumps({"cmd": "ocr", "path": abs_path,
                           "dpi": int(dpi), "max_pages": int(max_pages),
-                          "with_layout": bool(with_layout)},
+                          "with_layout": bool(with_layout),
+                          "binarize": bool(binarize)},
                          ensure_ascii=False)
         try:
             self.proc.stdin.write(cmd + "\n")      # type: ignore[union-attr]
@@ -394,7 +468,8 @@ def read_pdf_text(
         page_timeout: float = DEFAULT_PAGE_TIMEOUT,
         total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
         progress: Progress = None,
-        with_layout: bool = False) -> Tuple[str, Dict]:
+        with_layout: bool = False,
+        binarize: bool = False) -> Tuple[str, Dict]:
     """扫描版 PDF → 文本（按页拼接）+ 识别元信息。
 
     `with_layout=True`（T1，2026-11-14）：`meta["layout"]` 里带**每页的带坐标框**
@@ -414,11 +489,16 @@ def read_pdf_text(
             return _get_daemon().read(
                 abs_path, dpi=dpi, max_pages=max_pages,
                 page_timeout=page_timeout, total_timeout=total_timeout,
-                progress=progress, with_layout=with_layout)
+                progress=progress, with_layout=with_layout, binarize=binarize)
 
-    extra = [abs_path, "--dpi", str(int(dpi)), "--max-pages", str(int(max_pages))]
+    extra = [abs_path, "--dpi", str(int(dpi)), "--max-pages", str(int(max_pages)),
+             "--engine", _ocr_engine_kind(),
+             "--model", (os.environ.get("OCR_MODEL") or "tiny"),
+             "--threads", str(int(os.environ.get("OCR_THREADS") or 4))]
     if with_layout:
         extra.append("--with-layout")
+    if binarize:
+        extra.append("--binarize")
     proc, q = _spawn(extra)
     errs: List[str] = []
     try:

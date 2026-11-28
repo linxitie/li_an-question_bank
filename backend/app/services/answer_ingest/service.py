@@ -40,6 +40,8 @@ RETENTION_DAYS = 30
 SUPPORTED_EXTS = ("pdf", "docx", "xlsx", "xls", "txt", "csv")
 #: 题型 id → 中文（实测库里只有 1=单选 / 2=多选）
 TYPE_NAME = {1: "单选", 2: "多选"}
+#: 答案扫描件识别 dpi（D10，2026-11-28）：200dpi 会把被斜向水印压住的题号行/结论行整行漏掉
+ANSWER_OCR_DPI = 300
 
 # ==================== 「传错卷」一致性校验（A4，2026-11-24）====================
 #
@@ -299,11 +301,15 @@ def _read_scanned_pdf(abs_path: str, meta: Optional[dict], progress=None) -> str
     `progress(done, total)`：P4 起透传给 sidecar，用于把「OCR 12/24 页」写进草稿。
     OCR 失败时抛 `AnswerIngestError`，消息里已经带页号与原因（由 sidecar 保证），
     不再出现"组件未就绪"这类一句话。
+    D10（2026-11-28）：答案扫描件按 300dpi 识别 —— 实测 2025 广东卷在 200dpi 下
+    会把被水印压住的题号行整行漏掉（少一题），300dpi 能救回来。
     """
     from .. import ocr_sidecar
 
     try:
-        text, info = ocr_sidecar.read_pdf_text(abs_path, progress=progress)
+        text, info = ocr_sidecar.read_pdf_text(
+            abs_path, dpi=ANSWER_OCR_DPI, progress=progress)
+
     except ocr_sidecar.OcrError as exc:
         raise AnswerIngestError(str(exc)) from exc
     if meta is not None:
@@ -374,6 +380,118 @@ def _validate(items: List[dict], questions: Dict[int, dict]) -> tuple:
     return items, conflict, empty
 
 
+def _fill_from_block_extras(text: str, items: List[dict]) -> int:
+    """块内出现多个结论句时，把多出来的答案回填给**块间缺号**（D9，2026-11-28）。
+
+    场景（实测 2025 广东公安答案扫描件）：水印把第 8 题的题号行「8.」整个盖掉了，
+    OCR 出来就是 Q7 的块里有两句结论：
+        `…故正确答案为 C。`  ← 第 7 题
+        `《公安机关办理行政案件程序规定》…故正确答案为A。`  ← 第 8 题（题号丢了）
+    `extract_one()` 只取第一句 → 第 8 题答案凭空消失，草稿显示"缺 2 题"。
+
+    回填规则（**只在能定位时**才补，宁可少补也不补错）：
+      · 取块内依序的结论句；第 1 句属于该题号；
+      · 多出来的第 k 句，只能填「本题号与下一题号之间」的空缺题号，且该题号当前没答案；
+      · 缺口与多出结论数不一致时**不猜**，留给人工补。
+    """
+    try:
+        from . import extractor as _ex
+
+        got = _ex.block_answers(text)
+    except Exception:                              # noqa: BLE001 —— 回填失败不影响主流程
+        return 0
+    if not got:
+        return 0
+    have = {int(it["no"]) for it in items if it.get("no") is not None}
+    order = sorted(got)
+    added = 0
+    for k, no in enumerate(order):
+        answers = got[no]
+        if len(answers) < 2:
+            continue
+        next_no = order[k + 1] if k + 1 < len(order) else None
+        upper = next_no if next_no is not None else (max(have | set(order)) + 1)
+        gaps = [n for n in range(int(no) + 1, int(upper)) if n not in have]
+        extras = answers[1:]
+        if not gaps or len(gaps) != len(extras):
+            logger.info("[answer_ingest] 第 %s 题块内多出 %s 个结论，但缺号 %s 对不上，跳过回填",
+                        no, len(extras), gaps)
+            continue
+        for gap_no, ans in zip(gaps, extras):
+            items.append({"no": gap_no, "answer": ans, "tier": "T3",
+                          "suggestion": "",
+                          "evidence": f"同块第 {no} 题后多出的结论句回填（题号行被水印盖住）",
+                          "analysis": "", "flags": []})
+            have.add(gap_no)
+            added += 1
+    if added:
+        items.sort(key=lambda x: int(x.get("no") or 0))
+        logger.info("[answer_ingest] 块内多结论回填 %s 题", added)
+    return added
+
+
+def _fill_from_binarize(abs_path: str, ext: str, items: List[dict],
+                        ocr_meta: Optional[dict] = None,
+                        expected: Optional[int] = None) -> int:
+    """扫描件：去水印（二值化）再识一遍，把**仍然空着**的答案补上（D10，2026-11-28）。
+
+    实测：2025 广东答案扫描件第 11 题结论句 `本题为选非题，故正确答案为D。` 被斜向水印
+    压住，原样 OCR 整行漏检（`故正确答案为` 一行都没有）；二值化后水印抹平、该行可识别。
+    原则：**只补空、不覆盖**；二次识别失败只记日志，不影响第一次的结果。
+    """
+    if not (ocr_meta or {}).get("ocr"):
+        return 0
+    if not items:
+        return 0
+    # 触发条件（B 方案 A/B 实测补充）：除了"有空答案"，还要覆盖**整题丢失**——
+    #   小模型（tiny）会把被水印压住的题号行整行漏掉，那一题根本不在 items 里，
+    #   "有没有空答案"永远为假，二次识别就永远不跑（实测 2025 广东第 3 题）。
+    _covered = len({int(it["no"]) for it in items if it.get("no") is not None})
+    _has_empty = any(not (it.get("answer") or "").strip() for it in items)
+    if not _has_empty and not (expected and _covered < int(expected)):
+        return 0
+    try:
+        from .. import ocr_sidecar as _side
+
+        sub_text, _sub_meta = _side.read_pdf_text(
+            abs_path, dpi=ANSWER_OCR_DPI, binarize=True)
+        sub_items = _extract_items(sub_text, ext)
+    except Exception as exc:                       # noqa: BLE001 —— 补漏失败不影响主结果
+        logger.warning("[answer_ingest] 去水印二次识别失败（不影响主结果）：%s", exc)
+        return 0
+    by_no = {int(it.get("no")): it for it in sub_items if it.get("no") is not None}
+    filled = 0
+    for it in items:
+        if (it.get("answer") or "").strip():
+            continue
+        cand = by_no.get(int(it.get("no") or 0))
+        if cand and (cand.get("answer") or "").strip():
+            it["answer"] = cand["answer"]
+            it["tier"] = "T4"
+            it["evidence"] = "去水印二次识别（原行被水印压住）"
+            filled += 1
+    # 2026-11-28（B 方案实测）：小模型会把被水印压住的**题号行**整行丢掉，
+    #   那一题在 items 里根本不存在（不是"空答案"），上面的循环补不到。
+    #   二次识别若认出了这个题号，就直接把整条补进来（只补缺号，不改已有）。
+    have = {int(it["no"]) for it in items if it.get("no") is not None}
+    for no, cand in sorted(by_no.items()):
+        if no in have or not (cand.get("answer") or "").strip():
+            continue
+        if expected and no > int(expected):
+            continue
+        items.append({"no": no, "answer": cand["answer"], "tier": "T4",
+                      "suggestion": "", "evidence": "去水印二次识别（题号行被水印压住，整题补回）",
+                      "analysis": cand.get("analysis") or "", "flags": []})
+        have.add(no)
+        filled += 1
+    if filled:
+        items.sort(key=lambda x: int(x.get("no") or 0))
+    if filled:
+        logger.info("[answer_ingest] 去水印二次识别补上 %s 题", filled)
+        ocr_meta.setdefault("ocr", {})["binarize_filled"] = filled
+    return filled
+
+
 def _extract_items(text: str, ext: str) -> List[dict]:
     ext = (ext or "").lower().lstrip(".")
     if ext in ("txt", "csv", "xlsx", "xls"):
@@ -385,6 +503,47 @@ def _extract_items(text: str, ext: str) -> List[dict]:
         return plain
     items = extractor.parse_text(text)
     if items:
+        # 2026-11-28 修（两条链路解析不一致，实测 2023 国考答案 PDF）：
+        #   `extractor.split_blocks` 要求「题号在**行首**」才切块，题号藏在段落中间
+        #   （典型形态：「…故正确答案为B。」）的那几题会整块丢掉 —— 本文件实测
+        #   extractor 只出 67 条（缺 37/38/62），而 `parse_answer_lines` 出 69 条
+        #   （只缺原文里写明「43. 题目缺失」的那一题）。
+        #   原来这里 `if items: return items` 直接返回，**下面的 parse_answer_lines 兜底
+        #   永远跑不到**。现在改为：拿到 extractor 结果后再跑一次行内解析，**只补空缺**，
+        #   不覆盖 extractor 已给出的答案与解析（解析文本只有 extractor 有）。
+        try:
+            from ..paper_docx_parser import parse_answer_lines
+
+            inline = parse_answer_lines(text.splitlines())
+        except Exception:  # noqa: BLE001 —— 兜底失败不影响主结果
+            inline = {}
+        if inline:
+            by_no = {}
+            for it in items:
+                try:
+                    by_no[int(it.get("no"))] = it
+                except (TypeError, ValueError):
+                    continue
+            added = 0
+            for no, ans in inline.items():
+                cur = by_no.get(int(no))
+                if cur is None:
+                    items.append({"no": int(no), "answer": ans, "tier": "T2",
+                                  "suggestion": "",
+                                  "evidence": "行内解析兜底（题号不在行首）",
+                                  "analysis": "", "flags": []})
+                    added += 1
+                elif not (cur.get("answer") or "").strip() and ans:
+                    cur["answer"] = ans
+                    cur["tier"] = "T2"
+                    cur["evidence"] = "行内解析兜底（extractor 未取到）"
+                    added += 1
+            if added:
+                logger.info("[answer_ingest] 行内解析兜底补齐 %s 题（extractor 漏取）", added)
+            items.sort(key=lambda x: int(x.get("no") or 0))
+        # D9（2026-11-28）：题号行被水印盖住时，答案会落在上一题的块里（块内两句结论）。
+        # 只补"块间缺号"，补不到就留给人工，绝不猜。
+        _fill_from_block_extras(text, items)
         return items
     # 2026-11-26（D87 实测）：`extractor` 认「逐题 1．A」和「解析体 故正确答案为A」，
     # 但**不认整段答案表**「1-5 ABACD」——学生端解析器认，管理端不认，同一份答案文件
@@ -398,6 +557,16 @@ def _extract_items(text: str, ext: str) -> List[dict]:
     except Exception:  # noqa: BLE001
         return []
     if not amap:
+        # D12（2026-11-28 实测 Word）：表格两列（题号 | 答案）导出成文本是 `1 A` / `1 正确`
+        # 这种"没有 . 、 分隔符"的一行一题，`parse_answer_lines` 不认 → 整份表格答案 0 条。
+        # 兜底用纯文本通道（`parse_plain`，Excel/粘贴同款），命中就返回。
+        try:
+            plain = extractor.parse_plain(text)
+        except Exception:                          # noqa: BLE001
+            plain = []
+        if plain:
+            logger.info("[answer_ingest] 纯文本/表格通道兜底 %s 题", len(plain))
+            return plain
         return []
     return [{"no": no, "answer": ans, "tier": "T", "suggestion": "",
              "evidence": "整段答案表", "analysis": "", "flags": []}
@@ -491,6 +660,11 @@ def fill_answer_draft(db: Session, draft: PaperAnswerDraft, *, ext: str, abs_pat
         return draft
 
     items = _extract_items(text, ext)
+    # D10（2026-11-28）：扫描件补漏 —— 斜向水印压在结论句上时，整行会被原样 OCR 漏掉
+    #   （实测 2025 广东答案第 11 题：`本题为选非题，故正确答案为D。` 整行消失）。
+    #   去水印（二值化）后再识一遍，把**仍然空着**的答案补上；只补空，不覆盖已有答案。
+    _fill_from_binarize(abs_path, ext, items, ocr_meta,
+                        expected=len(questions) if questions else None)
     if not items:
         draft.status = "failed"
         draft.message = "没有从这份文件里识别出任何题号（是不是传错了文件？）"

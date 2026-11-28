@@ -65,7 +65,7 @@ def count_materials():
     return n
 
 
-# ---------- B1：答案只覆盖 2/3 → 400 ----------
+# ---------- B1：答案只覆盖 2/3 → 软门槛收下（2026-11-28 用户口径 B） ----------
 Q1 = TMP / f"B1卷{STAMP}.docx"
 A2 = TMP / f"B1卷{STAMP}_答案2题.docx"
 A3 = TMP / f"B1卷{STAMP}_答案3题.docx"
@@ -77,19 +77,32 @@ with Q1.open("rb") as fq, A2.open("rb") as fa:
     r = requests.post(f"{API}/api/materials/my/files", headers=h,
                       files={"file": (Q1.name, fq), "answer_file": (A2.name, fa)},
                       data={"subject": "gongzhuan", "type": "paper", "paper_kind": "exam"}, timeout=180)
-detail = ""
-try:
-    detail = r.json().get("detail", "")
-except Exception:
-    detail = r.text[:120]
-check("B1", "答案只覆盖 2/3 → 400 拦下", r.status_code == 400, f"HTTP {r.status_code} {detail[:90]}")
-check("B2", "提示里说清覆盖数与缺的题号", "2/3" in detail and "第 3" in detail, detail[:110])
-check("B3", "被拦时不留半条资料", count_materials() == before, f"{before} -> {count_materials()}")
+body = r.json() if str(r.headers.get("content-type", "")).startswith("application/json") else {}
+partial = body.get("partial") or {}
+detail = str(body.get("detail") or "")
+check("B1", "答案只覆盖 2/3 → 软门槛收下（200）", r.status_code == 200,
+      f"HTTP {r.status_code} {detail[:70]}")
+check("B2", "回报 partial：2/3、缺第 3 题",
+      "2/3" in str(partial.get("summary") or "") and list(partial.get("missing_answers") or []) == [3],
+      f"summary={str(partial.get('summary'))[:70]} missing={partial.get('missing_answers')}")
 
-# ---------- B4：同一文件改传「资料试卷」→ 只留档 ----------
-with Q1.open("rb") as fq:
+mid_b1 = body.get("material_id")
+_m = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+_row = _m.execute("select m.paper_code, p.exam_open, p.description from study_material m "
+                  "left join exam_paper p on p.paper_code=m.paper_code where m.material_id=?",
+                  (mid_b1,)).fetchone() if mid_b1 else None
+_m.close()
+check("B3", "软门槛：卷已建但 exam_open=0、描述含「待补答案」",
+      bool(_row) and int(_row[1] or 0) == 0 and "待补答案" in (_row[2] or ""), str(_row))
+check("B3b", "资料确实新增 1 条（软门槛不再「不留痕」）", count_materials() == before + 1,
+      f"{before} -> {count_materials()}")
+
+# ---------- B4：另一份题本按「资料试卷」只留档 ----------
+Q4 = TMP / f"B4卷{STAMP}.docx"
+mk_q(Q4, "B4")
+with Q4.open("rb") as fq:
     r2 = requests.post(f"{API}/api/materials/my/files", headers=h,
-                       files={"file": (Q1.name, fq)},
+                       files={"file": (Q4.name, fq)},
                        data={"subject": "gongzhuan", "type": "paper", "paper_kind": "material"}, timeout=120)
 b2 = r2.json()
 check("B4", "改传「资料试卷」可以只留档", r2.status_code == 200 and b2.get("paper") is None,
@@ -167,9 +180,9 @@ check("A5", "重复补建幂等（appended=0、仍是 3 题）",
 con = sqlite3.connect(DB)
 cur = con.cursor()
 mids = [r[0] for r in cur.execute("select material_id from study_material where title like 'B1卷%' "
-                                  "or title like 'B5卷%'")]
-codes = [r[0] for r in cur.execute("select paper_code from study_material where (title like 'B1卷%' or title like 'B5卷%') "
-                                   "and paper_code is not null")]
+                                  "or title like 'B4卷%' or title like 'B5卷%'")]
+codes = [r[0] for r in cur.execute("select paper_code from study_material where (title like 'B1卷%' "
+                                   "or title like 'B4卷%' or title like 'B5卷%') and paper_code is not null")]
 for x in mids:
     cur.execute("delete from material_file where material_id=?", (x,))
     cur.execute("delete from study_material where material_id=?", (x,))
@@ -182,7 +195,8 @@ for c in codes:
             cur.execute("delete from question_bank where question_id=?", (q,))
         cur.execute("delete from exam_paper where paper_id=?", (p,))
 con.commit()
-left = cur.execute("select count(*) from study_material where title like 'B1卷%' or title like 'B5卷%'").fetchone()[0]
+left = cur.execute("select count(*) from study_material where title like 'B1卷%' or title like 'B4卷%' "
+                   "or title like 'B5卷%'").fetchone()[0]
 con.close()
 check("C1", "测试数据已清理", left == 0, f"残留={left}")
 

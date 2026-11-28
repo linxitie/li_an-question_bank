@@ -410,14 +410,22 @@ async def submit_answers(
 
         if qtype and qtype.is_objective:
             # 标准化答案对比
-            correct_answer = question.answer.strip() if question.answer else ""
-            student_answer_clean = student_answer.strip()
+            correct_answer = (question.answer or "").strip()
+            student_answer_clean = (student_answer or "").strip()
 
-            # 多选题支持乱序判断
-            if "," in correct_answer:
-                correct_set = set(correct_answer.split(","))
-                student_set = set(student_answer_clean.split(","))
-                is_correct = correct_set == student_set
+            # 2026-11-28 修（实测 2025 广东卷 40 题真实交卷）：
+            #   库里多选题答案存的是 `ABCD`（无逗号），学生端交上来是 `A,B,C,D`。
+            #   原逻辑只在"正确答案里带逗号"时才按集合比较，于是 20 道多选题全部
+            #   落到整串比较 → `ABCD` != `A,B,C,D` → 全判错（满分 40 的卷只给 20 分）。
+            #   现在统一归一成"字母集合"再比，与 `ExamService._check_answer` 同口径；
+            #   判断题等非字母答案仍回退到原字符串比较，行为不变。
+            def _letters(s: str) -> frozenset:
+                return frozenset(ch for ch in (s or "").upper() if ch in "ABCDEFGH")
+
+            _std = _letters(correct_answer)
+            _stu = _letters(student_answer_clean)
+            if _std:
+                is_correct = bool(_stu) and _std == _stu
             else:
                 is_correct = correct_answer.upper() == student_answer_clean.upper()
 
@@ -917,6 +925,13 @@ def _exam_window_reason(paper) -> str:
         return "试卷不存在"
     try:
         if paper.exam_open is not None and int(paper.exam_open) == 0:
+            # 2026-11-28（软门槛 B）：自建卷被置 0 常见于「答案没录全」，
+            # 直接说"管理员未开放"会把用户指向错误方向（他没有管理员可找）。
+            # 描述里带「待补答案」时给出可操作的提示。
+            _desc = (getattr(paper, "description", "") or "")
+            if "待补答案" in _desc:
+                _head = _desc.split("；", 1)[1] if "；" in _desc else _desc
+                return f"这套卷答案没录全，补齐后才能开考（{_head[:60]}）"
             return "考试已关闭（管理员未开放）"
     except (TypeError, ValueError):
         pass

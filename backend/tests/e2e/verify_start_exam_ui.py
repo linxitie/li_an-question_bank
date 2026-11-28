@@ -60,21 +60,33 @@ with sync_playwright() as pw:
     check("V2", "列表上没有「系统内部错误」提示", "系统内部错误" not in body,
           "有错误提示" if "系统内部错误" in body else "无")
 
-    # 点第一个「开始考试」
+    # 点「开始考试」：列表里可能混着「待补答案」的卷（点了会被按设计拦住），
+    # 所以逐个点，直到真的进答题页（2026-11-28：软门槛后列表首条可能正是待补卷）。
     btns = pg.get_by_role("button", name="开始考试")
     n = btns.count()
-    if n:
-        btns.first.click()
-        pg.wait_for_timeout(7000)
-        url = pg.url
-        txt = pg.locator("body").inner_text()
-        pg.screenshot(path=str(SHOT / "02_点开始考试后.png"))
-        check("V3", "点「开始考试」进入答题页", "paper-answer" in url, url.split("#")[-1][:60])
-        check("V4", "答题页加载出题目（不是空白/暂无数据）",
-              "暂无题目数据" not in txt and ("答题卡" in txt or "交卷" in txt),
-              txt.replace("\n", " ")[:80])
-        check("V5", "全程没有 5xx 响应", not bad, f"{bad[:3]}" if bad else "无 5xx")
-    else:
+    entered = False
+    txt = ""
+    for i in range(min(n, 8)):
+        try:
+            btns.nth(i).click()
+        except Exception:
+            continue
+        pg.wait_for_timeout(5000)
+        if "paper-answer" in pg.url:
+            entered = True
+            break
+        # 直接 goto 列表（hash 路由下 go_back 会退到 about:blank）
+        pg.goto(f"{BASE}/#/student/papers", wait_until="networkidle")
+        pg.wait_for_timeout(2500)
+    url = pg.url
+    txt = pg.locator("body").inner_text()
+    pg.screenshot(path=str(SHOT / "02_点开始考试后.png"))
+    check("V3", "点「开始考试」进入答题页", entered and "paper-answer" in url, url.split("#")[-1][:60])
+    check("V4", "答题页加载出题目（不是空白/暂无数据）",
+          entered and "暂无题目数据" not in txt and ("答题卡" in txt or "交卷" in txt),
+          txt.replace("\n", " ")[:80])
+    check("V5", "全程没有 5xx 响应", not bad, f"{bad[:3]}" if bad else "无 5xx")
+    if not n:
         check("V3", "找到「开始考试」按钮", False, "列表里没有该按钮")
 
     br.close()

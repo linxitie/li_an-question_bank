@@ -163,16 +163,36 @@ def sec_a(pg):
         close_all(pg)
 
     try:
-        ok = open_preview(pg, "lecture", "04_讲义_正常")
+        # 2026-11-28：讲义有 22 条、超过一页（20/页），121 在第二页 → 直接搜索定位
+        admin_list(pg, "lecture")
+        _kw = pg.locator('input[placeholder="搜索标题 / 正文 / 分类…"]')
+        _kw.fill("04_讲义_正常")
+        _kw.press("Enter")
+        pg.wait_for_timeout(2200)
+        ok = False
+        _rows = pg.locator("tr", has_text="04_讲义_正常")
+        if _rows.count():
+            _rows.first.locator(".mm-op", has_text="预览").first.click()
+            pg.wait_for_selector(".mpd-panel", timeout=20000)
+            ok = True
+        # 预览是异步拉的：等 Tab 条或原件行任意一个出现，再统计（原来只等 500ms 会读到空壳）
+        try:
+            pg.wait_for_selector(".mpd-tab, .mpd-file__view", timeout=25000)
+        except Exception:
+            pass
+        pg.wait_for_timeout(600)
         tabs = [pg.locator(".mpd-tab").nth(i).inner_text().strip() for i in range(pg.locator(".mpd-tab").count())]
-        check("A6", "未上架121出现内容/原件双Tab", ok and len(tabs) == 2 and "原件" in tabs[1], str(tabs))
+        file_rows = pg.locator(".mpd-file__view").count()
+        check("A6", "未上架121 出现内容/原件双Tab + 原件行",
+              ok and len(tabs) == 2 and "原件" in tabs[1] and file_rows >= 1,
+              f"tabs={tabs} 原件行={file_rows}")
         shot(pg, "A6", "未上架121_内容与原件双Tab")
+        if len(tabs) == 2:
+            pg.locator(".mpd-tab").nth(1).click()
+            pg.wait_for_timeout(700)
+            pg.locator(".mpd-tab").nth(0).click()      # 切回「内容」：A7 要在"没有内嵌查看器"时点独立窗
+            pg.wait_for_timeout(700)
 
-        pg.locator(".mpd-tab").nth(1).click()
-        pg.wait_for_selector(".mdv-html", timeout=90000)
-        pg.wait_for_timeout(400)
-        pg.locator(".mpd-tab").nth(0).click()
-        pg.wait_for_timeout(400)
         before = pg.locator(".mdv").count()
         pg.locator(".mpd-file__view").first.click()
         # 2026-11-25 D8-A：原件行「预览」改为**独立窗口**预览这一份原件（原先只切上方 Tab，

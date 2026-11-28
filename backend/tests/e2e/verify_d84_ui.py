@@ -86,31 +86,28 @@ with sync_playwright() as p:
 
     card = pg.locator(".mp-private .mp-card", has_text=TITLE).first
     check("U1", "私有卡出现且带「改答案」", card.locator("button", has_text="改答案").count() >= 1, TITLE)
-    with pg.expect_file_chooser() as fc:
-        card.locator("button", has_text="改答案").first.click()
-    fc.value.set_files(str(A))
 
-    # 追问框：题本里还有 1 题没进卷
-    box_txt = ""
-    for _ in range(30):
-        pg.wait_for_timeout(600)
-        if pg.locator(".el-message-box").count():
-            box_txt = pg.locator(".el-message-box").inner_text()
+    # 2026-11-28：改答案改为「补答案抽屉」（软门槛 B），不再是直接弹文件选择框。
+    card.locator("button", has_text="改答案").first.click()
+    pg.wait_for_selector("aside.ad-drawer", timeout=20000)
+    pg.wait_for_timeout(700)
+    cb = pg.locator("aside.ad-drawer .ad-check input[type=checkbox]")
+    check("U2", "抽屉里有「同时把缺的题补建进卷」开关", cb.count() >= 1, f"checkbox={cb.count()}")
+    if cb.count():
+        cb.first.check()
+    pg.set_input_files("aside.ad-drawer input[type=file]", str(A))
+    pg.wait_for_timeout(400)
+    pg.get_by_role("button", name="上传并写入").first.click()
+    res_txt = ""
+    for _ in range(45):
+        pg.wait_for_timeout(700)
+        if pg.locator("aside.ad-drawer .ad-result").count():
+            res_txt = pg.locator("aside.ad-drawer .ad-result").first.inner_text()
             break
-    check("U2", "弹出「补建缺答案的题」确认框", bool(box_txt), box_txt.replace("\n", " | ")[:90])
-    check("U3", "框里说清「还有 1 题没进卷」", "1" in box_txt and "没进卷" in box_txt, box_txt[:70])
-    pg.screenshot(path=str(SHOT / "01_补建确认框.png"))
-
-    pg.locator(".el-message-box button", has_text="补建").first.click()
-    toast = ""
-    for _ in range(30):
-        pg.wait_for_timeout(600)
-        if pg.locator(".el-message").count():
-            toast = pg.locator(".el-message").last.inner_text()
-            if "补建" in toast:
-                break
-    check("U4", "点「补建」后有成功提示", "补建" in toast, toast[:70])
-    pg.screenshot(path=str(SHOT / "02_补建成功.png"))
+    check("U3", "点「上传并写入」后抽屉给出结果", bool(res_txt), res_txt.replace("\n", " | ")[:90])
+    check("U4", "结果显示缺口清零 / 可开考",
+          any(k in res_txt for k in ("清零", "可开考", "还差 0", "✓")), res_txt[:70])
+    pg.screenshot(path=str(SHOT / "01_抽屉补建结果.png"))
     br.close()
 
 con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)

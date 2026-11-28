@@ -81,48 +81,47 @@ with sync_playwright() as pw:
     pg.wait_for_timeout(300)
     pg.get_by_role("button", name="开始上传").first.click()
 
-    fail_txt = ""
-    for _ in range(40):
+    ok_txt = ""
+    for _ in range(60):
         pg.wait_for_timeout(700)
-        if pg.locator(".pbu-rowitem.is-failed").count():
-            fail_txt = pg.locator(".pbu-rowitem.is-failed").first.inner_text()
+        if pg.locator(".pbu-rowitem.is-ok").count():
+            ok_txt = pg.locator(".pbu-rowitem.is-ok").first.inner_text()
             break
-    check("K1", "答案只覆盖 2/3 → 被拦下", bool(fail_txt) and "只覆盖" in fail_txt,
-          fail_txt.replace("\n", " | ")[:80])
-
-    btn = pg.locator(".pbu-retry-material")
-    check("K2", "失败行出现「改传为资料试卷」按钮", btn.count() >= 1, f"按钮数={btn.count()}")
-    pg.screenshot(path=str(SHOT / "01_被拦下_带改传按钮.png"))
-
-    if btn.count():
-        btn.first.click()
-        ok_row = ""
-        closed = False
-        for _ in range(60):
-            pg.wait_for_timeout(300)
-            if pg.locator(".pbu-rowitem.is-ok").count():
-                ok_row = pg.locator(".pbu-rowitem.is-ok").first.inner_text()
-                break
-            if pg.locator(".pbu").count() == 0:      # 无失败/无提示 → 成功后弹窗自动关闭
-                closed = True
-                break
-        check("K3", "点按钮后该行变成功（或成功后弹窗自动关闭）", bool(ok_row) or closed,
-              (ok_row.replace("\n", " | ")[:60] if ok_row else f"弹窗已自动关闭={closed}"))
-        pg.screenshot(path=str(SHOT / "02_改传成功.png"))
+    body_txt = pg.locator("body").inner_text()
+    check("K1", "软门槛：答案只覆盖 2/3 也收下（成功行）", bool(ok_txt),
+          ok_txt.replace("\n", " | ")[:90])
+    check("K2", "收下后提示缺题/待补答案", ("2/3" in (ok_txt + body_txt)) or ("待补答案" in body_txt),
+          (ok_txt + body_txt)[-90:])
+    check("K3", "不再出现「改传为资料试卷」按钮（软门槛无需改传）",
+          pg.locator(".pbu-retry-material").count() == 0,
+          f"按钮数={pg.locator('.pbu-retry-material').count()}")
+    pg.screenshot(path=str(SHOT / "01_软门槛_待补答案.png"))
     br.close()
 
-# 库内核对：本次应是一条 paper_code 为空的「资料试卷」
+# 库内核对：软门槛下应是一条「待补答案」的考试卷（有卷号、exam_open=0）
 con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
-row = con.execute("select material_id,type,paper_code,visibility from study_material "
-                  "where title=? order by material_id desc limit 1", (TITLE,)).fetchone()
+row = con.execute("select m.material_id,m.type,m.paper_code,p.exam_open,p.description "
+                  "from study_material m left join exam_paper p on p.paper_code=m.paper_code "
+                  "where m.title=? order by m.material_id desc limit 1", (TITLE,)).fetchone()
 con.close()
-check("K4", "库里新增的是资料试卷（type=paper、无卷号）",
-      bool(row) and row[1] == "paper" and not (row[2] or "").strip(), str(row))
+check("K4", "库里是待补答案的考试卷（有卷号、exam_open=0）",
+      bool(row) and row[1] == "paper" and bool((row[2] or "").strip()) and int(row[3] or 0) == 0
+      and "待补答案" in (row[4] or ""), str(row))
 
 # 清理
 con = sqlite3.connect(DB)
 cur = con.cursor()
-for (mid,) in cur.execute("select material_id from study_material where title like 'D86卷%'"):
+for (mid,) in list(cur.execute("select material_id from study_material where title like 'D86卷%'")):
+    codes = [r[0] for r in cur.execute("select paper_code from study_material where material_id=?", (mid,)) if r[0]]
+    for c in codes:
+        for (p,) in list(cur.execute("select paper_id from exam_paper where paper_code=?", (c,))):
+            qids = [q[0] for q in cur.execute("select question_id from paper_question_relation where paper_id=?", (p,))]
+            cur.execute("delete from paper_question_relation where paper_id=?", (p,))
+            for q in qids:
+                cur.execute("delete from question_knowledge where question_id=?", (q,))
+                cur.execute("delete from question_bank where question_id=?", (q,))
+            cur.execute("delete from paper_answer_draft where paper_id=?", (p,))
+            cur.execute("delete from exam_paper where paper_id=?", (p,))
     cur.execute("delete from material_publish where material_id=?", (mid,))
     cur.execute("delete from material_file where material_id=?", (mid,))
     cur.execute("delete from study_material where material_id=?", (mid,))

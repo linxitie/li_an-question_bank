@@ -50,7 +50,8 @@ L2B_RE = re.compile(r"故\s*(?:本题)?\s*选\s*[:：]?\s*([A-D]{1,4})", CI)
 L3_OK_RE = re.compile(r"((?:[A-D]\s*[、,，]\s*)*[A-D])\s*项?\s*[:：]?\s*正确", CI)
 L3_NO_RE = re.compile(r"([A-D]{1,4})\s*项?\s*[:：]?\s*错误", CI)
 #: 纯文本 `1 A` / `1、AB` / `1.AB`（Excel/粘贴通道）
-PLAIN_RE = re.compile(r"^\s*(\d{1,3})\s*[、.．,，]?\s*([A-D]{1,4})\s*$", CI)
+PLAIN_RE = re.compile(
+    r"^\s*(\d{1,3})\s*[、.．,，]?\s*([A-D]{1,4}|正确|错误|对|错|√|✓|×|✗)\s*$", CI)
 
 CJK = "\u4e00-\u9fff"
 #: 答案字母合法集合（题库只有四选一）
@@ -73,6 +74,34 @@ def normalize_letters(raw: Optional[str]) -> str:
         return ""
     letters = [c for c in str(raw).upper() if c in VALID_LETTERS]
     return "".join(sorted(set(letters)))
+
+
+def block_answers(text: str) -> Dict[int, List[str]]:
+    """按块给出**块内依序出现的全部答案**（D9，2026-11-28）。
+
+    为什么需要：扫描件 OCR 偶尔把某个题号行整个漏掉（水印压住「8.」），这时
+    上一题的块里会出现**两个结论句**（Q7 的 `故正确答案为C。` + Q8 的 `故正确答案为A。`）。
+    `extract_one()` 只取第一个（Q7 的），Q8 的答案就凭空消失 —— 实测 2025 广东卷
+    20 页扫描件里出现了 1 次（缺第 8 题），另有一次（缺第 3 题）是 200dpi 下漏得更彻底。
+
+    返回 `{题号: [答案1, 答案2, ...]}`，与 `split_blocks()` 一一对应；第一项属于该题号，
+    多出来的项由调用方按"块间缺号"回填（见 `answer_ingest.service._fill_from_block_extras`）。
+    """
+    out: Dict[int, List[str]] = {}
+    for no, (blk, _head) in split_blocks((text or "").splitlines()).items():
+        letters: List[str] = []
+        for m in L1_RE.finditer(blk or ""):
+            got = normalize_letters(m.group(1))
+            if got:
+                letters.append(got)
+        if not letters:
+            for m in L2_RE.finditer(blk or ""):
+                got = normalize_letters(m.group(1))
+                if got:
+                    letters.append(got)
+        if letters:
+            out[int(no)] = letters
+    return out
 
 
 def split_blocks(lines: List[str]) -> Dict[int, tuple]:
@@ -150,7 +179,13 @@ def plain_pairs(text: str) -> Dict[int, str]:
         if not m:
             continue
         no = int(m.group(1))
-        letters = normalize_letters(m.group(2))
+        raw = m.group(2)
+        letters = normalize_letters(raw)
+        if not letters:
+            # D12（2026-11-28）：判断题答案常写成「正确/错误/√/×」，映射成 A/B
+            # （D93 口径：正确=A、错误=B），否则这类 Word 表格答案会被整份丢掉。
+            from ..paper_docx_parser import judge_letter
+            letters = judge_letter(raw)
         if letters:
             out[no] = letters
     return out

@@ -174,11 +174,20 @@ if d5:
     r6 = requests.post(f"{API}/api/materials/admin/answers/drafts/{d5}/apply", headers=hadm,
                        json={"overwrite": True}, timeout=120)
     j6 = r6.json()
-    filled5, missing5, note5 = j6.get("filled"), j6.get("missing"), str(j6.get("note") or "")
+    # 2026-11-28 用户口径：**管理端默认硬门槛** —— 缺 1 题就整批不写（400「未写入」）。
+    # 旧期望是"4/5 写入成功 + 回报缺口"，那是软门槛时代的行为。
+    detail6 = str(j6.get("detail") or "")
+    check("E6", "4/5 → 管理端硬门槛整批不写（400 未写入）",
+          r6.status_code == 400 and "未写入" in detail6,
+          f"HTTP {r6.status_code} {detail6[:70]}")
     requests.delete(f"{API}/api/materials/admin/answers/drafts/{d5}", headers=hadm, timeout=60)
-check("E6", "4/5 写入成功但回报「还差 1 题、学生暂时开不了考」",
-      filled5 == 4 and missing5 == 1 and "开不了考" in note5,
-      f"filled={filled5} missing={missing5} note={note5[:44]}")
+    con2 = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    left_ans = con2.execute(
+        "select count(*) from paper_question_relation r join question_bank q "
+        "on q.question_id=r.question_id where r.paper_id=? and trim(coalesce(q.answer,''))<>''",
+        (pid,)).fetchone()[0]
+    con2.close()
+    check("E7", "硬门槛拒写后，卷内答案没有被写入（仍为 0）", left_ans == 0, f"有答案 {left_ans} 题")
 
 # ---- 清理 ----
 con = sqlite3.connect(DB)

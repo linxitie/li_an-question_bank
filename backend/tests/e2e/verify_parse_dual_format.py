@@ -18,6 +18,7 @@ import io
 import os
 import sqlite3
 import sys
+import time
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
@@ -59,6 +60,31 @@ before = con.execute("select coalesce(max(job_id),0) from material_parse_job").f
 con.close()
 
 
+def wait_if_ocr(tag, body):
+    """T107（2026-11-27）：扫描件（图片型 PDF）会立刻返回 status=parsing 转后台 OCR。
+
+    本用例 P1/P4 用的是「答案 PDF」，其中 2017 联考那份是**纯扫描件**（文字层 0 字符），
+    现在会走 OCR 通道；这里轮询到 ready，再把统计口径换成 preview 里的 stats。
+    """
+    if not (body.get("ocr") or body.get("status") == "parsing"):
+        return body
+    jid = body.get("job_id")
+    print(f"     （{tag} 命中扫描件 OCR：job {jid}，{body.get('ocr_pages')} 页，开始轮询）")
+    deadline = time.time() + 12 * 60
+    st = {}
+    while time.time() < deadline:
+        st = requests.get(f"{API}/api/materials/my/paper/parse/{jid}", headers=h, timeout=60).json()
+        if st.get("status") in ("ready", "failed"):
+            break
+        time.sleep(5)
+    pv = requests.get(f"{API}/api/materials/my/paper/parse/{jid}/preview",
+                      headers=h, timeout=120).json() if st.get("status") == "ready" else {}
+    stats = dict(pv.get("stats") or {})
+    stats["questions"] = len(pv.get("questions") or [])
+    return {"ok": True, "job_id": jid, "status": st.get("status"),
+            "stats": stats, "ocr": True, "error": st.get("error")}
+
+
 def run_parse(tag, q_path, a_path, want_min):
     files = {"file": (os.path.basename(q_path), open(q_path, "rb"))}
     if a_path:
@@ -75,11 +101,14 @@ def run_parse(tag, q_path, a_path, want_min):
                 pass
     ok = r.status_code == 200
     body = r.json() if ok else {}
+    if ok:
+        body = wait_if_ocr(tag, body)
     n = (body.get("stats") or {}).get("questions")
     ans = (body.get("stats") or {}).get("answer_count")
     check(tag, f"解析成功（期望 ≥{want_min} 题）",
           ok and isinstance(n, int) and n >= want_min,
           f"HTTP {r.status_code} 题数={n} 有答案={ans}"
+          + ("（OCR 通道）" if body.get("ocr") else "")
           + ("" if ok else f" 错误={str(body.get('detail') or r.text)[:90]}"))
     return body
 

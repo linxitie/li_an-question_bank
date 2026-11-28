@@ -1320,6 +1320,45 @@ async def metrics_middleware(request: Request, call_next):
         response = await call_next(request)
         return response
 
+
+@app.middleware("http")
+async def student_upload_readonly_guard(request: Request, call_next):
+    """学生自己上传的试卷：管理端只读（用户口径，2026-11-28）。
+
+    要求原文：「要求管理员端不能设置学生自己上传的试卷的开始/结束时间，并且不能更改
+    任何信息，六个功能中只保留预览功能，即管理员端只能看到有学生上传了试卷并看内容，
+    不能进行其他任何操作。」
+
+    为什么放中间件：管理端能改一份卷的入口有 8+ 个（导题、补答案、改信息、考试开关、
+    考试定时、上架下架、删原件、删资料，另有解析草稿/答案草稿/上传答案三个间接入口），
+    逐个端点加守卫容易漏一个就破功。这里统一按路径拦写操作，GET（预览/列表）永远放行。
+    批量接口（`/admin/batch*`）在各自处理器里逐条过滤（见 materials.py）。
+    """
+    try:
+        # 快路径：只有"管理端改资料"的写请求才需要建会话查库
+        if (request.method.upper() in ("POST", "PUT", "PATCH", "DELETE")
+                and request.url.path.startswith("/api/materials/admin/")):
+            from .services.material_permissions import guard_path
+            from .core.database import SessionLocal
+
+            _db = SessionLocal()
+            try:
+                reason = guard_path(_db, request.method, request.url.path)
+            finally:
+                _db.close()
+        else:
+            reason = None
+    except Exception:          # 守卫本身出错不能把正常请求打死
+        reason = None
+    if reason:
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(status_code=403, content={
+            "success": False, "detail": reason,
+            "error": {"code": "FORBIDDEN", "message": reason, "details": {}},
+        })
+    return await call_next(request)
+
 def create_app() -> FastAPI:
     return app
 

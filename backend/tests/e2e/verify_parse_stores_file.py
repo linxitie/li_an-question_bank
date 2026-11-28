@@ -99,9 +99,14 @@ check("P4", "重复 confirm 幂等（原件仍 1 条、返回已确认）",
       f"note={str(c2.get('note'))[:30]} 原件={files2}")
 
 # 老任务兼容：手工清空 stored_path 后再确认一条新任务
-with Q.open("rb") as fq:
+# ★ 2026-11-27：这里必须**带上答案文件**——用户口径"缺答案的题不允许建卷"已在
+#   confirm 生效，不带答案的草稿会在确认时被 400 拦下（那正是期望行为，见
+#   verify_judge_options_and_coverage 的 C1）。本用例要验的是"没有 stored_path 时
+#   建卷不报错"这条兼容路径，所以草稿必须是有答案的。
+with Q.open("rb") as fq, A.open("rb") as fa:
     r2 = requests.post(f"{API}/api/materials/my/paper/parse", headers=h,
-                       files={"file": (Q.name, fq)}, data={"subject": "gongzhuan"}, timeout=180)
+                       files={"file": (Q.name, fq), "answer_file": (A.name, fa)},
+                       data={"subject": "gongzhuan"}, timeout=180)
 job2 = r2.json().get("job_id")
 con = sqlite3.connect(DB)
 con.execute("update material_parse_job set stored_path=NULL, file_sha256=NULL, file_size=NULL "

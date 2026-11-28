@@ -77,19 +77,32 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     pg.get_by_role("button", name="开始上传").first.click()
 
-    fail_txt = ""
-    for _ in range(40):
+    ok_txt = ""
+    for _ in range(60):
         pg.wait_for_timeout(700)
-        if pg.locator(".pbu-rowitem.is-failed").count():
-            fail_txt = pg.locator(".pbu-rowitem.is-failed").first.inner_text()
+        if pg.locator(".pbu-rowitem.is-ok").count():
+            ok_txt = pg.locator(".pbu-rowitem.is-ok").first.inner_text()
             break
-    check("U1", "上传被拦下（结果行标失败）", bool(fail_txt), fail_txt.replace("\n", " | ")[:100])
-    check("U2", "提示里说清 2/3 覆盖与缺第 3 题", "2/3" in fail_txt and "第 3" in fail_txt, fail_txt[-80:])
-    check("U3", "提示给出「资料试卷」出口", "资料试卷" in fail_txt, fail_txt[-40:])
-    pg.screenshot(path=str(SHOT / "03_上传被拦下.png"))
+    body_txt = pg.locator("body").inner_text()
+    joined = ok_txt + "\n" + body_txt
+    check("U1", "软门槛：2/3 答案也收下（结果行成功）", bool(ok_txt),
+          ok_txt.replace("\n", " | ")[:100])
+    con0 = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    desc = con0.execute("select p.description from study_material m join exam_paper p "
+                        "on p.paper_code=m.paper_code where m.title like 'BUI卷%' "
+                        "order by m.material_id desc limit 1").fetchone()
+    con0.close()
+    desc = (desc[0] if desc else "") or ""
+    check("U2", "收下但标明缺哪题（行文案或卷描述至少一处说清）",
+          ("缺答案未收录" in ok_txt) or ("缺 1 题" in desc) or ("第 3 题" in desc),
+          f"row={ok_txt.replace(chr(10), ' | ')[-50:]} desc={desc[:40]}")
+    check("U3", "卡片出现「待补答案 / 补答案」入口",
+          ("待补答案" in body_txt) or ("补答案" in body_txt), "")
+    pg.screenshot(path=str(SHOT / "03_上传_待补答案.png"))
     br.close()
 
-check("U4", "被拦时库里没有新增资料", count_materials() == before, f"{before} -> {count_materials()}")
+check("U4", "软门槛：资料新增 1 条（并被标记待补答案）",
+      count_materials() == before + 1, f"{before} -> {count_materials()}")
 
 con = sqlite3.connect(DB)
 cur = con.cursor()

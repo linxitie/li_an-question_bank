@@ -89,11 +89,21 @@ check("S5", "自建私有卷不限次数（max_attempts >= 100 且全库无 NULL
 
 # 旧路由对「已考过两次」的私有卷仍应放行（不再报已达最大次数）
 if mine:
-    pid_my = mine[-1][0]
-    r3 = requests.post(f"{API}/api/exams/{pid_my}/start", headers=h, timeout=30)
-    check("S6", f"旧路由对私有卷 paper {pid_my} 仍可进入（400 则说明又被次数拦住）",
-          r3.status_code == 200,
-          f"HTTP {r3.status_code} {r3.json().get('detail') if r3.status_code != 200 else ''}")
+    # 2026-11-28：私有卷里已经有「待补答案」的（exam_open=0），旧路由会按设计拦住，
+    # 不能再拿"最后一本私有卷"当样本。这里挑一套**可开考**的私有卷。
+    c0 = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    ready = [x[0] for x in c0.execute(
+        "select paper_id from exam_paper where paper_code like 'MY-%' and exam_open=1 "
+        "and coalesce(description,'') not like '%待补答案%' order by paper_id")]
+    c0.close()
+    if ready:
+        pid_my = ready[-1]
+        r3 = requests.post(f"{API}/api/exams/{pid_my}/start", headers=h, timeout=30)
+        check("S6", f"旧路由对可开考的私有卷 paper {pid_my} 仍可进入",
+              r3.status_code == 200,
+              f"HTTP {r3.status_code} {r3.json().get('detail') if r3.status_code != 200 else ''}")
+    else:
+        check("S6", "旧路由对可开考的私有卷仍可进入（当前没有可开考私有卷，跳过）", True, "skip")
 
 # ---- 清理本次新产生的记录 ----
 c = sqlite3.connect(DB)

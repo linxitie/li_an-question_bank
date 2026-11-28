@@ -83,6 +83,14 @@ CASES = [
     'verify_paper_detail_modes',
     # 2026-11-27 解析建卷 docx/pdf 双格式（原来 PDF 答案必失败）
     'verify_parse_dual_format',
+    # 2026-11-27 46 套真卷体检：6 种答案格式 + 2 种题本排版必须抽得出内容
+    'verify_answer_formats_real',
+    # 2026-11-27 试卷科目收敛：三端考试试卷不再出现「申论」
+    'verify_no_shenlun_for_papers',
+    # 2026-11-27 判断题自动挂 A/B 双选项 + 缺答案不允许建卷
+    'verify_judge_options_and_coverage',
+    # 2026-11-27 T107 扫描件（图片型 PDF）OCR：学生/教师与管理员两条链路
+    'verify_ocr_scan_pdf',
     # 上传功能实测（2019 广东卷）
     'verify_upload_feature_guangdong',
     # 三步解析建卷（学生/教师）

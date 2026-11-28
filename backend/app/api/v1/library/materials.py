@@ -1214,6 +1214,19 @@ def _owner_scope(q, user: SysUser):
     return q.filter(or_(StudyMaterial.owner_id == uid, StudyMaterial.creator_id == uid))
 
 
+def _type_id_of(q: dict) -> int:
+    """解析结果 → 题库 `question_type.type_id`（1=单选题 / 2=多选题）。
+
+    D8（2026-11-28 实测 2025 广东卷）：建题处原来一律写死 `type_id=1`（注释还写着
+    "多选暂按单选存"），于是 24 道多选题入库成单选 → 多字母答案被标"题型冲突"、
+    学生端按单选判分（多选只选一个也算对）。现在按解析出的题型落库。
+    """
+    t = str((q or {}).get("type") or "")
+    if "多选" in t or "多项" in t or "不定项" in t:
+        return 2
+    return 1
+
+
 def _require_admin(user: SysUser):
     """SysUser 的角色字段是 user_type（student/teacher/admin），非 role。"""
     if user is None or getattr(user, "user_type", "") != "admin":
@@ -2043,10 +2056,14 @@ async def admin_list(subject: Optional[str] = Query(None),
             file_counts[mid] = int(cnt)
     items = []
     offset = (page - 1) * page_size
+    # 2026-11-28 用户口径：学生自己上传的试卷，管理端只保留「预览」
+    from ....services.material_permissions import is_student_uploaded as _is_su
     for idx, m in enumerate(rows):
         item = _item_brief(m, file_count=file_counts.get(m.material_id, 0))
         item.update({"status": m.status, "study_count": m.study_count or 0,
                      "creator_id": m.creator_id,
+                     # 学生上传 → 前端只渲染「预览」，其余操作一律不显示（后端也有守卫）
+                     "student_uploaded": _is_su(db, m),
                      # ID 方案 A（2026-11-08）：连续序号（D2 口径 = 当前筛选结果内）。
                      # 倒序（默认）时首行 = total、往下递减；删 N 条后其后（更旧）的不变、
                      # 其前（更新）的整体 -N；恢复置顶后该行 seq == total（= "最大号"）。
@@ -2126,6 +2143,8 @@ async def admin_preview(material_id: int,
         raise HTTPException(404, "资料不存在")
 
     from ....services.material_sanitizer import sanitize_html  # noqa: E402
+    # 2026-11-28 用户口径：学生自己上传的卷，管理端只能预览
+    from ....services.material_permissions import is_student_uploaded as _is_su  # noqa: E402
 
     is_card = m.type == "card"
     is_video = m.type in ("video_intro", "video_advanced")
@@ -2162,6 +2181,8 @@ async def admin_preview(material_id: int,
         "view_count": m.view_count or 0,
         "study_count": m.study_count or 0,
         "publisher": _publisher_map(db, [m]).get(m.creator_id),
+        # 2026-11-28 用户口径：学生自己上传的卷，管理端只能预览
+        "student_uploaded": _is_su(db, m),
         "created_at": _iso_cn(m.create_time),
         # `material_import_record` 只记 uploader_id/file_name，**没有 material_id 外键**，
         # 无法可靠反查「文件上传于何时」→ 先返回 None（前端不渲染这一行）；B 批建
@@ -3349,11 +3370,20 @@ async def admin_apply_answer_draft(draft_id: int, body: dict | None = None,
         result = answer_ingest.apply_draft(db, draft, overwrite=bool(body.get("overwrite")))
     except answer_ingest.AnswerIngestError as e:
         db.rollback()
+        # D3（2026-11-28 修）：草稿不是「待确认」时要把**真实原因**透出去。
+        # 原来一律回「只有『待确认』的答案草稿可以写入」，把 OCR 环境坏 / 题号越界 /
+        # 答案与卷冲突全盖住了——用户拿着这句提示无从下手（实测 13 套受影响）。
+        _reason = (draft.message or "").strip()
+        if draft.status == "failed":
+            raise HTTPException(400, "答案解析失败，无法写入："
+                                     + (_reason[:300] or "草稿没有留下失败原因")
+                                     + "（重新上传答案文件可重试）")
+        if draft.status == "parsing":
+            raise HTTPException(400, "答案还在 OCR 解析中，请等解析完成后再写入")
+        if draft.status == "applied":
+            raise HTTPException(400, "这份答案草稿已经写入过了"
+                                     + (f"：{_reason[:200]}" if _reason else ""))
         raise HTTPException(400, str(e))
-    _audit(db, current_user, "answer_apply", f"paper:{draft.paper_id}",
-           f"写入答案 {result['filled']} 题"
-           + (f"、覆盖 {result['overwritten']} 题" if result["overwritten"] else "")
-           + (f"、保留 {result['kept']} 题" if result["kept"] else ""))
     # D87（2026-11-26）实测缺口：`check_paper_match` 只挡「不足 60%」，60%~99% 覆盖率仍会写入成功；
     # 而卷里还有题没答案时，学生点「进入考试」照样被 exam_ready 拦下。这里把剩余缺口回报给前端。
     from ....models.models import PaperQuestionRelation, QuestionBank
@@ -3365,11 +3395,42 @@ async def admin_apply_answer_draft(draft_id: int, body: dict | None = None,
                        or_(QuestionBank.answer.is_(None),
                            func.trim(QuestionBank.answer) == ""))
                .scalar()) or 0
-    db.commit()
     if missing:
         result["missing"] = int(missing)
         result["note"] = (f"已写入 {result['filled']} 题，但这套卷还有 {missing} 题没答案，"
                           "学生暂时仍然开不了考（再补一份答案，或逐题录入）")
+        # ★ 用户口径（2026-11-28 二次确认）：**管理端一律硬门槛**，学生端软门槛。
+        #   - 管理端（本接口）：缺 1 题就整批 rollback + 400，不许留下"缺答案的可考卷"；
+        #     要放松必须显式传 `"require_full": false`（目前无调用方这么传）。
+        #   - 学生端（my_private_upload / answers patch）：先收下、卷置 exam_open=0，
+        #     在描述里写「待补答案：缺 N 题」，补齐后自动转可开考。
+        #
+        # D2（2026-11-28 修）：这段判定原来写在 `db.commit()` **之后** —— 于是 400 已经返回、
+        #   答案却已落库、草稿已被置 `applied`（再也不能重试）、审计还记了「写入答案 N 题」。
+        #   实测 7 套中招（paper 5/13/24/25/28/36/39）。现在先数缺口 → require_full 命中就
+        #   整批 rollback，再报 400，行为与文案（「未写入」）一致。
+        if body.get("require_full", True):
+            # 缺题题号：优先 `question_number`，为空时退 `question_order`（测试夹具/脏数据里
+            # question_number 可能是 NULL，原先会拼出「第 None 题」这种没法看的提示）。
+            _rows = (db.query(QuestionBank.question_number,
+                              PaperQuestionRelation.question_order)
+                     .join(PaperQuestionRelation,
+                           PaperQuestionRelation.question_id == QuestionBank.question_id)
+                     .filter(PaperQuestionRelation.paper_id == draft.paper_id,
+                             or_(QuestionBank.answer.is_(None),
+                                 func.trim(QuestionBank.answer) == ""))
+                     .limit(60).all())
+            _nums = sorted(int(n if n is not None else (o or 0)) for n, o in _rows)
+            _head = "、".join(str(n) for n in _nums[:8])
+            db.rollback()
+            raise HTTPException(400, (
+                f"这套卷还有 {missing} 题没答案（第 {_head} 题…），**未写入**。"
+                "请补一份完整答案，或逐题录入后再发布"))
+    _audit(db, current_user, "answer_apply", f"paper:{draft.paper_id}",
+           f"写入答案 {result['filled']} 题"
+           + (f"、覆盖 {result['overwritten']} 题" if result["overwritten"] else "")
+           + (f"、保留 {result['kept']} 题" if result["kept"] else ""))
+    db.commit()
     return {"ok": True, **result}
 
 
@@ -3844,6 +3905,23 @@ async def admin_upload_file(
                 db.commit()
                 db.refresh(draft)
                 parse_auto = _draft_payload(db, draft, target_material)
+                # ★ 用户决策（2026-11-28）：顺手把草稿确认入库（= 顺带导题）。
+                #   不这么做的话，管理员上传完直接去「补答案」会撞
+                #   「这张卷还没有题目：先导题，再补答案」，中间那步得人工点。
+                #   质量闸门见 `_maybe_auto_confirm_draft`（题量≥3 且每题都有题干才入库）。
+                parse_auto["auto_import"] = _after_upload_import(
+                    db, target_material, current_user, row, draft)
+                # D6（2026-11-28 修）：`parse_auto` 是在自动入库**之前**拼的，status 会一直停在
+                # `pending`，与同一份响应里的 `auto_import.confirmed=true` 自相矛盾。
+                # 这里直接取内存里的最新状态（`confirm_draft` 已置 confirmed）；注意不能用
+                # `db.refresh()` —— 改动还没 flush，refresh 会读到库里的旧值 pending。
+                parse_auto["status"] = draft.status
+                _audit(db, current_user, "auto_import_questions",
+                       f"material:{target_material.material_id}",
+                       ("已自动导题 " + str(parse_auto["auto_import"].get("created")) + " 题"
+                        if parse_auto["auto_import"].get("confirmed")
+                        else "未自动导题：" + str(parse_auto["auto_import"].get("reason"))))
+                db.commit()
             except Exception:       # noqa: BLE001 — 解析失败绝不影响上传结果
                 db.rollback()
                 logger.warning("[materials] 上传即导题失败 material=%s",
@@ -4048,6 +4126,11 @@ async def admin_batch_meta(
         if m is None or (m.status or 0) < 0:
             skipped.append({"id": mid, "reason": "deleted"})
             continue
+        # 2026-11-28 用户口径：学生自己上传的试卷管理端只读
+        from ....services.material_permissions import is_student_uploaded
+        if is_student_uploaded(db, m):
+            skipped.append({"id": mid, "reason": "student_uploaded"})
+            continue
         if placement and (m.type or "") != "paper":
             skipped.append({"id": mid, "reason": "not_paper"})
             continue
@@ -4097,6 +4180,11 @@ async def admin_batch_delete(
                .filter(StudyMaterial.material_id.in_(ids),
                        StudyMaterial.status >= 0)
                .all())
+    # 2026-11-28 用户口径：学生自己上传的试卷管理端不能删（逐条过滤，其余照删）
+    from ....services.material_permissions import is_student_uploaded as _isu
+    _blocked = [m.material_id for m in targets if _isu(db, m)]
+    if _blocked:
+        targets = [m for m in targets if m.material_id not in _blocked]
     for m in targets:
         m.status = -1
     from ....services import material_paper_sync
@@ -4108,7 +4196,8 @@ async def admin_batch_delete(
     db.commit()
     changed = [p for p in (_paper_sync_payload(s) for s in syncs)
                if p and p.get("changed")]
-    return {"deleted": deleted, "paper_sync": changed}
+    return {"deleted": deleted, "paper_sync": changed,
+            "blocked_student_uploaded": _blocked}
 
 
 @router.delete("/admin/{material_id}", summary="删除资料(管理员)")
@@ -5328,18 +5417,47 @@ async def my_private_upload(
                 # 2026-11-27：若这份资料**已经建好可作答卷**，别再只说"传过了"——
                 # 用户刚遇到"99/100 被拦"再来一次，看到"传过了"会以为又失败了。
                 # 有卷就明确告诉他"卷已建好、可以直接考、不用再传"。
+                #
+                # 2026-11-28 补（任务3 实测踩到）：同一份题本重复上传其实有**三种**来意，
+                #   一律回"已经建好了、可以直接考"会把用户带错方向：
+                #   (a) 想换/补答案文件（题本一样、答案不一样）→ 要指到「补答案 ⚠ / 改答案」；
+                #   (b) 这套卷还是「待补答案」状态 → 绝不能说他"可以直接考"；
+                #   (c) 真的只是重复传 → 现在这套文案是对的。
                 _hint = ""
+                _extra = ""
                 _pcode = (getattr(_mat, "paper_code", "") or "").strip()
+                _paper = None
                 if _pcode:
                     from ....models.models import ExamPaper as _EP
-                    _p = db.query(_EP).filter(_EP.paper_code == _pcode).first()
-                    if _p is not None and int(_p.question_count or 0) > 0:
-                        _hint = (f"；这套卷已经建好了（{int(_p.question_count)} 题），"
+                    _paper = db.query(_EP).filter(_EP.paper_code == _pcode).first()
+
+                # 说明：这里**不猜**"答案文件是否不同"——实测学生私有卷只把题本落成
+                # `material_file`（role=primary），答案文件解析完就丢，没有可比对的哈希。
+                # 所以走"把两种来意都写清楚"的口径，不会冤枉用户。
+                if _paper is not None and int(_paper.question_count or 0) > 0:
+                    _qn = int(_paper.question_count)
+                    _desc = (_paper.description or "")
+                    _pend = int(_paper.exam_open or 0) == 0 and "待补答案" in _desc
+                    _pend_n = 0
+                    if _pend:
+                        try:
+                            from ....services.paper_registry import _pending_answer_count
+                            _pend_n = int(_pending_answer_count(_paper) or 0)
+                        except Exception:                     # noqa: BLE001
+                            _pend_n = 0
+                    if _pend:
+                        _extra = (f"；不过这套卷现在还缺 {_pend_n or '若干'} 题答案，**还不能开考**——"
+                                  "点卡片上的「补答案 ⚠」补齐（要换答案也在那里，不用重传题本）")
+                    else:
+                        _hint = (f"；这套卷已经建好了（{_qn} 题），"
                                  f"可以在「我的专属资料」或试卷列表里直接点「进入考试」，"
                                  f"不用再上传")
+                        if answer_file is not None:
+                            _extra = ("；如果要换答案，点卡片上的「改答案」上传新答案文件即可，"
+                                      "不用重传题本")
                 raise HTTPException(
                     409,
-                    f"你已经传过一模一样的资料了（《{(getattr(_mat, 'title', '') or '')[:24]}》，编号 {_mat.material_id}），未重复创建{_hint}")
+                    f"你已经传过一模一样的资料了（《{(getattr(_mat, 'title', '') or '')[:24]}》，编号 {_mat.material_id}），未重复创建{_hint}{_extra}")
     except HTTPException:
         raise
     except Exception:
@@ -5352,13 +5470,37 @@ async def my_private_upload(
     # ---- D84-B（2026-11-26）：考试试卷**先解析再落库**，答案必须全覆盖 ----
     # 放在建资料之前：判定不过直接 400，不会留下"传上去了但卷是残的"半条数据。
     exam_parsed = None
+    partial_info = None
     if is_exam_paper:
         import tempfile as _tf
 
-        _tmpdir = _tf.mkdtemp(prefix="upload_parse_")
-        _qpath = _os.path.join(_tmpdir, raw_name or "questions.docx")
-        with open(_qpath, "wb") as _fh:
-            _fh.write(data)
+        # 2026-11-28 修：原来直接写 `tempfile.mkdtemp()`，一旦进程 TMP 目录不可写
+        # （实测：从受限环境启动时 TMP 被指到一个 ACL 受限目录），这里会抛 OSError
+        # 直接变成 500「系统内部错误」，用户完全看不出是环境问题。
+        # 现在：优先 TMP，失败则退到 `backend/data/_tmp`（自己建、必定在应用目录内），
+        # 再失败就给一条能读懂的 400，而不是裸 500。
+        _tmpdir = None
+        _qpath = None
+        try:
+            _tmpdir = _tf.mkdtemp(prefix="upload_parse_")
+            _qpath = _os.path.join(_tmpdir, raw_name or "questions.docx")
+            with open(_qpath, "wb") as _fh:
+                _fh.write(data)
+        except OSError as _e_tmp:  # noqa: BLE001 —— 临时目录不可用时改走应用内目录
+            logger.warning("[materials] 系统临时目录不可用(%s)，改用 backend/data/_tmp", _e_tmp)
+            _fallback = _os.path.join(_os.path.dirname(_os.path.dirname(
+                _os.path.dirname(_os.path.abspath(__file__)))), "data", "_tmp")
+            try:
+                _os.makedirs(_fallback, exist_ok=True)
+                _tmpdir = _tf.mkdtemp(prefix="upload_parse_", dir=_fallback)
+                _qpath = _os.path.join(_tmpdir, raw_name or "questions.docx")
+                with open(_qpath, "wb") as _fh:
+                    _fh.write(data)
+            except OSError:
+                raise HTTPException(
+                    500, "服务器临时目录不可写，无法解析上传文件。"
+                         "请确认运行后端的账号对系统临时目录（TEMP/TMP）有写权限，"
+                         f"或让运维把 TEMP 指到可写目录。原始错误：{_e_tmp}")
         _apath = None
         if answer_file is not None:
             _adata = await answer_file.read()
@@ -5374,12 +5516,36 @@ async def my_private_upload(
                 raise HTTPException(400, f"{exam_parsed['error']}"
                                          "；也可以把「用途」改成『资料试卷』只留档")
             if REQUIRE_FULL_ANSWER_COVERAGE_FOR_EXAM and exam_parsed["dropped"]:
-                head = "、".join(str(i) for i in exam_parsed["missing"][:8])
-                tail = " 等" if len(exam_parsed["missing"]) > 8 else ""
-                raise HTTPException(400, (
-                    f"答案只覆盖 {exam_parsed['kept']}/{exam_parsed['parsed_total']} 题"
-                    f"（第 {head}{tail} 题没找到答案）。"
-                    "请把答案补全后重传；只想留档不考试的话，把「用途」改成『资料试卷』"))
+                _ma = exam_parsed.get("missing_answers") or []
+                _ms = exam_parsed.get("missing_stems") or []
+
+                def _fmt(nums):
+                    head = "、".join(str(i) for i in nums[:8])
+                    return head + (" 等" if len(nums) > 8 else "")
+
+                # ★ 2026-11-28 用户口径改成「软门槛」（方案 B）：
+                #   缺答案/缺题干**不再整单拒绝**，而是先建卷、把卷置为「不可开考」，
+                #   并在响应里带回缺号清单，前端据此显示「待补答案」+「补答案」入口。
+                #   补齐后再把 exam_open 打开（见 `_apply_answers_to_paper`）。
+                #   旧口径（缺 1 题整单 400）保留在 REQUIRE_FULL_ANSWER_COVERAGE_FOR_EXAM
+                #   的语义里，只是改为"限制可考"而不是"拒绝上传"。
+                parts = []
+                if _ma:
+                    parts.append(f"第 {_fmt(_ma)} 题没找到答案")
+                if _ms:
+                    parts.append(f"第 {_fmt(_ms)} 题没识别到题干（这些题可能是纯图片题）")
+                partial_info = {
+                    "soft": True,
+                    "kept": exam_parsed["kept"],
+                    "parsed_total": exam_parsed["parsed_total"],
+                    "dropped": exam_parsed["dropped"],
+                    "missing_answers": list(_ma),
+                    "missing_stems": list(_ms),
+                    "summary": (f"答案/题干只覆盖 {exam_parsed['kept']}/{exam_parsed['parsed_total']} 题"
+                                f"（{'；'.join(parts)}）"),
+                }
+                logger.info("[materials] 上传试卷答案不全，按软门槛建卷（不可开考）：%s",
+                            partial_info["summary"])
 
     clean_title = (title or "").strip() or raw_name.rsplit(".", 1)[0][:200]
     if upgrade_target is not None:
@@ -5423,10 +5589,35 @@ async def my_private_upload(
                                                      raw_name, exam_parsed["parsed_total"])
         else:
             paper_info = _make_private_paper(db, m, current_user, exam_open_at, exam_close_at)
+        # 2026-11-28（软门槛 B）：答案不全的卷**建好但不开考**，等补齐再放行。
+        # 缺的题本轮没有入库（`_build_paper_from_questions` 只收有答案+有题干的题），
+        # 因此这里把"缺几题"写进卷描述，作为列表/详情页「待补答案」的判据。
+        if partial_info and paper_info and paper_info.get("paper_id"):
+            from ....models.models import ExamPaper as _EPaper
+
+            _p = db.query(_EPaper).filter(_EPaper.paper_id == paper_info["paper_id"]).first()
+            if _p is not None:
+                _p.exam_open = 0
+                _nums = (partial_info["missing_answers"] + partial_info["missing_stems"])
+                _n = len(_nums)
+                _gap = ("第 " + "、".join(str(x) for x in _nums[:8])
+                        + (" 等" if _n > 8 else "") + " 题")
+                # 文案里保留「缺 N 题」这个**稳定**片段：`paper_registry.paper_block`
+                # 与前端徽标都用它判"待补答案 / 缺几题"，避免为一句话加一次迁移。
+                if not (_p.description or "").strip():
+                    _p.description = (f"待补答案：缺 {_n} 题（{_gap}）。"
+                                      "补齐后自动转为可开考")[:500]
+                else:
+                    _p.description = (f"{_p.description[:380]}｜待补答案：缺 {_n} 题（{_gap}）")[:500]
+                db.flush()
 
     _audit(db, current_user, "private_upload", f"material:{m.material_id}", raw_name)
     db.commit()
     note = "已存入「我的专属资料」，只有你自己能看到"
+    if partial_info:
+        # 软门槛（B）：上传成功但不放考，前端据此显示「待补答案」按钮
+        note = (f"已存入「我的专属资料」；{partial_info['summary']}。"
+                "这套卷**暂不可开考**，补齐答案后自动放行（点卡片上的「补答案」）")
     if paper_info and paper_info.get("paper_id"):
         _dropped = int(paper_info.get("dropped") or 0)
         _prefix = "这份题本已在你库里（资料试卷），已升级成考试试卷并" if upgrade_target is not None else ""
@@ -5443,6 +5634,7 @@ async def my_private_upload(
         "title": m.title,
         "type": m.type,
         "paper": paper_info,
+        "partial": partial_info,
         "visibility": "private",
         "file": files_service.serialize(row),
         "note": note,
@@ -5671,28 +5863,57 @@ def _parse_exam_questions(q_path, a_path):
     只读文件、不碰数据库 —— 上传前就能拿它做"答案是否全覆盖"的判定（D84-B），
     判定不过就 400，不会留下半条资料。
     """
-    from ....services.paper_docx_parser import extract_lines_any, parse_answer_lines, split_questions
+    from ....services.ocr_service import extract_lines_hybrid
+    from ....services.paper_docx_parser import (
+        attach_judge_options,
+        parse_answer_lines,
+        split_questions,
+    )
 
-    questions, _stats = split_questions(extract_lines_any(q_path))
+    # T107：扫描件（图片型 PDF）自动 OCR 兜底；文字层正常时行为与以前完全一致。
+    q_lines, q_meta = extract_lines_hybrid(q_path, allow_ocr=True)
+    questions, _stats = split_questions(q_lines)
     if not questions:
         return {"questions": [], "parsed_total": 0, "kept": 0, "dropped": 0, "missing": [],
                 "error": "题本里没识别到题目"}
     if a_path:
-        amap = parse_answer_lines(extract_lines_any(a_path))
+        judge_nums: set[int] = set()
+        a_lines, a_meta = extract_lines_hybrid(a_path, allow_ocr=True)
+        amap = parse_answer_lines(a_lines, judge_out=judge_nums)
         for q in questions:
             if not q.get("answer") and q["index"] in amap:
                 q["answer"] = amap[q["index"]]
+        # 判断题（用户口径 2026-11-27）：答案文件只给「正确/错误」，题本也没有选项，
+        # 入库后学生看不到按钮 → 建卷前补上 A=正确 / B=错误 两个选项。
+        _stats_judge = attach_judge_options(questions, judge_nums)
+        if _stats_judge:
+            logger.info("[materials] 判断题补选项 %s 题（题本 %s，答案 %s）",
+                        _stats_judge, q_path, a_meta.get("via"))
     parsed_total = len(questions)
     # 只保留"有题干 + 有答案"的题：无答案的题会被 exam_ready 整卷拦下
     kept = [q for q in questions if q.get("answer") and q.get("stem")]
-    missing = [q["index"] for q in questions if not (q.get("answer") and q.get("stem"))]
+    # ★ 2026-11-28：把"缺答案"和"缺题干"分开统计。
+    #   原来一律记成 missing，于是"题目本身是图片、没有文字题干"的卷（实测 2019 深圳辅警
+    #   《行测》第 46–52/55 题共 8 题纯图形题、2019 公安部直属《综合测试》第 50 题）
+    #   报错也是"第 N 题没找到答案"——用户会去答案文件里找，其实答案有、题干没有。
+    miss_ans: list[int] = []
+    miss_stem: list[int] = []
+    for q in questions:
+        if q.get("answer") and q.get("stem"):
+            continue
+        (miss_stem if not q.get("stem") else miss_ans).append(q["index"])
+    missing = miss_ans + miss_stem     # 兼容旧调用方（按"这道题不可用"合计）
     if not kept:
         return {"questions": [], "parsed_total": parsed_total, "kept": 0,
                 "dropped": parsed_total, "missing": missing,
-                "error": "答案文件里没解析出答案（支持：整段答案表 `1-5 ABCDA`、"
-                         "逐题 `答案：A`、解析体 `故正确答案为A`）"}
+                "missing_answers": miss_ans, "missing_stems": miss_stem,
+                "error": ("题本里没识别到题干（这些题可能整页是图片/图片题干），无法建卷"
+                          if miss_stem and not miss_ans else
+                          "答案文件里没解析出答案（支持：整段答案表 `1-5 ABCDA`、"
+                          "逐题 `答案：A`、解析体 `故正确答案为A`）")}
     return {"questions": kept, "parsed_total": parsed_total, "kept": len(kept),
-            "dropped": parsed_total - len(kept), "missing": missing, "error": None}
+            "dropped": parsed_total - len(kept), "missing": missing,
+            "missing_answers": miss_ans, "missing_stems": miss_stem, "error": None}
 
 
 def _build_paper_from_questions(db: Session, material, user, questions, raw_name, parsed_total):
@@ -5737,7 +5958,8 @@ def _build_paper_from_questions(db: Session, material, user, questions, raw_name
     created = 0
     for order, q in enumerate(questions, start=1):
         qb = QuestionBank(
-            subject_id=subj.subject_id, type_id=1, question_content=(q["stem"] or "")[:2000],
+            subject_id=subj.subject_id, type_id=_type_id_of(q),
+            question_content=(q["stem"] or "")[:2000],
             options=_json_mod.dumps(
                 [{"key": o.get("label"), "value": o.get("text")} for o in (q.get("options") or [])],
                 ensure_ascii=False),
@@ -5787,16 +6009,133 @@ async def _read_docx_upload(file: UploadFile) -> tuple[bytes, str]:
     # 需求3（2026-11-26）：解析支持 .pdf（docx 仍支持）；.doc 仍需另存
     if not name.lower().endswith((".docx", ".pdf")):
         raise HTTPException(400, "只支持 .docx / .pdf（.doc 请另存为 docx）")
+    # D13（2026-11-28 Word 上传体检）：Word 打开文档时会在同目录生成 `~$xxx.docx`
+    #   锁文件（0 字节）。以前它会被当成正常题本读 → 切出 0 题 → 报
+    #   「没识别到题目，请检查格式」，用户根本猜不到是"Word 还开着"。
+    if name.startswith("~$"):
+        raise HTTPException(400, (
+            "这是 Word 打开文档时生成的临时锁文件（文件名以 ~$ 开头、内容为空），不是正式试卷。"
+            "请先关闭 Word，再上传真正的 .docx 文件"))
     data = await file.read()
     if not data:
-        raise HTTPException(400, "空文件不能上传")
+        raise HTTPException(400, "空文件不能上传（0 字节）：Word 锁文件或保存失败都会这样")
     if len(data) > 20 * 1024 * 1024:
         raise HTTPException(400, "单个文件不能超过 20MB")
     return data, name
 
 
+# ============================================================================
+# T107（2026-11-27）：扫描件（图片型 PDF）OCR 能力
+#   实测：题库里有 6 套答案 PDF 文字层 0 字符，必须 OCR 才可能建卷；RapidOCR
+#   在本机 DPI150 下 5–6 s/页 → 24 页≈2.5 分钟、48 页≈4.4 分钟。
+#   所以：**≤3 页同步跑，超过 3 页转后台任务**（避免请求挂几分钟被网关掐断）。
+# ============================================================================
+_OCR_PROGRESS: dict[int, str] = {}
+
+
+def _ocr_needed_pages(*paths) -> int:
+    """返回这些文件里"需要 OCR 的最大页数"，0 表示都不需要 OCR。"""
+    from ....services.ocr_service import needs_ocr, pdf_text_stats
+
+    pages = 0
+    for p in paths:
+        if not p:
+            continue
+        try:
+            if needs_ocr(p):
+                pages = max(pages, int(pdf_text_stats(p).get("pages") or 0))
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[materials] OCR 判定失败 %s: %s", p, e)
+    return pages
+
+
+def _parse_papers_into_draft(q_path, ans_path=None, progress=None):
+    """题本(+答案) → (questions, stats)。**同步请求与后台 OCR 任务共用**这一套逻辑。
+
+    与旧版的唯一差别：取文本从 `extract_lines_any()` 换成 `extract_lines_hybrid()` ——
+    先走文字层（行为和以前完全一致），抽不到才 OCR。
+    """
+    from ....services.ocr_service import extract_lines_hybrid
+    from ....services.paper_docx_parser import attach_judge_options, parse_answer_lines, split_questions
+
+    q_lines, q_meta = extract_lines_hybrid(q_path, allow_ocr=True, progress=progress)
+    questions, stats = split_questions(q_lines)
+    stats["question_source"] = q_meta
+    if ans_path:
+        judge_nums: set[int] = set()
+        a_lines, a_meta = extract_lines_hybrid(ans_path, allow_ocr=True)
+        amap = parse_answer_lines(a_lines, judge_out=judge_nums)
+        for q in questions:
+            if not q.get("answer") and q["index"] in amap:
+                q["answer"] = amap[q["index"]]
+        # 判断题（用户口径 2026-11-27）：补 A=正确 / B=错误 两个选项，
+        # 否则草稿里是"有答案、无选项"，入库后学生答题页没有按钮可点。
+        stats["judge_options_filled"] = attach_judge_options(questions, judge_nums)
+        stats["answers_from_file"] = len(amap)
+        stats["answer_source"] = a_meta
+        # 回填答案后必须重算置信度，否则预览里明明是"有选项+有答案"却还标 mid
+        for q in questions:
+            q["confidence"] = ("high" if (len(q.get("options") or []) >= 2 and q.get("answer"))
+                               else "mid" if (len(q.get("options") or []) >= 2 or q.get("answer"))
+                               else "low")
+    stats["answer_count"] = sum(1 for q in questions if q.get("answer"))
+    stats["with_answer"] = stats["answer_count"]
+    stats["high"] = sum(1 for q in questions if len(q.get("options") or []) >= 2 and q.get("answer"))
+    return questions, stats
+
+
+def _run_ocr_parse_job(job_id: int, q_path: str, ans_path, ans_name: str) -> None:
+    """后台任务：把扫描件 OCR 完 → 写回草稿。自己开 session，失败只影响这个任务。"""
+    from ....core.database import SessionLocal
+    from ....models.models import MaterialParseJob
+
+    db = SessionLocal()
+
+    def _prog(done: int, total: int) -> None:
+        _OCR_PROGRESS[job_id] = f"{done}/{total} 页"
+
+    try:
+        _OCR_PROGRESS[job_id] = "0/… 页"
+        questions, stats = _parse_papers_into_draft(q_path, ans_path, progress=_prog)
+        job = db.get(MaterialParseJob, job_id)
+        if job is None:
+            logger.warning("[materials] OCR 任务 %s 对应的 job 已不存在", job_id)
+            return
+        job.status = "ready"
+        job.question_count = len(questions)
+        job.answer_count = int(stats.get("answer_count") or 0)
+        job.draft_json = _json_mod.dumps({"questions": questions, "stats": stats},
+                                         ensure_ascii=False)
+        job.error = None
+        db.commit()
+        logger.info("[materials] OCR 任务 %s 完成：%s 题 / 答案 %s",
+                    job_id, len(questions), stats.get("answer_count"))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[materials] OCR 任务 %s 失败: %s", job_id, e)
+        try:
+            job = db.get(MaterialParseJob, job_id)
+            if job is not None:
+                job.status = "failed"
+                job.error = f"OCR 失败：{type(e).__name__}: {e}"[:480]
+                db.commit()
+        except Exception:  # noqa: BLE001
+            pass
+    finally:
+        _OCR_PROGRESS.pop(job_id, None)
+        try:
+            import shutil
+
+            import os as _os2
+
+            shutil.rmtree(_os2.path.dirname(q_path), ignore_errors=True)
+        except Exception:  # noqa: BLE001
+            pass
+        db.close()
+
+
 @router.post("/my/paper/parse", summary="上传题本(docx/pdf)并解析（可同时传答案文件）")
 async def my_paper_parse(
+        background_tasks: BackgroundTasks,
         file: UploadFile = File(..., description="题本 docx 或 pdf"),
         answer_file: Optional[UploadFile] = File(None, description="答案解析 docx/pdf（可选，配对上传）"),
         subject: str = Form("gongzhuan"),
@@ -5839,27 +6178,33 @@ async def my_paper_parse(
         with open(ans_path, "wb") as fh:
             fh.write(adata)
 
-    try:
-        q_lines = extract_lines_any(q_path)  # 需求3：docx / pdf 都支持
-        questions, stats = split_questions(q_lines)
-        if ans_path:
-            # T68：答案文件单独走"答案映射"解析（全局答案表 `1-5 ABACD` 或逐题 `答案：A`），
-            # 不能复用 split_questions —— 答案文件里没有题号开头的题干，切不出题，自然拿不到答案。
-            from ....services.paper_docx_parser import parse_answer_lines
+    # T107（2026-11-27）：扫描件分流。页数超过同步阈值就转后台任务，
+    # 立刻把 job_id 还给前端去轮询 —— 否则 24/48 页的 OCR 会把请求挂 2.5–4.5 分钟。
+    from ....services.ocr_service import OCR_SYNC_MAX_PAGES as _SYNC_MAX
 
-            amap = parse_answer_lines(extract_lines_any(ans_path))
-            for q in questions:
-                if not q.get("answer") and q["index"] in amap:
-                    q["answer"] = amap[q["index"]]
-            stats["answers_from_file"] = len(amap)
-            # 回填答案后必须重算置信度，否则预览里明明是"有选项+有答案"却还标 mid
-            for q in questions:
-                q["confidence"] = ("high" if (len(q.get("options") or []) >= 2 and q.get("answer"))
-                                    else "mid" if (len(q.get("options") or []) >= 2 or q.get("answer"))
-                                    else "low")
-        stats["answer_count"] = sum(1 for q in questions if q.get("answer"))
-        stats["with_answer"] = stats["answer_count"]
-        stats["high"] = sum(1 for q in questions if len(q.get("options") or []) >= 2 and q.get("answer"))
+    _ocr_pages = _ocr_needed_pages(q_path, ans_path)
+    if _ocr_pages > _SYNC_MAX:
+        job = MaterialParseJob(uploader_id=current_user.user_id, subject=subject,
+                               file_name=name, answer_file_name=ans_name or None,
+                               status="parsing", question_count=0, answer_count=0)
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        _OCR_PROGRESS[job.job_id] = f"0/{_ocr_pages} 页"
+        background_tasks.add_task(_run_ocr_parse_job, job.job_id, q_path, ans_path, ans_name)
+        _audit(db, current_user, "paper_parse_ocr", f"job:{job.job_id}",
+               f"{name} → 扫描件转后台 OCR（{_ocr_pages} 页）")
+        return {
+            "ok": True, "job_id": job.job_id, "status": job.status,
+            "question_count": 0, "answer_count": 0,
+            "stats": {"ocr": True, "ocr_pages": _ocr_pages},
+            "ocr": True, "ocr_pages": _ocr_pages,
+            "note": (f"这份文件是扫描件（图片型 PDF，{_ocr_pages} 页），已转入后台 OCR 识别，"
+                     f"约需 {max(1, round(_ocr_pages * 6 / 60))} 分钟，请稍候…"),
+        }
+
+    try:
+        questions, stats = _parse_papers_into_draft(q_path, ans_path)
     except Exception as e:  # noqa: BLE001
         logger.warning("[materials] 试卷解析失败 %s: %s", name, e)
         job = MaterialParseJob(uploader_id=current_user.user_id, subject=subject, file_name=name,
@@ -5916,6 +6261,9 @@ async def my_paper_parse_status(
         "file_name": job.file_name, "answer_file_name": job.answer_file_name,
         "question_count": job.question_count, "answer_count": job.answer_count,
         "material_id": job.material_id, "paper_id": job.paper_id, "error": job.error,
+        # T107：扫描件走后台 OCR 时给前端一个进度（"12/24 页"），任务结束即为 None
+        "progress": _OCR_PROGRESS.get(job.job_id),
+        "ocr_running": job.status == "parsing",
     }
 
 
@@ -6000,6 +6348,31 @@ async def my_paper_parse_confirm(
     if not questions:
         raise HTTPException(400, "草稿里没有题目，无法入库")
 
+    # ★ 2026-11-27（用户口径）：**缺答案的题不允许建卷**。
+    #   原来这条硬门槛只挡在上传口（D84-B 的 REQUIRE_FULL_ANSWER_COVERAGE_FOR_EXAM），
+    #   解析建卷的 confirm 没挡 → 99/100 的草稿也能建出卷，卷建好了学生点进去却被
+    #   exam_ready 拦住"还差 1 题"，等于白建。这里与上传口保持同一口径。
+    if REQUIRE_FULL_ANSWER_COVERAGE_FOR_EXAM:
+        _miss = [int(q.get("index") or (i + 1)) for i, q in enumerate(questions)
+                 if not str(q.get("answer") or "").strip()]
+        # 2026-11-28：题干为空同样不能建卷（建题时会 `continue` 悄悄丢掉，卷里题数会缩水）
+        _no_stem = [int(q.get("index") or (i + 1)) for i, q in enumerate(questions)
+                    if not str(q.get("stem") or "").strip()]
+        if _miss or _no_stem:
+            _parts = []
+            if _miss:
+                _head = "、".join(str(x) for x in _miss[:8])
+                _tail = " 等" if len(_miss) > 8 else ""
+                _parts.append(f"第 {_head}{_tail} 题没找到答案")
+            if _no_stem:
+                _head2 = "、".join(str(x) for x in _no_stem[:8])
+                _tail2 = " 等" if len(_no_stem) > 8 else ""
+                _parts.append(f"第 {_head2}{_tail2} 题没有题干（可能是纯图片题）")
+            raise HTTPException(400, (
+                f"这套卷有 {len(questions) - len(_miss) - len(_no_stem)}/{len(questions)} 题可用"
+                f"（{'；'.join(_parts)}），**不能建卷**。"
+                "请在上一步预览里逐题补上答案/题干，或重新上传一份完整的答案文件"))
+
     # 1) 科目：question_subject 按名称/编码匹配（库里只有"公专"这类中文名）
     subj_map = {"gongzhuan": "公专", "xingce": "行测", "shenlun": "申论"}
     want = subj_map.get(job.subject, "公专")
@@ -6079,7 +6452,7 @@ async def my_paper_parse_confirm(
             continue
         qb = QuestionBank(
             subject_id=subject_id,
-            type_id=1,  # 单选；多选暂按单选存，B4 再细分
+            type_id=_type_id_of(q),  # 1=单选 / 2=多选（D8：按解析结果落库，不再一律单选）
             question_content=stem[:2000],
             options=_json_mod.dumps(opts, ensure_ascii=False),
             answer=(q.get("answer") or "")[:10],
@@ -6298,7 +6671,11 @@ def _apply_answers_to_paper(db: Session, paper, amap: dict, *, require_full: boo
             f"答案只覆盖 {len(rows) - len(missing)}/{len(rows)} 题（第 {head}{tail} 题没找到答案），"
             "未写入。请核对答案文件的题号是否与卷内题号一致")
 
-    paper.exam_open = 1
+    # 2026-11-28（软门槛 B）：**补齐了才真正开考**。
+    # 原来这里无条件 `exam_open = 1` —— 缺答案的卷也会被标成"可考"，
+    # 全靠 `exam_ready` 在入口兜底才没出事；现在与"待补答案"状态保持一致。
+    if not missing:
+        paper.exam_open = 1
     return {"changed": changed, "total": len(rows), "missing": missing}
 
 
@@ -6386,7 +6763,7 @@ async def my_reupload_answers(
                 continue                       # 这次答案也没覆盖到它，先不动
             order += 1
             qb = QuestionBank(
-                subject_id=paper.subject_id, type_id=1,
+                subject_id=paper.subject_id, type_id=_type_id_of(q),
                 question_content=(q["stem"] or "")[:2000],
                 options=_json_mod.dumps(
                     [{"key": o.get("label"), "value": o.get("text")} for o in (q.get("options") or [])],
@@ -6429,6 +6806,285 @@ async def my_reupload_answers(
             "missing_in_bank": missing_in_bank,
             "total_questions": paper.question_count, "total_score": paper.total_score,
             "note": note}
+
+
+@router.post("/my/paper/{material_id}/answers/patch",
+             summary="逐题补答案（学生/教师手动录入）")
+async def my_patch_answers(material_id: int, body: dict | None = None,
+                           current_user: SysUser = Depends(get_current_user),
+                           db: Session = Depends(get_db)):
+    """逐题录入答案 —— 软门槛（B）方案里「补答案」抽屉的「手动加一行」。
+
+    为什么需要它：有些答案文件原文就写着「43. 题目缺失，全力搜集中」，
+    永远补不出完整答案；只给"重传文件"这条路，这类卷就永远开不了考。
+    这里直接按题号写 `question_bank.answer`，复用 `_apply_answers_to_paper` 的对齐规则
+    （缺答案的题仍在卷外时，先用 `append_missing` 走重传口补建）。
+
+    Body: `{"items": [{"no": 43, "answer": "A"}, ...]}`（答案支持 A/B/C/D 多选组合如 `ABC`）
+    """
+    from ....models.models import ExamPaper, StudyMaterial
+
+    body = body or {}
+    m = (db.query(StudyMaterial)
+         .filter(StudyMaterial.material_id == material_id).first())
+    if not m:
+        raise HTTPException(404, "资料不存在")
+    if not _can_view(db, current_user, m):
+        raise HTTPException(404, "资料不存在或没有权限")
+    paper = (db.query(ExamPaper)
+             .filter(ExamPaper.paper_code == (m.paper_code or "").strip()).first())
+    if paper is None:
+        raise HTTPException(400, "这张资料还没有可作答卷，先建卷再补答案")
+
+    amap: dict[int, str] = {}
+    for it in (body.get("items") or []):
+        if not isinstance(it, dict):
+            continue
+        try:
+            no = int(it.get("no"))
+        except (TypeError, ValueError):
+            continue
+        ans = str(it.get("answer") or "").strip().upper()
+        if no > 0 and ans:
+            amap[no] = ans
+    if not amap:
+        raise HTTPException(400, "没有可写入的答案（需要 no + answer）")
+
+    # 2026-11-28：**按真实题号**对齐，不能用 `_apply_answers_to_paper`（它先按题序
+    # `question_order` 对齐，而"待补答案"的卷题序与真实题号已经错位：
+    # 例如第 81 题没答案被排除后，第 82 题在卷里变成题序 81）。
+    from ....models.models import PaperQuestionRelation, QuestionBank
+
+    rows = (db.query(PaperQuestionRelation, QuestionBank)
+            .join(QuestionBank, QuestionBank.question_id == PaperQuestionRelation.question_id)
+            .filter(PaperQuestionRelation.paper_id == paper.paper_id)
+            .all())
+    by_number = {int(getattr(qb, "question_number", 0) or 0): qb for _rel, qb in rows}
+    changed = 0
+    not_in_paper: list[int] = []
+    for no, ans in amap.items():
+        qb = by_number.get(no)
+        if qb is None:
+            not_in_paper.append(no)
+            continue
+        if (qb.answer or "").strip().upper() != ans:
+            qb.answer = ans
+            changed += 1
+    db.flush()
+    # 真实缺口 = 卷内已有题里仍然没答案的（不是"本批没覆盖"）
+    empty = [int(getattr(qb, "question_number", 0) or 0)
+             for _rel, qb in rows if not (qb.answer or "").strip()]
+    # 2026-11-28：**这张卷可能整体处于「待补答案」**（有题当初就没进卷）。
+    # 那种情况下"卷内题都有答案"并不代表可考 —— 手填一个不相关题号的答案
+    # 绝不能把残卷放行（实测：给 99/100 的卷填了第 55 题，它就被标成可考了）。
+    # 待补状态只能靠「上传答案文件 + 补建缺题」解除。
+    _still_pending = "待补答案" in (getattr(paper, "description", "") or "")
+    if not empty and not not_in_paper and not _still_pending:
+        paper.exam_open = 1
+    db.commit()
+    db.refresh(paper)
+    if not_in_paper:
+        note = (f"第 {'、'.join(str(x) for x in not_in_paper[:8])} 题不在卷里"
+                "（当初缺答案没收录）。请用上面「上传答案文件」并勾选『同时把缺的题补建进卷』")
+    elif empty:
+        note = (f"已写入 {changed} 题，但这套卷还有 {len(empty)} 题没答案（第 "
+                + "、".join(str(x) for x in empty[:8]) + " 题）")
+    elif _still_pending:
+        note = ("已写入，但这套卷仍处于「待补答案」：当初有题没进卷，"
+                "要用「上传答案文件」并勾选『补建进卷』补齐后才能开考")
+    else:
+        note = "已补齐，这套卷现在可以开考了"
+    return {
+        "ok": True,
+        "material_id": material_id,
+        "paper_id": paper.paper_id,
+        "changed": changed,
+        "not_in_paper": not_in_paper,
+        "missing": empty,
+        "still_pending": _still_pending,
+        "total_questions": paper.question_count,
+        "exam_open": int(getattr(paper, "exam_open", 0) or 0),
+        "exam_ready": (not empty) and (not not_in_paper) and (not _still_pending)
+                      and int(getattr(paper, "exam_open", 0) or 0) == 1,
+        "note": note,
+    }
+
+
+def _maybe_auto_confirm_draft(db: Session, draft, user, expected: int = 0) -> dict:
+    """把"上传即导题"产生的草稿**自动确认入库**（用户决策 2026-11-28）。
+
+    为什么要它：管理端上传试卷本来就会自动拆题成**草稿**（P3），但草稿不会自动入库，
+    于是管理员直接去「补答案」时会撞「这张卷还没有题目：先导题，再补答案」——
+    中间那一步"确认入库"必须人工点。自动确认就是把这一步做掉。
+
+    **质量闸门**（不满足就留在草稿里让人看，绝不静默入库垃圾题）：
+      · 题量 ≥ 3；
+      · **每一题都有题干**（纯图片题、切坏的题不入库）；
+      · 与改进后的切题器（`split_questions`）题量相比 **≥90%** ——
+        实测管理端这条链路用的解析器对部分排版明显偏弱
+        （2023-2-26 只拆出 3 题/应 100 题、2024-3-17 只 18 题/应 100 题），
+        不加这条会静默建出"3 题卷"。
+    """
+    from ....services import paper_ingest
+
+    try:
+        items = paper_ingest.items_of(draft)
+        total = len(items)
+        with_stem = sum(1 for it in items
+                        if str(it.get("stem") or it.get("content") or "").strip())
+        if total < 3:
+            return {"confirmed": False,
+                    "reason": f"只拆出 {total} 题，未自动入库（请在列表里人工确认）"}
+        if with_stem < total:
+            return {"confirmed": False,
+                    "reason": f"{total - with_stem}/{total} 题没有题干（可能是图片题），"
+                              "未自动入库（请在列表里人工确认）"}
+        if expected and total < int(expected * 0.9):
+            return {"confirmed": False, "under_parsed": True,
+                    "reason": f"解析器只拆出 {total} 题（应约 {expected} 题），未自动入库"}
+        res = paper_ingest.confirm_draft(db, draft, actor_id=user.user_id, auto_paper=True)
+        logger.info("[materials] 上传后自动导题：%s 题 → 卷 %s", res.get("created"),
+                    res.get("paper_id"))
+        return {"confirmed": True, "created": res.get("created"),
+                "paper_id": res.get("paper_id"), "paper_code": res.get("paper_code")}
+    except Exception as e:  # noqa: BLE001 - 自动入库失败不影响上传
+        logger.warning("[materials] 上传后自动确认草稿失败 draft=%s: %s",
+                       getattr(draft, "draft_id", None), e, exc_info=True)
+        # D5（2026-11-28 修）：原来只回异常类名（`自动入库失败：IngestError`），
+        # 看不出是「同 paper_code 已被另一份题本建过题」还是真的解析崩了。
+        # 现在带上异常消息（截断），前端 reason 可直接看懂。
+        _why = str(e).strip().replace("\n", " ")[:180]
+        return {"confirmed": False,
+                "reason": f"自动入库失败：{type(e).__name__}"
+                          + (f"（{_why}）" if _why else "（无异常消息）")}
+
+
+def _split_count_of(row) -> int:
+    """用**改进后的切题器**数一下这份题本应有多少题（给草稿质量闸门当基准）。"""
+    try:
+        from ....services.ocr_service import extract_lines_hybrid
+        from ....services.paper_docx_parser import split_questions
+
+        lines, _meta = extract_lines_hybrid(material_files.resolve_abs_path(row))
+        qs, _st = split_questions(lines)
+        return len(qs)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[materials] 数题失败（质量闸门跳过）：%s", e)
+        return 0
+
+
+def _after_upload_import(db: Session, material, user, row, draft) -> dict:
+    """上传后顺手导题：**先试草稿确认（带闸门），闸门不过就用改进切题器兜底**。
+
+    为什么要兜底：管理端"上传即导题"用的解析器对部分排版明显偏弱
+    （实测 2023-2-26 只拆出 3 题 / 应 100 题、2024-3-17 只 18 题 / 应 100 题），
+    直接确认这些草稿会**静默建出 3 题卷**——比不导题更糟。
+    """
+    expected = _split_count_of(row)
+    res = _maybe_auto_confirm_draft(db, draft, user, expected=expected)
+    # 闸门没过（题太少 / 有题没题干 / 明显少拆）→ 一律用改进切题器兜底，
+    # 否则管理员上传完仍旧是"空壳卷"，补答案时又撞「先导题，再补答案」。
+    if res.get("confirmed") or not expected:
+        return res
+    from ....services import paper_ingest
+
+    alt = _auto_import_questions(db, material, user, row)
+    if alt.get("imported"):
+        try:
+            paper_ingest.discard_draft(db, draft)      # 低质量草稿作废，列表里不留误导
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[materials] 作废低质量草稿失败 draft=%s: %s",
+                           getattr(draft, "draft_id", None), e)
+        return {"confirmed": True, "source": "split_questions",
+                "created": alt["imported"], "paper_id": alt.get("paper_id"),
+                "note": f"草稿解析偏少（{res.get('reason')}），已用改进切题器导入 "
+                        f"{alt['imported']} 题"}
+    return res
+
+
+def _auto_import_questions(db: Session, material, user, file_row=None) -> dict:
+    """管理端上传试卷后**顺手导题**（用户决策 2026-11-28）。
+
+    为什么要有它：管理员上传只做「存原件 + 建空壳卷」，而答案要写到
+    `question_bank.answer` 上——卷里没有题，补答案就必然被拦
+    「这张卷还没有题目：先导题，再补答案」。学生端上传时这一步是自动做的，
+    管理员端原来没有，等于让管理员在"上传"和"补答案"之间手动补一环。
+
+    行为（全部幂等、失败不阻断上传）：
+      · 只处理 `type=paper` 且已经建出卷的资料；
+      · 卷里**已有题**就直接跳过（重复上传不会把题翻倍）；
+      · 取主原件 → `extract_lines_hybrid`（扫描件自动 OCR）→ `split_questions` 切题；
+      · 每道题建 `question_bank` + `paper_question_relation`，并回写 `question_count`。
+    返回 {"imported": n, "paper_id": id, "hint": 说明或 None}。
+    """
+    from ....models.models import PaperQuestionRelation, QuestionBank
+    from ....services import material_paper_link
+    from ....services.ocr_service import extract_lines_hybrid
+    from ....services.paper_docx_parser import split_questions
+
+    out: dict = {"imported": 0, "paper_id": None, "hint": None}
+    try:
+        code = material_paper_link.paper_code_of(material)
+        paper = material_paper_link.find_paper(db, code) if code else None
+        if paper is None:
+            out["hint"] = ("还没有可作答卷（文件名里解析不出「年份 + 地区」）；"
+                           "在「改信息」补编号后点「建卷」")
+            return out
+        out["paper_id"] = paper.paper_id
+        exists = (db.query(PaperQuestionRelation)
+                  .filter(PaperQuestionRelation.paper_id == paper.paper_id)
+                  .count())
+        if exists:
+            out["hint"] = f"卷里已有 {exists} 题，跳过导入（幂等）"
+            return out
+
+        row = file_row or _primary_material_file(db, material.material_id)
+        if row is None:
+            out["hint"] = "找不到原件，无法导题"
+            return out
+        path = material_files.resolve_abs_path(row)
+        lines, meta = extract_lines_hybrid(path, allow_ocr=True)
+        questions, _st = split_questions(lines)
+        if not questions:
+            out["hint"] = ("题本里没切出题目（可能是扫描件，OCR 也读不出题号）；"
+                           "可改用「解析建卷」逐步确认")
+            return out
+
+        for order, q in enumerate(questions, start=1):
+            stem = (q.get("stem") or "").strip()
+            if not stem:
+                continue
+            qb = QuestionBank(
+                subject_id=paper.subject_id, type_id=_type_id_of(q),
+                question_content=stem[:2000],
+                options=_json_mod.dumps(
+                    [{"key": o.get("label"), "value": o.get("text")}
+                     for o in (q.get("options") or [])], ensure_ascii=False),
+                answer=(q.get("answer") or "")[:10],
+                answer_analysis=(q.get("explanation") or None),
+                difficulty=3, score=1, status=1, audit_status=1,
+                creator_id=user.user_id, question_number=order,
+            )
+            db.add(qb)
+            db.flush()
+            db.add(PaperQuestionRelation(paper_id=paper.paper_id, question_id=qb.question_id,
+                                         question_order=order, question_score=1))
+            out["imported"] += 1
+        db.flush()
+        total = (db.query(PaperQuestionRelation)
+                 .filter(PaperQuestionRelation.paper_id == paper.paper_id).count())
+        paper.question_count = total
+        paper.total_score = float(total)
+        db.flush()
+        out["hint"] = (f"已导入 {total} 题（{meta.get('via')} 取文本）；"
+                       "下一步可上传答案补答案")
+        if not out["imported"]:
+            out["hint"] = "题本里的题都没有题干（纯图片题），未导入"
+    except Exception as e:  # noqa: BLE001 - 导题失败绝不能连累上传
+        logger.warning("[materials] 上传后自动导题失败 material=%s: %s",
+                       material.material_id, e, exc_info=True)
+        out["hint"] = f"自动导题失败：{type(e).__name__}（可改用「解析建卷」）"
+    return out
 
 
 def _primary_material_file(db: Session, material_id: int):

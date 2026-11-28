@@ -37,13 +37,95 @@ def render_png(page, dpi: int) -> bytes:
     return page.get_pixmap(dpi=dpi).tobytes("png")
 
 
-def ocr_page(engine, cv2, np, png: bytes, *, with_layout: bool = False):
+def _binarize(cv2, np, png: bytes, thresh: int = 120) -> bytes:
+    """去水印：灰度后按阈值二值化，只留深色正文（背景纯白）。
+
+    用途（D10，2026-11-28 实测 2025 广东答案扫描件）：斜向水印把 `本题为选非题，故正确答案为D。`
+    整行压住时，原样 OCR 会把这一行**整行漏掉**；二值化后水印（浅灰）被抹平、正文（黑）保留，
+    同一页再识一遍就能把结论句捞回来。正文识别质量会略降（`考查`→`考否`），所以只做**补答案**用。
+    """
+    arr = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+    gray = cv2.cvtColor(arr, cv2.COLOR_BGR2GRAY)
+    bw = (gray < int(thresh)).astype(np.uint8) * 255
+    bw = 255 - bw
+    ok, buf = cv2.imencode(".png", bw)
+    return buf.tobytes() if ok else png
+
+
+# ---------------------------------------------------------------------------
+# 引擎适配（B 方案，2026-11-28 用户拍板）
+#   · `v3`：`rapidocr` 3.x + PP-OCRv6（small / tiny 可选）——实测 tiny 比旧包快约 3 倍；
+#   · `legacy`：`rapidocr_onnxruntime`（PP-OCRv3，旧行为，保留回退）；
+#   · `auto`：优先 v3，装不上才回退 legacy。
+# 两个包返回结构不同（旧包 (list, elapse) / 新包带 .boxes/.txts/.scores 的对象），
+# 这里统一适配成 [(box, text, score), ...]，上层 `ocr_page()` 不用改。
+# ---------------------------------------------------------------------------
+class V3Engine:
+    """`rapidocr` 3.x 适配器。`model`: tiny / small / medium / mobile（空=包默认）。"""
+
+    def __init__(self, model: str = "", threads: int = 4):
+        from rapidocr import RapidOCR
+        from rapidocr.utils.typings import OCRVersion, ModelType
+
+        pars = {"EngineConfig.onnxruntime.intra_op_num_threads": int(threads)}
+        mt = getattr(ModelType, (model or "").upper(), None) if model else None
+        if mt is not None:
+            for m in ("Det", "Rec"):
+                pars[f"{m}.ocr_version"] = OCRVersion.PPOCRV6
+                pars[f"{m}.model_type"] = mt
+        self.eng = RapidOCR(params=pars)
+        self.name = f"rapidocr-v3/{model or 'default'}"
+
+    def __call__(self, arr):
+        out = self.eng(arr)
+        boxes = getattr(out, "boxes", None)
+        txts = getattr(out, "txts", None) or []
+        scores = getattr(out, "scores", None) or []
+        res = []
+        for b, t, s in zip(boxes if boxes is not None else [], txts, scores):
+            res.append((b, t, float(s)))
+        return res
+
+
+class LegacyEngine:
+    """`rapidocr_onnxruntime` 适配器（旧行为，回退用）。"""
+
+    def __init__(self, model: str = "", threads: int = 4):
+        from rapidocr_onnxruntime import RapidOCR
+
+        self.eng = RapidOCR()
+        self.name = "rapidocr-legacy"
+
+    def __call__(self, arr):
+        result = self.eng(arr)
+        boxes = result[0] if isinstance(result, tuple) else result
+        return list(boxes or [])
+
+
+def make_engine(kind: str = "auto", model: str = "", threads: int = 4):
+    """按 `kind` 造引擎；`auto` 优先新包，失败回退旧包（原因写 stderr）。"""
+    kind = (kind or "auto").strip().lower()
+    if kind in ("v3", "auto"):
+        try:
+            return V3Engine(model=model, threads=threads)
+        except Exception as exc:                    # noqa: BLE001
+            sys.stderr.write(f"rapidocr v3 不可用（{exc}），回退 legacy\n")
+            if kind == "v3":
+                raise
+    return LegacyEngine(model=model, threads=threads)
+
+
+def ocr_page(engine, cv2, np, png: bytes, *, with_layout: bool = False,
+             binarize: bool = False):
     """PNG 字节 → 按"先上后下、同行从左到右"排好的文本行列表。
 
     T1（2026-11-14）：`with_layout=True` 时返回**带坐标的框**（text/x/y/w/h/score），
     让下游能区分「正文行」和「斜向水印框」（水印框高 187–343px，正文只有 30–34px）。
     默认仍返回纯文本，老调用方零改动。
+    `binarize=True`（D10，2026-11-28）：先去水印再识别，用于补被水印压住的结论行。
     """
+    if binarize:
+        png = _binarize(cv2, np, png)
     arr = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
     result = engine(arr)
     boxes = result[0] if isinstance(result, tuple) else result
@@ -63,7 +145,7 @@ def ocr_page(engine, cv2, np, png: bytes, *, with_layout: bool = False):
 
 
 def ocr_document(engine, cv2, np, pymupdf, path: str, dpi: int, max_pages: int,
-                 with_layout: bool = False) -> int:
+                 with_layout: bool = False, binarize: bool = False) -> int:
     """识别一份 PDF 并逐事件输出。返回 0=有页成功 / 4=全失败 / 2=PDF 打不开。
 
     一次性模式与常驻模式**共用**这一段，保证两条路径行为一致（常驻只是模型不重复加载）。
@@ -87,7 +169,8 @@ def ocr_document(engine, cv2, np, pymupdf, path: str, dpi: int, max_pages: int,
         t0 = time.time()
         try:
             png = render_png(doc[i], dpi)
-            lines = ocr_page(engine, cv2, np, png, with_layout=with_layout)
+            lines = ocr_page(engine, cv2, np, png, with_layout=with_layout,
+                             binarize=binarize)
         except Exception as exc:                    # noqa: BLE001
             failed += 1
             emit({"t": "page_error", "page": i + 1, "message": str(exc)[:300]})
@@ -177,7 +260,8 @@ def serve(engine, cv2, np, pymupdf) -> int:
             continue
         ocr_document(engine, cv2, np, pymupdf, str(cmd.get("path") or ""),
                      int(cmd.get("dpi") or 200), int(cmd.get("max_pages") or 60),
-                     with_layout=bool(cmd.get("with_layout")))
+                     with_layout=bool(cmd.get("with_layout")),
+                     binarize=bool(cmd.get("binarize")))
     return 0
 
 
@@ -193,6 +277,14 @@ def main() -> int:
                     help="只识别这一页（1 基）；与 --clip 一起做条带重跑（T4）")
     ap.add_argument("--clip", default="",
                     help="裁剪矩形 x0,y0,x1,y1（单位 pt）；配合 --page 使用（T4）")
+    ap.add_argument("--binarize", action="store_true",
+                    help="先去水印再识别（二值化；D10，答案补漏用）")
+    ap.add_argument("--engine", default=os.environ.get("OCR_ENGINE", "auto"),
+                    help="auto | v3 | legacy（默认 auto：v3 优先、旧包回退）")
+    ap.add_argument("--model", default=os.environ.get("OCR_MODEL", "tiny"),
+                    help="v3 模型档位：tiny | small | medium | mobile（默认 tiny：A/B 实测覆盖率与 small 相同、快约 2.8 倍）")
+    ap.add_argument("--threads", type=int, default=int(os.environ.get("OCR_THREADS", "4")),
+                    help="单进程 onnxruntime 线程数（实测 4 最优，开满反而慢）")
     args = ap.parse_args()
 
     try:
@@ -204,7 +296,9 @@ def main() -> int:
         sys.stderr.write(f"OCR 环境不完整：{exc}\n")
         return 3
 
-    engine = RapidOCR()
+    # B 方案：默认走 rapidocr v3（PP-OCRv6），--engine legacy 可回退旧包
+    engine = make_engine(args.engine, model=args.model, threads=args.threads)
+    sys.stderr.write(f"[ocr] engine={engine.name} threads={args.threads}\n")
     if args.serve:
         return serve(engine, cv2, np, pymupdf)
     if args.page and args.clip:
@@ -223,6 +317,7 @@ def main() -> int:
         sys.stderr.write("一次性模式需要 PDF 路径；常驻模式请加 --serve\n")
         return 2
     return ocr_document(engine, cv2, np, pymupdf, args.pdf, args.dpi, args.max_pages,
+                        binarize=args.binarize,
                         with_layout=bool(args.with_layout))
 
 

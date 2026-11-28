@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from statistics import median
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -42,8 +43,12 @@ SECTION_TYPE_RE = re.compile(
 SHARED_RE = re.compile(
     r"(?:根据)?(?:以下|下面|下列)?\s*情境材料\s*[，,：:]?\s*回\s*[答签]\s*"
     r"(\d{1,3})\s*[—~\-－至]+\s*(\d{1,3})\s*题")
-#: 内联题型标记：`（多选）`
-INLINE_TYPE_RE = re.compile(r"[（(]\s*(单选|多选|不定项|判断)\s*[）)]")
+#: 内联题型标记：`（多选）` / `（多选题）` / `【多选题】`
+#: D8（2026-11-28）：2025 广东卷逐题写成 `17.（多选题）…`，旧正则只认 `（多选）`，
+#: 多出来的「题」字让整条标记匹配失败 → 多选题被打成单选。
+INLINE_TYPE_RE = re.compile(
+    r"[（(【\[]\s*(单选题|多选题|不定项选择题|判断题|单选|多选|不定项|判断)\s*[）)】\]]")
+
 #: 依赖图/表的措辞（用于给草稿打 `依赖图` 标记，提示管理员核对图片是否抽到）
 FIGURE_HINT_RE = re.compile(r"如图|下图|上图|见表|下表|如图\d|图\s*\d")
 
@@ -56,6 +61,17 @@ TYPE_ALIAS = {
 #: 默认分值（卷面没写时）与默认难度（与既有真题一致：难度 3）
 DEFAULT_SCORE = 1.0
 DEFAULT_DIFFICULTY = 3
+
+
+def _nfkc(text: str) -> str:
+    """只用于**匹配**的归一：康熙部首（`⼀`U+2F00 / `⼆`U+2F02）→ 普通汉字、全角 → 半角。
+
+    为什么不直接改原文：原文要原样入库给学生看；这里只把归一结果喂给正则。
+    """
+    try:
+        return unicodedata.normalize("NFKC", text or "")
+    except (TypeError, ValueError):                  # pragma: no cover
+        return text or ""
 
 
 def clean_cn(text: str) -> str:
@@ -91,6 +107,12 @@ def _norm_type(raw: Optional[str], default: str = "单选") -> str:
     for key, value in TYPE_ALIAS.items():
         if key in raw:
             return value
+    # D8（2026-11-28）：兼容带「题」字后缀的写法（多选题 / 单选题 / 判断题）
+    tail = raw.rstrip("题")
+    if tail and tail != raw:
+        for key, value in TYPE_ALIAS.items():
+            if key in tail:
+                return value
     return default
 
 
@@ -415,14 +437,23 @@ def repair_option_tags(items: List[dict], *, band_px: float = 40.0) -> List[dict
 
 
 def _scan_type_state(lines: List[str]) -> Dict[int, str]:
-    """扫一遍题型标记，产出「行号 → 从这行起默认题型」。"""
+    """扫一遍题型标记，产出「行号 → 从这行起默认题型」。
+
+    D8（2026-11-28 实测：2025 广东公安卷）：PDF 里的中文数字常用**康熙部首**字符
+    （`⼀` U+2F00 / `⼆` U+2F02 / `⼩` U+2F29）而不是普通汉字（`一` U+4E00）。
+    正则 `[一二三…]` 匹配不到 → 「二、多项选择题」整行被忽略 → 全卷题型停在"单选"，
+    于是 24 道多选题被打成单选答案被判"题型冲突"。
+    修法：匹配前统一做 `NFKC` 归一（康熙部首 → 普通汉字），**原文不动**（只用归一结果判断）。
+    """
     marks: Dict[int, str] = {}
     for i, line in enumerate(lines):
-        m = MARK_RE.match(line or "")
+        raw = line or ""
+        norm = _nfkc(raw)
+        m = MARK_RE.match(norm)
         if m:
             marks[i] = _norm_type(m.group(1))
             continue
-        m = SECTION_TYPE_RE.match(line or "")
+        m = SECTION_TYPE_RE.match(norm)
         if m:
             marks[i] = _norm_type(m.group(1))
     return marks
@@ -487,6 +518,9 @@ def split_questions(lines: List[str], *, default_type: str = "单选",
         # 假题号行（题号自洽挡掉的）当正文，不丢字
         body_from = {j - line_no for j in fake_lines if line_no <= j < end} if fake_lines else None
         stem, options = split_options(block, body_from=body_from)
+        # D8（2026-11-28）：题型标记是"排版信息"，不该留在题干里给学生看
+        #   （实测 2025 广东卷每题题干都带「（多选题）」，会一路显示到答题页和解析页）
+        stem = INLINE_TYPE_RE.sub("", stem or "").strip()
 
         joined = re.sub(r"\s+", "", " ".join(x.strip() for x in block))
         m = INLINE_TYPE_RE.search(joined)
