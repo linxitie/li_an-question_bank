@@ -1,12 +1,18 @@
 ﻿<template>
   <div class="page" :class="`theme-${activeSubject}`">
     <header class="topbar">
-      <button class="back-btn" @click="goBack" aria-label="返回">←</button>
-      <h1 class="title">备考资料</h1>
+      <span class="back-btn" aria-hidden="true"></span>
+      <h1 class="title">资料</h1>
       <button class="create-btn" @click="createOpen = true">
         <span class="create-plus">＋</span>创建
       </button>
     </header>
+
+    <!-- 资料一级切换：备考资料 / 招考信息（底栏「资料」唯一入口） -->
+    <div class="mode-tabs">
+      <div class="mode-tab active">备考资料</div>
+      <div class="mode-tab" @click="goRecruitment">招考信息</div>
+    </div>
 
     <!-- 两级 tab 一起吸顶：科目 + 资料类型。
          原来只有科目行 sticky；新增第二行后若各管各的，滚动时第二行会被第一行盖住
@@ -254,6 +260,7 @@
       :start-index="lightbox.index"
       @close="lightbox.open = false"
     />
+    <MobileTabBar active="materials" />
   </div>
 </template>
 
@@ -282,9 +289,11 @@ import {
 } from '@/modules/library/api';
 import CardCreateForm from '@/components/materials/CardCreateForm.vue';
 import ImageLightbox from '@/components/materials/ImageLightbox.vue';
+import MobileTabBar from '@/components/mobile/MobileTabBar.vue';
 
 const router = useRouter();
 const route = useRoute();
+const goRecruitment = () => router.push('/mobile/recruit');
 const library = useLibraryStore();
 const { items: materials, loading, selected: detailData } = storeToRefs(library);
 
@@ -357,11 +366,6 @@ const markStudied = async () => {
   } else {
     ElMessage.error('提交进度失败，请稍后重试');
   }
-};
-
-const goBack = () => {
-  if (window.history.length > 1) router.back();
-  else router.push('/mobile/home');
 };
 
 const typeName = (t: string) => {
@@ -534,10 +538,31 @@ onMounted(fetchMaterials);
 <style scoped>
 .page {
   min-height: 100vh;
+  padding-bottom: 72px;
   background: #F5F7FA;
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   display: flex;
   flex-direction: column;
+}
+.mode-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 0;
+  background: #fff;
+}
+.mode-tab {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  font-size: 14px;
+  color: #5a6488;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.mode-tab.active {
+  color: #1a2b5f;
+  font-weight: 700;
+  border-bottom-color: #1a2b5f;
 }
 .topbar {
   height: 48px;

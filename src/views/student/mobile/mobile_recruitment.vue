@@ -2,9 +2,15 @@
   <div class="page">
     <header class="topbar">
       <button class="back-btn" @click="goBack" aria-label="返回">←</button>
-      <h1 class="title">招考信息</h1>
+      <h1 class="title">资料</h1>
       <span class="spacer"></span>
     </header>
+
+    <!-- 资料一级切换：备考资料 / 招考信息 -->
+    <div class="mode-tabs">
+      <div class="mode-tab" @click="goMaterials">备考资料</div>
+      <div class="mode-tab active">招考信息</div>
+    </div>
 
     <!-- 分类 Tab -->
     <div class="tabs">
@@ -61,6 +67,7 @@
       </div>
       <div v-if="loading" class="empty">加载中...</div>
     </main>
+    <MobileTabBar v-if="isMobile" active="materials" />
   </div>
 </template>
 
@@ -71,6 +78,7 @@ import { storeToRefs } from 'pinia';
 import { renderQuestionContent } from '@/utils/questionRender';
 import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
 import { useRecruitmentStore } from '@/modules/recruitment/store';
+import MobileTabBar from '@/components/mobile/MobileTabBar.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -78,6 +86,8 @@ const devicePrefix = computed(() =>
   route.path.startsWith('/tablet') ? '/tablet' : '/mobile'
 );
 const radarPath = computed(() => `${devicePrefix.value}/recruitment/radar`);
+const isMobile = computed(() => devicePrefix.value === '/mobile');
+const goMaterials = () => router.push(`${devicePrefix.value}/materials`);
 const recruitmentStore = useRecruitmentStore();
 
 // 招聘正文来自服务端 HTML，此前直接 v-html 输出，缺少白名单清洗。
@@ -129,11 +139,32 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .page {
+  padding-bottom: 72px;
   min-height: 100vh;
   background: #f5f7fa;
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   display: flex;
   flex-direction: column;
+}
+.mode-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 0;
+  background: #fff;
+}
+.mode-tab {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  font-size: 14px;
+  color: #5a6488;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.mode-tab.active {
+  color: #1a2b5f;
+  font-weight: 700;
+  border-bottom-color: #1a2b5f;
 }
 .topbar {
   height: 48px;

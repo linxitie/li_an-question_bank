@@ -44,28 +44,43 @@
         </div>
 
         <div v-if="expandedId === item.wrong_id" class="detail" @click.stop>
-          <!-- 选项渲染：正确项绿色，用户错选项红色 -->
-          <div v-if="optionsOf(item).length" class="options">
-            <div
-              v-for="opt in optionsOf(item)"
-              :key="opt.key"
-              :class="optionClass(item, opt.key)"
-            >
-              <span class="opt-key">{{ opt.key }}</span>
-              <span class="opt-text" v-html="renderQuestionContent(opt.text)"></span>
+          <div v-if="detailLoading" class="detail-loading">正在加载题目详情…</div>
+          <template v-else>
+            <!-- 复合题材料：展开详情即置顶展示，避免只看到小题题干 -->
+            <div v-if="detailOf(item) && detailOf(item).group && detailOf(item).group.content" class="detail-material">
+              <div class="detail-material-head">题组材料</div>
+              <div class="detail-material-body" v-html="renderQuestionContent(detailOf(item).group.content)"></div>
             </div>
-          </div>
-          <div v-else class="detail-row"><b>答案：</b>{{ item.answer || '无' }}</div>
+            <div v-else-if="detailOf(item) && detailOf(item).group_id" class="gap-note">
+              本题属于复合题，但题组材料缺失，当前只显示小题题干。
+            </div>
 
-          <div class="detail-row" v-if="item.user_answer">
-            <b>我的作答：</b>{{ item.user_answer }}
-          </div>
-          <div class="detail-row" v-if="item.answer_analysis">
-            <b>解析：</b><span class="detail-html" v-html="renderQuestionContent(item.answer_analysis)"></span>
-          </div>
-          <div class="detail-actions">
-            <button class="chop-btn" @click="chopQuestion(item.wrong_id)">斩题（已掌握）</button>
-          </div>
+            <div class="detail-stem" v-html="renderQuestionContent(stemOf(item))"></div>
+
+            <!-- 选项渲染：正确项绿色，用户错选项红色 -->
+            <div v-if="optionsOf(detailOf(item) || item).length" class="options">
+              <div
+                v-for="opt in optionsOf(detailOf(item) || item)"
+                :key="opt.key"
+                :class="optionClass(detailOf(item) || item, opt.key)"
+              >
+                <span class="opt-key">{{ opt.key }}</span>
+                <span class="opt-text" v-html="renderQuestionContent(opt.text)"></span>
+              </div>
+            </div>
+            <div v-else class="detail-row"><b>答案：</b>{{ answerOf(item) || '暂无' }}</div>
+
+            <div class="detail-row">
+              <b>我的作答：</b>{{ (detailOf(item) && detailOf(item).user_answer) || item.user_answer || '未作答' }}
+            </div>
+            <div class="detail-row" v-if="analysisOf(item)">
+              <b>解析：</b><span class="detail-html" v-html="renderQuestionContent(analysisOf(item))"></span>
+            </div>
+            <div v-else class="gap-note">本题暂无官方解析，建议回到考点复习要点后再看一次。</div>
+            <div class="detail-actions">
+              <button class="chop-btn" @click="chopQuestion(item.wrong_id)">斩题（已掌握）</button>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -128,8 +143,42 @@ const goBack = () => {
   else router.push('/mobile/home');
 };
 
-const toggleDetail = (item: any) => {
-  expandedId.value = expandedId.value === item.wrong_id ? null : item.wrong_id;
+const detailCache = ref<Record<number, any>>({});
+const detailLoading = ref(false);
+
+const detailOf = (item: any) => detailCache.value[item.wrong_id] || null;
+const stemOf = (item: any) => {
+  const d = detailOf(item);
+  return (d && (d.stem || d.content)) || item.question_content || '';
+};
+const analysisOf = (item: any) => {
+  const d = detailOf(item);
+  if (d && d.analysis_source === 'missing') return '';
+  return (d && d.analysis) || item.answer_analysis || '';
+};
+const answerOf = (item: any) => {
+  const d = detailOf(item);
+  return (d && d.correct_answer) || item.answer || '';
+};
+
+const toggleDetail = async (item: any) => {
+  if (expandedId.value === item.wrong_id) {
+    expandedId.value = null;
+    return;
+  }
+  expandedId.value = item.wrong_id;
+  if (detailCache.value[item.wrong_id]) return;
+  detailLoading.value = true;
+  try {
+    const res = await auth.apiFetch('/api/wrong-questions/' + item.wrong_id + '/detail');
+    if (res.ok) {
+      detailCache.value[item.wrong_id] = await res.json();
+    }
+  } catch (e) {
+    console.warn('加载错题详情失败:', e);
+  } finally {
+    detailLoading.value = false;
+  }
 };
 
 const switchTab = (tab: 'wrong' | 'chopped') => {
@@ -180,7 +229,7 @@ const optionsOf = (item: any): Array<{ key: string; text: string }> => {
 const letters = (v: any) => String(v || '').replace(/[^A-H]/g, '').toUpperCase();
 
 const optionClass = (item: any, key: string) => {
-  const correct = letters(item.answer);
+  const correct = letters(item.answer || item.correct_answer);
   const user = letters(item.user_answer);
   if (correct.includes(key)) return 'opt correct';
   if (user.includes(key)) return 'opt wrong';
@@ -375,6 +424,45 @@ onBeforeUnmount(() => {
 .tag.expiring { color: #c41e3a; background: #fff2f0; }
 .err { font-size: 12px; color: #c41e3a; }
 .detail { margin-top: 12px; padding-top: 12px; border-top: 1px solid #f0f2f5; }
+.detail-loading { font-size: 12px; color: #8899aa; padding: 10px 0; }
+.detail-material {
+  margin-bottom: 12px;
+  border: 1px solid #e3eaf5;
+  border-radius: 10px;
+  background: #f7f9fd;
+  overflow: hidden;
+}
+.detail-material-head {
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1a2b5f;
+  background: #eef3fb;
+  border-bottom: 1px solid #e3eaf5;
+}
+.detail-material-body {
+  max-height: 38vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #3c4460;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.detail-material-body :deep(img) { max-width: 100%; height: auto; }
+.detail-stem { font-size: 14px; line-height: 1.75; color: #1f2540; margin-bottom: 10px; word-break: break-word; }
+.detail-stem :deep(img) { max-width: 100%; height: auto; display: block; margin: 8px auto; }
+.gap-note {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed #f0c36d;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .detail-row { font-size: 13px; color: #5a6488; line-height: 1.6; margin-bottom: 6px; }
 .detail-row b { color: #1a2b5f; }
 .detail-actions { display: flex; gap: 8px; margin-top: 8px; }

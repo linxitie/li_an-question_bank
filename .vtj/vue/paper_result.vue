@@ -68,18 +68,24 @@
               </span>
               <span class="review-score" v-if="d.score_obtained !== undefined">+{{ d.score_obtained }}分</span>
             </div>
+            <!-- 复合题材料：申论/资料分析等题组的「给定资料」必须随题展示 -->
+            <div v-if="d.group && d.group.content" class="review-material">
+              <div class="review-material-head">📖 {{ d.group.title || '题组材料' }}</div>
+              <div class="review-material-body" v-html="renderQuestionContent(d.group.content)"></div>
+            </div>
+
             <p class="review-stem" v-html="renderQuestionContent(d.question_content, { stripInlineOption: true })"></p>
 
             <!-- 选项回顾 -->
             <div class="review-options" v-if="d.options && d.options.length">
-              <div v-for="(opt, oidx) in d.options" :key="oidx"
+              <div v-for="(opt, oidx) in d.options" :key="(opt && opt.key) || oidx"
                 :class="['review-option', {
-                  'is-correct-answer': isCorrectAnswer(opt, d.correct_answer),
+                  'is-correct-answer': isCorrectAnswer(opt, oidx, d.correct_answer),
                   'is-user-wrong': isUserWrongAnswer(opt, oidx, d)
                 }]">
-                <span class="ro-marker">{{ String.fromCharCode(65 + oidx) }}.</span>
-                <span class="ro-text" v-html="renderQuestionContent(opt)"></span>
-                <span v-if="isCorrectAnswer(opt, d.correct_answer)" class="ro-tag correct-tag">✓ 正确答案</span>
+                <span class="ro-marker">{{ (opt && opt.key) || String.fromCharCode(65 + oidx) }}.</span>
+                <span class="ro-text" v-html="renderQuestionContent(optText(opt))"></span>
+                <span v-if="isCorrectAnswer(opt, oidx, d.correct_answer)" class="ro-tag correct-tag">✓ 正确答案</span>
                 <span v-if="isUserWrongAnswer(opt, oidx, d)" class="ro-tag wrong-tag">✗ 你的答案</span>
               </div>
             </div>
@@ -176,8 +182,16 @@ export default defineComponent({
     },
 
     // 解析选项（从question_content中提取，或使用detail数据）
+    optText(opt) {
+      if (opt == null) return '';
+      if (typeof opt === 'string') return opt;
+      return String(opt.value || opt.text || opt.content || '');
+    },
+    letters(value) {
+      return String(value || '').toUpperCase().replace(/[^A-Z]/g, '');
+    },
     parseOptions(detail) {
-      if (detail.options && Array.isArray(detail.options)) return detail.options;
+      if (detail.options && Array.isArray(detail.options)) return detail.options.map(this.optText);
       // 如果后端没返回options，从question_content提取
       var content = detail.question_content || '';
       var parts = content.split(/[A-H][.、．)）]/);
@@ -191,14 +205,13 @@ export default defineComponent({
       return [];
     },
 
-    isCorrectAnswer(opt, correctAnswer) {
-      if (!correctAnswer) return false;
-      // 选项文本包含正确答案字母标记
-      var label = opt.match(/^([A-H])/);
-      if (label && correctAnswer.indexOf(label[1]) >= 0) return true;
-      // 检查答案文本匹配（前5个字符）
-      var optText = opt.replace(/^[A-H][.、．)）]\s*/, '').trim();
-      return optText.length > 0 && correctAnswer.indexOf(optText.substring(0, 5)) >= 0;
+    isCorrectAnswer(opt, oidx, correctAnswer) {
+      var letters = this.letters(correctAnswer);
+      var key = (opt && opt.key ? String(opt.key) : String.fromCharCode(65 + oidx)).toUpperCase();
+      if (letters) return letters.indexOf(key) >= 0;
+      // 无字母答案时退化为文本比对（前 5 字）
+      var text = this.optText(opt).replace(/^[A-H][.、．)）]\s*/, '').trim();
+      return text.length > 0 && String(correctAnswer || '').indexOf(text.substring(0, 5)) >= 0;
     },
 
     isUserWrongAnswer(opt, oidx, detail) {
@@ -343,6 +356,10 @@ export default defineComponent({
 .review-stem :deep(img) { max-width: 100%; border-radius: 4px; }
 
 /* 选项回顾 */
+.review-material { margin: 12px 0; border: 1px solid #e4ebf5; border-radius: 8px; background: #f7faff; }
+.review-material-head { padding: 8px 12px; font-size: 13px; font-weight: 600; color: #1f3a68; border-bottom: 1px solid #e4ebf5; }
+.review-material-body { max-height: 320px; overflow-y: auto; padding: 10px 12px; font-size: 14px; line-height: 1.8; color: #334; white-space: pre-wrap; }
+.review-material-body :deep(img) { max-width: 100%; height: auto; }
 .review-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .review-option { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px solid #e8e8e8; border-radius: 6px; }
 .review-option.is-correct-answer { background: #f0f9eb; border-color: #67c23a; }

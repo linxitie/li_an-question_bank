@@ -84,7 +84,7 @@
             <span v-if="q.chopped" class="wq2-state cut">已斩题</span>
             <span v-else-if="q.status" :class="['wq2-state', q.status]">{{ q.statusText }}</span>
           </div>
-          <p class="wq2-stem">{{ toText(q.question_content || q.title) }}</p>
+          <p class="wq2-stem">{{ q.summary || toText(q.question_content || q.title) }}</p>
           <div v-if="tab !== 'zhanti'" class="wq2-answer-row">
             <span :class="['wq2-answer', isRight(q.user_answer, q.answer) ? 'right' : 'wrong']">
               我的答案：{{ q.user_answer || '未作答' }}
@@ -116,18 +116,19 @@
           <button class="wq2-x" @click="detail = null">×</button>
         </header>
         <div class="wq2-modal-body">
-          <div v-if="detail.material" class="wq2-material">
-            <div class="wq2-material-head">材料（{{ detail.material.length }} 字）</div>
-            <p>{{ toText(detail.material) }}</p>
+          <div v-if="detail.group && detail.group.content" class="wq2-material">
+            <div class="wq2-material-head">题组材料（{{ detail.group.content.length }} 字）</div>
+            <div class="wq2-rich" v-html="renderContent(detail.group.content)"></div>
           </div>
-          <p class="wq2-detail-stem">{{ toText(detail.question_content || detail.content) }}</p>
+          <div v-else-if="detail.group_id" class="wq2-gap-note">本题属于复合题，但题组材料缺失，当前仅显示小题题干。</div>
+          <div class="wq2-detail-stem wq2-rich" v-html="renderContent(detail.stem || detail.question_content || detail.content)"></div>
           <ul class="wq2-options">
             <li v-for="opt in detail.options || []" :key="opt.key || opt.value" :class="{
               correct: isCorrectOption(opt),
               chosen: isChosenOption(opt),
               wrong: isChosenOption(opt) && !isCorrectOption(opt)
             }">
-              <b>{{ opt.key || opt.option_key }}</b>. {{ toText(opt.value || opt.text || opt.content) }}
+              <b>{{ opt.key || opt.option_key }}</b>.<span class="wq2-opt-text" v-html="renderContent(opt.value || opt.text || opt.content)"></span>
               <span v-if="isCorrectOption(opt)" class="wq2-mark">正确答案</span>
               <span v-if="isChosenOption(opt)" class="wq2-mark mine">我的选择</span>
             </li>
@@ -139,8 +140,9 @@
           </div>
           <div v-if="detail.answer_analysis" class="wq2-analysis">
             <h4>解析</h4>
-            <p>{{ toText(detail.answer_analysis) }}</p>
+            <div class="wq2-rich" v-html="renderContent(detail.answer_analysis)"></div>
           </div>
+          <div v-else class="wq2-gap-note">本题暂无官方解析，建议回到考点复习要点后再看一次。</div>
         </div>
       </div>
     </div>
@@ -153,6 +155,7 @@ import { useRouter } from 'vue-router';
 import NavBar from '$vtj/vue/navbar.vue';
 import DueReviewCard from '@/components/review/DueReviewCard.vue';
 import MemoryCurve from '@/components/review/MemoryCurve.vue';
+import { renderQuestionContent } from '@/utils/questionRender';
 
 interface WrongItem {
   wrong_id: number;
@@ -220,6 +223,12 @@ const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize))
 function subjectLabel(id: number | string | undefined): string {
   const n = Number(id || 0);
   return n === 1 ? '行测' : n === 2 ? '申论' : n === 3 ? '公专' : '综合';
+}
+
+// 富文本统一走题库渲染器：保留图片/公式/换行，缺图时由守卫降级为占位
+function renderContent(html: any): string {
+  if (!html) return '';
+  return renderQuestionContent(String(html), { stripInlineOption: true });
 }
 
 function toText(html: any): string {
@@ -464,6 +473,18 @@ onMounted(() => {
 .wq2-modal-body { padding: 16px 18px; overflow-y: auto; }
 .wq2-material { background: #f8fafd; border: 1px solid #e8edf5; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; line-height: 1.7; max-height: 220px; overflow-y: auto; }
 .wq2-material-head { font-size: 12px; color: #8a93a8; margin-bottom: 4px; }
+.wq2-rich { line-height: 1.8; color: #33375a; word-break: break-word; }
+.wq2-rich :deep(img) { max-width: 100%; height: auto; display: block; margin: 10px auto; }
+.wq2-opt-text { margin-left: 4px; }
+.wq2-gap-note {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border: 1px dashed #f0c36d;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #b45309;
+  font-size: 13px;
+}
 .wq2-detail-stem { font-size: 14px; line-height: 1.8; color: #29324a; }
 .wq2-options { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
 .wq2-options li { border: 1px solid #e8edf5; border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.6; }

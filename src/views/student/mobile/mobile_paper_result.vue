@@ -64,7 +64,18 @@
               <b>第 {{ i + 1 }} 题</b>
               <span class="qtag">{{ d.is_correct ? '✓ 正确' : '✗ 错误' }}</span>
             </div>
+            <!-- 复合题材料：手机端也要能读到「给定资料」，否则小题无上下文 -->
+            <div v-if="d.group && d.group.content" class="qmaterial">
+              <div class="qmaterial__head">📖 {{ d.group.title || '题组材料' }}</div>
+              <div class="qmaterial__body" v-html="renderQuestionContent(d.group.content)" />
+            </div>
             <div class="qstem" v-html="renderQuestionContent(d.question_content || '')" />
+            <ul v-if="d.options && d.options.length" class="qopts">
+              <li v-for="(opt, oi) in d.options" :key="optKey(opt, oi)" :class="{ ok: isRight(opt, oi, d) }">
+                <b>{{ optKey(opt, oi) }}.</b>
+                <span v-html="renderQuestionContent(optText(opt))" />
+              </li>
+            </ul>
             <div class="qans">
               你的答案：<b>{{ d.student_answer || '未答' }}</b>
               <span class="dot">·</span>
@@ -94,8 +105,36 @@ import { useRoute, useRouter } from 'vue-router';
 import { buildExamSummary, type ExamSummary } from '@/utils/examSummary';
 import { renderQuestionContent } from '@/utils/questionRender';
 
+/** 选项可能是字符串，也可能是 {key,value} 对象（后端统一为后者）。 */
+function optText(opt: { key?: string; value?: string } | string | null | undefined): string {
+  if (opt == null) return '';
+  if (typeof opt === 'string') return opt;
+  return String(opt.value || '');
+}
+
+/** 选项字母：对象取 key，字符串按顺序生成 A/B/C/D。 */
+function optKey(opt: { key?: string } | string | null | undefined, index: number): string {
+  if (opt && typeof opt === 'object' && opt.key) return String(opt.key);
+  return String.fromCharCode(65 + index);
+}
+
+/** 正确答案按字母匹配；无字母时退化为文本前 5 字。 */
+function isRight(
+  opt: { key?: string; value?: string } | string,
+  index: number,
+  detail: ExamDetail,
+): boolean {
+  const letters = String(detail.correct_answer || '').toUpperCase().replace(/[^A-Z]/g, '');
+  const key = optKey(opt, index).toUpperCase();
+  return letters.includes(key);
+}
+
 interface ExamDetail {
   question_id?: number;
+  question_type?: string | null;
+  options?: Array<{ key?: string; value?: string } | string> | null;
+  group_id?: number | null;
+  group?: { id?: number; title?: string; type?: string; content?: string } | null;
   is_correct?: number | boolean;
   student_answer?: string | null;
   correct_answer?: string | null;
@@ -423,4 +462,13 @@ onMounted(loadResult);
   color: #4a5568;
   line-height: 1.55;
 }
+
+.qmaterial { margin: 8px 0; border: 1px solid #e4ebf5; border-radius: 8px; background: #f7faff; }
+.qmaterial__head { padding: 6px 10px; font-size: 12px; font-weight: 600; color: #1f3a68; border-bottom: 1px solid #e4ebf5; }
+.qmaterial__body { max-height: 40vh; overflow-y: auto; padding: 8px 10px; font-size: 13px; line-height: 1.8; color: #334; white-space: pre-wrap; }
+.qmaterial__body :deep(img) { max-width: 100%; height: auto; }
+.qopts { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.qopts li { display: flex; gap: 6px; padding: 6px 8px; border: 1px solid #e8eef7; border-radius: 6px; font-size: 13px; background: #fff; }
+.qopts li.ok { border-color: #67c23a; background: #f0f9eb; }
+.qopts li b { color: #1f3a68; }
 </style>

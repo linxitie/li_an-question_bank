@@ -607,13 +607,41 @@ async def get_exam_record_detail(
 
     question_dict = {q.question_id: q for q in questions}
 
+    # 复合题材料：结果页/错题回顾需要看到「给定资料」，否则只有小题题干。
+    # 只查一次 QuestionGroup，按 group_id 建 map，避免 N+1。
+    from app.models.models import QuestionGroup
+    from app.services.content_gaps import parse_options as _parse_options
+
+    from app.models.models import QuestionType as _QuestionType
+    type_map = {}
+    type_ids = sorted({q.type_id for q in questions if q and q.type_id})
+    if type_ids:
+        for tp in db.query(_QuestionType).filter(_QuestionType.type_id.in_(type_ids)).all():
+            type_map[tp.type_id] = tp.type_name
+
+    group_ids = sorted({q.group_id for q in questions if q and q.group_id})
+    group_map = {}
+    if group_ids:
+        for grp in db.query(QuestionGroup).filter(QuestionGroup.id.in_(group_ids)).all():
+            group_map[grp.id] = grp
+
     # 组装详细结果
     details = []
     for answer in answer_details:
         question = question_dict.get(answer.question_id)
+        group = group_map.get(question.group_id) if question and question.group_id else None
         detail = {
             "question_id": answer.question_id,
             "question_content": question.question_content if question else "",
+            "question_type": type_map.get(question.type_id) if question else None,
+            "options": _parse_options(question.options) if question else [],
+            "group_id": question.group_id if question else None,
+            "group": ({
+                "id": group.id,
+                "title": group.title,
+                "type": group.group_type,
+                "content": group.shared_content,
+            } if group else None),
             "student_answer": answer.student_answer,
             "correct_answer": question.answer if question and exam_record.is_completed else None,
             "is_correct": bool(answer.is_correct) if answer.is_correct is not None else None,

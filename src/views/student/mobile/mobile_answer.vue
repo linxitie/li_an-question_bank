@@ -22,6 +22,21 @@
       <div class="progress-bar-inner" :style="{ width: progressPercent + '%' }"></div>
     </div>
 
+    <!-- 交卷后就地汇总（原独立结果页已删除） -->
+    <div v-if="examSubmitted && examSummary" class="exam-summary">
+      <div class="exam-summary-main">
+        <b class="exam-score">{{ examSummary.score }}</b>
+        <span class="exam-score-max">/ {{ examSummary.max }} 分</span>
+        <span class="exam-rate">正确率 {{ examSummary.rate }}%</span>
+      </div>
+      <div class="exam-summary-sub">正确 {{ examSummary.correct }} · 错误 {{ examSummary.wrong }} · 用时 {{ examSummary.timeText }}</div>
+      <div class="exam-summary-actions">
+        <button class="sum-btn ghost" @click="continuePractice">继续练习</button>
+        <button class="sum-btn" @click="retakePaper">再来一组</button>
+        <button class="sum-btn ghost" @click="backToBank">返回题库</button>
+      </div>
+    </div>
+
     <!-- 答题卡面板 -->
     <div v-if="sheetOpen" class="sheet-mask" @click="sheetOpen = false">
       <div class="sheet-panel" @click.stop>
@@ -31,11 +46,16 @@
             v-for="(q, i) in questions"
             :key="i"
             class="sheet-cell"
-            :class="{ current: i === currentIndex, done: isAnsweredAt(i) }"
+            :class="{
+              current: i === currentIndex,
+              done: isAnsweredAt(i),
+              'cell-right': examSubmitted && detailOf(q) && detailOf(q).is_correct,
+              'cell-wrong': examSubmitted && detailOf(q) && !detailOf(q).is_correct
+            }"
             @click="jumpTo(i)"
           >{{ i + 1 }}</button>
         </div>
-        <div class="sheet-legend">蓝色为当前题，绿色为已作答</div>
+        <div class="sheet-legend">{{ examSubmitted ? '绿色=正确，红色=错误，红框=当前题' : '蓝色为当前题，绿色为已作答' }}</div>
       </div>
     </div>
 
@@ -102,13 +122,23 @@
         <div class="subjective-count">已写 {{ subjectiveWordCount }} 字</div>
       </div>
 
+      <!-- 交卷后：服务端判分结果就地展示 -->
+      <div v-if="examSubmitted && detailOf(current)" class="result" :class="{ correct: detailOf(current).is_correct }">
+        <div class="result-title">{{ detailOf(current).is_correct ? '✅ 回答正确' : '❌ 回答错误' }}</div>
+        <div class="result-answer">
+          你的答案：{{ detailOf(current).student_answer || '未作答' }}
+          <span v-if="!detailOf(current).is_correct">　正确答案：{{ detailOf(current).correct_answer || '—' }}</span>
+        </div>
+        <div class="result-analysis" v-html="renderQuestionContent(detailOf(current).answer_analysis || '暂无解析')"></div>
+      </div>
+
       <!-- 判分结果：仅在记背模式或全部答完后显示；主观题不自动判分 -->
-      <div v-if="showResult && !current.is_subjective" class="result" :class="{ correct: isCorrect }">
+      <div v-if="!examSubmitted && showResult && !current.is_subjective" class="result" :class="{ correct: isCorrect }">
         <div class="result-title">{{ isCorrect ? '✅ 回答正确' : '❌ 回答错误' }}</div>
         <div v-if="!isCorrect" class="result-answer">正确答案：{{ current.answer }}</div>
         <div class="result-analysis" v-html="renderQuestionContent(current.answer_analysis || '暂无解析')"></div>
       </div>
-      <div v-if="showResult && current.is_subjective" class="result result-subjective">
+      <div v-if="!examSubmitted && showResult && current.is_subjective" class="result result-subjective">
         <div class="result-title">📝 主观题已作答，等待人工评分</div>
       </div>
       <!-- 全部答完后的统一成绩汇总（练习模式本地判分；整卷考试由服务端评分，交卷后跳结果页） -->
@@ -120,18 +150,25 @@
 
     <!-- 连续作答 + 末尾统一交卷：取消逐题「提交答案」 -->
     <footer class="action-bar" v-if="questions.length">
-      <button
-        class="prev-btn"
-        :class="{ 'has-record': prevAnswered }"
-        @click="prevQuestion"
-        :disabled="currentIndex === 0"
-      ><span v-if="prevAnswered" class="prev-dot"></span>上一题</button>
-      <button class="next-btn" @click="nextQuestion" :disabled="currentIndex >= questions.length - 1">下一题</button>
-      <button
-        class="submit-btn"
-        @click="submitAll"
-        :disabled="isPaperMode ? submitting : !allFinished"
-      >{{ isPaperMode ? (submitting ? '交卷中…' : '交卷') : '交卷' }}</button>
+      <template v-if="examSubmitted">
+        <button class="prev-btn" @click="prevQuestion" :disabled="currentIndex === 0">上一题</button>
+        <button class="next-btn" @click="nextQuestion" :disabled="currentIndex >= questions.length - 1">下一题</button>
+        <button class="submit-btn" @click="backToBank">返回题库</button>
+      </template>
+      <template v-else>
+        <button
+          class="prev-btn"
+          :class="{ 'has-record': prevAnswered }"
+          @click="prevQuestion"
+          :disabled="currentIndex === 0"
+        ><span v-if="prevAnswered" class="prev-dot"></span>上一题</button>
+        <button class="next-btn" @click="nextQuestion" :disabled="currentIndex >= questions.length - 1">下一题</button>
+        <button
+          class="submit-btn"
+          @click="submitAll"
+          :disabled="isPaperMode ? submitting : !allFinished"
+        >{{ isPaperMode ? (submitting ? '交卷中…' : '交卷') : '交卷' }}</button>
+      </template>
     </footer>
   </div>
 </template>
@@ -155,6 +192,9 @@ const isPaperMode = computed(() => paperId.value > 0);
 const paperInfo = ref<any>(null);   // { paper_name, duration, total_score, question_count }
 const recordId = ref(0);            // 开考返回的 exam_record.record_id
 const submitting = ref(false);
+const examSubmitted = ref(false);
+const examSummary = ref<any>(null);
+const resultMap = ref<Record<number, any>>({});
 // 剩余秒数：来自 `GET /records/{id}/resume`（后端按 start_time + duration 算），null=不限时
 const remainingSeconds = ref<number | null>(null);
 let timerId: number | null = null;
@@ -377,6 +417,7 @@ const gradeSelection = (selected: number[]) =>
 // 连续作答：选中即记录，无需再点「提交答案」。
 // 记背模式在这一刻即可显示答案解析 —— showResult 是派生值，无需额外状态。
 const toggleOption = (idx: number) => {
+  if (examSubmitted.value) return;
   const prev = answersRecord.value[currentIndex.value]?.selected ?? [];
   let next: number[];
   if (isMulti.value) {
@@ -759,9 +800,48 @@ watch(
   { deep: true }
 );
 
+const detailOf = (q: any) => {
+  const id = Number(q && q.question_id);
+  return id ? resultMap.value[id] : null;
+};
+
 // ===== 整卷考试：交卷 =====
 // 客观题**每题都提交**（未作答传空串）：PC 答题卡就是这个行为，
 // 这样 `exam_answer_detail` 条数 = 卷题数，结果页「正确/错误 0 / N 题」的分母才对。
+const loadExamResultInline = async () => {
+  try {
+    const auth = (window as any).__VTJ_AUTH__;
+    const res = await auth.apiFetch(`/api/exams/records/${recordId.value}`);
+    const body = await res.json().catch(() => ({}));
+    const list = Array.isArray(body.details) ? body.details : [];
+    const map: Record<number, any> = {};
+    list.forEach((d: any) => { if (d && d.question_id != null) map[Number(d.question_id)] = d; });
+    resultMap.value = map;
+    const correct = list.filter((d: any) => Boolean(d.is_correct)).length;
+    const wrong = list.length - correct;
+    const total = Number(body.question_total) || list.length || questions.value.length;
+    const seconds = Number(body.duration_used) || 0;
+    const mm = Math.floor(seconds / 60);
+    const ss = seconds % 60;
+    examSummary.value = {
+      score: Number(body.total_score) || 0,
+      max: Number(body.max_score) || 0,
+      correct,
+      wrong,
+      rate: total ? Math.round((correct * 100) / total) : 0,
+      timeText: mm + '分' + String(ss).padStart(2, '0') + '秒'
+    };
+    examSubmitted.value = true;
+  } catch (e) {
+    console.error('交卷后加载结果失败:', e);
+    window.alert('交卷已成功，但成绩加载失败，请返回题库后从练习记录查看');
+  }
+};
+
+const continuePractice = () => router.push('/mobile/practice');
+const retakePaper = () => router.push('/mobile/student-papers');
+const backToBank = () => router.push('/mobile/practice');
+
 const submitPaperExam = async (opts: { auto?: boolean } = {}) => {
   if (submitting.value) return;
   if (!opts.auto) {
@@ -807,7 +887,7 @@ const submitPaperExam = async (opts: { auto?: boolean } = {}) => {
     // 以前这里跳 `/paper-result`（PC 版式，手机上元素挤）；数据与口径复用同一接口
     // 与 `buildExamSummary`，所以两端分数/正确率不会打架。
     stopTimer();
-    router.replace(`/mobile/paper-result?record_id=${recordId.value}&paper_id=${paperId.value}`);
+    await loadExamResultInline();
   } catch (e) {
     console.error('交卷失败:', e);
     window.alert('网络异常，交卷未成功，请重试');
@@ -1264,4 +1344,26 @@ onUnmounted(() => {
 .prev-btn:disabled {
   opacity: 0.5;
 }
+
+/* ===== 交卷后就地汇总 ===== */
+.exam-summary {
+  margin: 10px 12px 0;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #e3eaf5;
+  border-radius: 12px;
+}
+.exam-summary-main { display: flex; align-items: baseline; gap: 6px; }
+.exam-score { font-size: 26px; color: #c8161e; line-height: 1; }
+.exam-score-max { font-size: 12px; color: #7a889c; }
+.exam-rate { margin-left: auto; font-size: 11px; color: #41526b; }
+.exam-summary-sub { margin-top: 6px; font-size: 11px; color: #7a889c; }
+.exam-summary-actions { display: flex; gap: 8px; margin-top: 10px; }
+.sum-btn {
+  flex: 1; height: 32px; border: none; border-radius: 9px;
+  background: #1a365d; color: #fff; font-size: 12px; font-weight: 600;
+}
+.sum-btn.ghost { background: #fff; color: #1a365d; border: 1px solid #cfd9e8; }
+.sheet-cell.cell-right { background: #e8f5e9; border-color: #a5d6a7; color: #15803d; }
+.sheet-cell.cell-wrong { background: #fdeaea; border-color: #f3b4b4; color: #c8161e; }
 </style>

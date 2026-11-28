@@ -10,6 +10,21 @@
       <div class="nav-right"></div>
     </header>
 
+    <!-- 顶层 6 模块：纯文字边界卡，横滑；不使用图标，避免占空间 -->
+    <section class="module-strip">
+      <div class="module-scroll">
+        <button
+          v-for="m in topModules"
+          :key="m.key"
+          class="module-card"
+          @click="onTopModule(m)"
+        >
+          <span class="module-name">{{ m.name }}</span>
+          <span class="module-meta">{{ m.meta }}</span>
+        </button>
+      </div>
+    </section>
+
     <!-- 三科目 Tab（图标 + 文字 + 进度） -->
     <section class="subject-tabs">
       <div
@@ -90,10 +105,11 @@
         </button>
         <template v-for="l2 in knowledgePoints" :key="l2.point_id">
           <div class="kp-item" v-if="(l2.total_questions || 0) > 0">
-            <div class="kp-row" @click="toggleL2(l2.point_id)">
+            <div class="kp-row" @click="handleL2Click(l2)">
               <span class="kp-name">{{ l2.point_name }}</span>
               <span class="kp-stat">{{ l2.done_count || 0 }}/{{ l2.total_questions || 0 }} · {{ l2.accuracy ?? 0 }}%</span>
-              <XIcon :icon="isL2Expanded(l2.point_id) ? ArrowDown : ArrowRight" :size="14" color="#8899aa"></XIcon>
+              <span v-if="!l2.children || !l2.children.length" class="direct-badge">直接练习</span>
+              <XIcon v-else :icon="isL2Expanded(l2.point_id) ? ArrowDown : ArrowRight" :size="14" color="#8899aa"></XIcon>
             </div>
             <div class="progress-bar">
               <div
@@ -108,7 +124,6 @@
                   <span class="l3-stat">{{ l3.done_count || 0 }}/{{ l3.total_questions || 0 }}</span>
                 </div>
               </template>
-              <div class="empty-l3" v-if="!l2.children || !l2.children.length">暂无下级考点</div>
             </div>
           </div>
         </template>
@@ -118,23 +133,6 @@
         </div>
       </div>
 
-      <!-- 更多练题资源
-           决策 D2：底栏已移除「题库」tab，原题库页顶部的历年试卷 / 智能组卷 /
-           错题本等入口在此下沉，保证移除底栏后功能不丢失。 -->
-      <section class="more-resources">
-        <h4 class="more-title">更多练题资源</h4>
-        <div class="more-grid">
-          <div
-            v-for="item in moreResources"
-            :key="item.path"
-            class="more-item"
-            @click="goResource(item.path)"
-          >
-            <XIcon :icon="item.icon" :size="20" color="#1A365D"></XIcon>
-            <span class="more-name">{{ item.name }}</span>
-          </div>
-        </div>
-      </section>
     </main>
 
     <!-- 练习模式 Bottom Sheet -->
@@ -193,9 +191,7 @@ import {
   Trophy,
   Lightning,
   CircleCheck,
-  Warning,
-  Reading,
-  Document
+  Warning
 } from '@vtj/icons';
 import { useProvider } from '@vtj/renderer';
 
@@ -434,19 +430,40 @@ export default defineComponent({
       }
     }
 
-    // ===== 更多练题资源 =====
-    // 决策 D2：底栏已移除「题库」tab，原题库页顶部的历年试卷 / 智能组卷 /
-    // 错题本 / 备考资料入口在此下沉，确保移除底栏后功能不丢失。
-    // 说明：历年试卷原先仅能从题库页进入，移除该 tab 后会成为孤链，故必须在此补齐。
-    // 「更多练题资源」仅保留与题库页不重复的入口。
-    // 历年试卷 / 智能组卷 / 错题本 统一由「题库练习」页承载，避免两处重复入口。
-    const moreResources = [
-      { name: '题库总览', path: '/mobile/question-bank', icon: Reading },
-      { name: '备考资料', path: '/mobile/materials', icon: Document }
+    // ===== 顶层 6 模块（无图标，纯文字边界卡）=====
+    const topModules = [
+      { key: 'quick', name: '快速练习', meta: '按考点刷', path: '' },
+      { key: 'papers', name: '历年试卷', meta: '129 套', path: '/mobile/student-papers' },
+      { key: 'smart', name: '智能组卷', meta: 'AI 组卷', path: '/smart-exam' },
+      { key: 'plan', name: '学习计划', meta: '今日任务', path: '/mobile/study-plan' },
+      { key: 'ai', name: '联考小智', meta: 'AI 答疑', path: '/mobile/ai-assistant' },
+      { key: 'mock', name: '模拟考试', meta: '即将上线', path: '' }
     ];
 
-    function goResource(path: string) {
-      router.push(path);
+    function onTopModule(m) {
+      if (m.key === 'quick') {
+        const el = document.querySelector('.subject-tabs');
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (m.key === 'mock') {
+        ElMessage.info('模拟考试正在开发中，敬请期待');
+        return;
+      }
+      if (m.path) router.push(m.path);
+    }
+
+    function handleL2Click(l2) {
+      const hasChildren = Array.isArray(l2.children) && l2.children.length > 0;
+      if (hasChildren) {
+        toggleL2(l2.point_id);
+        return;
+      }
+      if ((l2.total_questions || 0) > 0) {
+        openModeSheet(l2);
+      } else {
+        ElMessage.info('该知识点暂无题目，换一个试试');
+      }
     }
 
     // ===== 三端实时同步：题目导入后刷新当前科目统计 =====
@@ -535,10 +552,9 @@ export default defineComponent({
       Lightning,
       CircleCheck,
       Warning,
-      Reading,
-      Document,
-      moreResources,
-      goResource,
+      topModules,
+      onTopModule,
+      handleL2Click,
     };
   },
 });
@@ -1048,5 +1064,56 @@ export default defineComponent({
   .subject-tabs {
     padding: 10px;
   }
+}
+
+/* ===== v12.1 顶层 6 模块：纯文字边界卡 ===== */
+.module-strip {
+  flex-shrink: 0;
+  background: #fff;
+  border-bottom: 1px solid #f0f2f5;
+  padding: 10px 12px;
+}
+.module-scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.module-card {
+  flex: none;
+  min-width: 96px;
+  height: 56px;
+  padding: 8px 10px;
+  border: 1px solid #cfdaea;
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.module-card:active { background: #f5f8fd; }
+.module-name {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a365d;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.module-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 9px;
+  color: #8b99ad;
+  white-space: nowrap;
+}
+.direct-badge {
+  flex: none;
+  font-size: 10px;
+  color: #1d4ed8;
+  background: #eef4ff;
+  border: 1px solid #c9d9f8;
+  border-radius: 999px;
+  padding: 2px 7px;
+  margin-left: 4px;
 }
 </style>
