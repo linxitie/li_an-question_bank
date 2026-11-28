@@ -204,13 +204,22 @@ class AnswerIngestError(ValueError):
 
 # ------------------------------------------------------------------ 读文件
 def pdf_text_layer_empty(abs_path: str, *, sample: int = 3) -> bool:
-    """前 `sample` 页都没有非空白字符 → 判定为扫描件（P4，2026-11-13）。
+    """扫描件判定（P4，2026-11-13；D15 2026-11-28 修）。
 
     为什么要单独一个函数：路由需要**在解析之前**决定"走同步还是异步"，
     而 `read_text_of()` 是重量级操作（扫描件会直接触发 OCR，几分钟）。
-    这个探测只看前几页文字层，毫秒级，且与 `read_text_of` 的判据一致
-    （那边是"整份 0 字"，这边是"前 N 页 0 字"，只会更保守）。
+
+    D15：原来只判"前 N 页有没有**一个**非空白字符"。实测 2022-7-10 那份答案 PDF
+    每页只有水印 `淘宝搜【和诗教育`（48 页共 299 字 ≈ 6 字/页），于是被判"有文字层"
+    → 不 OCR → `_extract_items` 得到 **0 条答案**（上传会报"没识别出任何题号"）。
+    现在与 `ocr_service.needs_ocr` **同一口径**：按"每页字符密度 < 40"判定扫描件。
     """
+    try:
+        from ..ocr_service import needs_ocr
+
+        return bool(needs_ocr(abs_path))
+    except Exception:                              # noqa: BLE001  回退到旧的"前 N 页"判据
+        pass
     try:
         import pymupdf
     except ImportError:                            # pragma: no cover
@@ -251,9 +260,12 @@ def read_text_of(abs_path: str, ext: str, *, meta: Optional[dict] = None,
             text = "\n".join((doc[i].get_text() or "") for i in range(doc.page_count))
         finally:
             doc.close()
-        if text.strip():
+        # D15（2026-11-28）：不能只看"有没有字"——扫描件上常带水印文字层（如 `淘宝搜【和诗教育`），
+        #   48 页只有 299 字，会被当成"文字版"直接返回 → 后面 `_extract_items` 得到 0 条答案。
+        #   判据改成 `pdf_text_layer_empty`（= 每页字符密度 < 40），命中就转 OCR。
+        if text.strip() and not pdf_text_layer_empty(abs_path):
             return text
-        # 文字层为空 = 扫描图片版 → OCR sidecar（P1，2026-11-12 批准）
+        # 文字层为空/几乎为空 = 扫描图片版 → OCR sidecar（P1，2026-11-12 批准）
         return _read_scanned_pdf(abs_path, meta, progress=progress)
     if ext == "docx":
         try:
