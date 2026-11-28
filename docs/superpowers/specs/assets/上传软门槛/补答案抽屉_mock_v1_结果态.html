@@ -1,0 +1,195 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>补答案抽屉 · 布局 mock v1</title>
+<style>
+  :root { --navy:#152C4E; --navy2:#1E3A61; --red:#D7263D; --line:#E5E9F0; --ink:#1B2430;
+          --muted:#6B7A90; --warn:#F59E0B; --ok:#12A150; --bg:#F5F7FB; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  .page { padding:22px 26px; }
+  h1 { font-size:17px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:12.5px; margin-bottom:18px; }
+  h2 { font-size:13.5px; color:var(--navy); margin:22px 0 10px; }
+  .row { display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap; }
+
+  /* ---------- 卡片 ---------- */
+  .cards { display:flex; gap:14px; flex-wrap:wrap; }
+  .card { width:246px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 13px;
+          box-shadow:0 2px 10px rgba(21,44,78,.05); }
+  .tags { display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap; }
+  .tag { font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:#FAFBFD; }
+  .tag.warn { color:#8A5A00; border-color:#F7D68A; background:#FFF7E6; }
+  .tag.ok { color:#0B7A3B; border-color:#A8E3C1; background:#EAF9F0; }
+  .title { font-weight:700; font-size:13.5px; line-height:1.45; min-height:40px; }
+  .meta { color:var(--muted); font-size:12px; margin:6px 0 10px; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  button { font:12px/1 inherit; padding:7px 10px; border-radius:8px; border:1px solid var(--line);
+           background:#fff; color:var(--navy); cursor:pointer; }
+  button.primary { background:var(--red); border-color:var(--red); color:#fff; font-weight:700; }
+  button.ghost { color:var(--muted); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.ghost-warn { color:#8A5A00; border-color:#F7D68A; background:#FFF7E6; }
+
+  /* ---------- 抽屉 ---------- */
+  .drawer { width:560px; background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden;
+            box-shadow:0 14px 40px rgba(21,44,78,.16); }
+  .d-head { display:flex; justify-content:space-between; align-items:flex-start; padding:14px 16px;
+            border-bottom:1px solid var(--line); background:#FBFCFE; }
+  .d-head .t { font-weight:700; }
+  .d-head .x { color:var(--muted); cursor:pointer; }
+  .d-body { padding:14px 16px; display:grid; gap:14px; }
+  .gapbar { background:#FFF7E6; border:1px solid #F7D68A; color:#8A5A00; border-radius:9px;
+            padding:8px 10px; font-size:12.5px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chip { background:#fff; border:1px solid #F0C97A; border-radius:999px; padding:0 7px; font-size:11.5px; }
+  .step { border:1px solid var(--line); border-radius:10px; }
+  .step > .h { display:flex; gap:8px; align-items:center; padding:9px 11px; border-bottom:1px solid var(--line);
+               background:#FBFCFE; font-weight:700; font-size:12.5px; color:var(--navy); }
+  .step > .b { padding:11px; }
+  .drop { border:1.5px dashed #C9D4E5; border-radius:10px; padding:16px; text-align:center; color:var(--muted); font-size:12.5px; }
+  .drop b { color:var(--navy); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th,td { border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; background:#FBFCFE; }
+  select,input[type=text] { font:12.5px/1.4 inherit; padding:5px 7px; border:1px solid var(--line); border-radius:7px; width:100%; }
+  .st-pending { color:#8A5A00; } .st-conflict { color:var(--red); font-weight:700; } .st-ok { color:var(--ok); }
+  .d-foot { display:flex; justify-content:space-between; align-items:center; padding:12px 16px;
+            border-top:1px solid var(--line); background:#FBFCFE; }
+  .hint { color:var(--muted); font-size:12px; }
+  .switch { display:flex; gap:8px; align-items:center; font-size:12.5px; }
+  .mockbar { position:fixed; right:16px; bottom:14px; background:var(--navy); color:#fff; font-size:12px;
+             padding:6px 10px; border-radius:999px; opacity:.85; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>补答案抽屉 · 布局 mock v1</h1>
+  <div class="sub">方案 B（软门槛）：上传缺答案的卷 → 建卷但不可开考 → 点「补答案」补齐 → 自动放行。以下为真实尺寸排版。</div>
+
+  <h2>1. 学生端「我的专属资料」卡片三态</h2>
+  <div style="background:#EAF9F0;border:1px solid #A8E3C1;color:#0B7A3B;border-radius:10px;padding:9px 12px;margin-bottom:12px;font-size:12.5px">
+    ✅ 已补齐 1 题并放行 —— 这套卷现在可以进入考试（toast 自动消失，卡片转为绿色「可开考」）
+  </div>
+  <div class="cards">
+    <div class="card">
+      <div class="tags"><span class="tag">试卷</span><span class="tag">私有</span><span class="tag ok">可开考</span></div>
+      <div class="title">2022年公安院校人民警察招录考试试题</div>
+      <div class="meta">共 1 份原件 · 100 题</div>
+      <div class="btns"><button>打开</button><button class="primary">进入考试</button><button>预览</button><button>删除</button></div>
+    </div>
+    <div class="card">
+      <div class="tags"><span class="tag">试卷</span><span class="tag">私有</span><span class="tag ok">可开考</span></div>
+      <div class="title">2023年1月7日国家公务员考试《公安专业科目》试题</div>
+      <div class="meta">共 1 份原件 · 70 题（已补齐）</div>
+      <div class="btns">
+        <button>打开</button>
+        <button class="primary">进入考试</button>
+        <button>补答案</button>
+        <button>预览</button><button>删除</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="tags"><span class="tag">试卷</span><span class="tag">私有</span><span class="tag">未发布</span></div>
+      <div class="title">2019年深圳市公安局第四批公开招聘…真题</div>
+      <div class="meta">共 1 份原件 · 0 题（题本未拆出）</div>
+      <div class="btns"><button>打开</button><button disabled>进入考试</button><button class="ghost-warn">去导题</button><button>删除</button></div>
+    </div>
+  </div>
+
+  <h2>2. 「补答案」抽屉（宽 560）</h2>
+  <div class="row">
+    <div class="drawer">
+      <div class="d-head">
+        <div>
+          <div class="t">补答案</div>
+          <div class="hint">2023年1月7日国家公务员考试《公安专业科目》 · 当前 69 / 70 题</div>
+        </div>
+        <div class="x">✕</div>
+      </div>
+
+      <div class="d-body">
+        <div class="gapbar">
+          <span>缺 1 题：</span>
+          <span class="chip">第 43 题 · 没找到答案</span>
+          <span class="hint">（原答案文件里写的是「题目缺失」，可手动补）</span>
+        </div>
+
+        <div class="step">
+          <div class="h">① 上传答案文件 <span class="hint">docx / pdf / 扫描件（自动 OCR）</span></div>
+          <div class="b">
+            <div class="drop">
+              点击选择，或把文件拖到这里 · <b>单文件 ≤ 20MB（PDF ≤ 60MB）</b><br />
+              支持：整段答案表「1-5 ABACD」/ 逐题「43.A」/ 解析体「故正确答案为A」
+            </div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="h">② 逐题核对 <span class="hint">只列需要人看的（缺号 / 冲突 / 低置信）</span></div>
+          <div class="b">
+            <table>
+              <thead><tr><th style="width:64px">题号</th><th style="width:96px">答案</th><th>解析（可编辑）</th><th style="width:76px">状态</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td>43</td>
+                  <td><select><option>A</option><option>B</option><option>C</option><option>D</option></select></td>
+                  <td><input type="text" value="本题考查…（可留空）" /></td>
+                  <td class="st-pending">待确认</td>
+                </tr>
+                <tr>
+                  <td>41</td>
+                  <td><select><option>B</option><option selected>C</option></select></td>
+                  <td><input type="text" value="与卷内已有答案冲突，请人工确认" /></td>
+                  <td class="st-conflict">冲突</td>
+                </tr>
+                <tr>
+                  <td colspan="4" class="hint">另有 66 题已识别且无冲突，无需处理 · <a href="#">展开查看</a></td>
+                </tr>
+              </tbody>
+            </table>
+            <div style="margin-top:9px"><button>＋ 手动加一行（题号 + 答案）</button></div>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="h">③ 确认</div>
+          <div class="b">
+            <label class="switch"><input type="checkbox" checked /> 同时把缺的题补建进卷（append_missing）</label>
+            <div class="hint" style="margin-top:6px">补齐后这套卷会**自动**转为可开考，卡片变成绿色「可开考」。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-foot">
+        <span class="hint" style="color:#0B7A3B;font-weight:700">✓ 缺口已清零，卷已放行</span>
+        <span style="display:flex;gap:8px">
+          <button>取消</button>
+          <button class="primary">完成</button>
+        </span>
+      </div>
+    </div>
+
+    <div style="max-width:330px">
+      <h2 style="margin-top:0">交互要点</h2>
+      <ol class="hint" style="padding-left:18px;line-height:1.9">
+        <li><b>只列要人看的行</b>：完整且无冲突的题直接折叠，避免 70 行表格劝退。</li>
+        <li><b>「写入并校验」是二次确认</b>：写完立刻回查缺口；0 → 关抽屉 + 卡片转绿 + toast「已放行，可以进入考试」；&gt;0 → 抽屉不关，缺口行标红并滚到第一行。</li>
+        <li><b>手动加一行</b>：给"原答案就写着题目缺失"的卷留唯一可行入口。</li>
+        <li><b>扫描件</b>：先显示「OCR 识别中 12/24 页」进度，识别完自动进 ②，不阻塞。</li>
+        <li><b>append_missing 默认勾选</b>：缺题时若不勾，题量不会补齐，卷仍然开不了。</li>
+      </ol>
+      <h2>空/异常态</h2>
+      <div class="hint" style="line-height:1.9">
+        · 解析出 0 条 → 红条提示支持的三种写法，② 区保留手动录入<br />
+        · 卷里 0 题 → 灰条「先导题再补答案」+「去导题」<br />
+        · 超限 → 拖拽区红框 + 尺寸提示<br />
+        · 权限/已下架 → 「这张卷不存在或你没有权限」
+      </div>
+    </div>
+  </div>
+</div>
+<div class="mockbar">静态布局 mock · 非可运行页面</div>
+</body>
+</html>
+
