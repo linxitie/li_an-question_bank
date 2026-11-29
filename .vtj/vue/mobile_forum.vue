@@ -175,17 +175,17 @@
 
 <script lang="ts">
 // @ts-nocheck
-import { defineComponent, ref, computed, onMounted, nextTick } from 'vue';
+import { defineComponent, ref, computed, onMounted, nextTick, watch, h } from 'vue';
 import { useRouter } from 'vue-router';
 import { XIcon } from '@vtj/ui';
 import MobileTabBar from '@/components/mobile/MobileTabBar.vue';
+import { mountFeedbackUploader } from '@/utils/feedbackUploader';
 import {
   ArrowLeft,
   Plus,
   User,
   View,
   ChatDotRound,
-  Star,
   MoreFilled,
   HomeFilled,
   Reading,
@@ -201,6 +201,24 @@ import {
   fetchMyForumLikes
 } from '@/modules/community/api';
 import { titleColorValue } from '@/components/forum/titleColors';
+
+// 2026-11-16：收藏图标统一用「实心五角星」。模板里:icon="Star"不变，
+// 这里用脚本内组件替换掉 @vtj/icons 的空心 Star，遵守 R3（不改 .vtj 模板）。
+const SolidStar = {
+  name: 'SolidStar',
+  render() {
+    return h(
+      'svg',
+      { viewBox: '0 0 1024 1024', width: '1em', height: '1em', fill: 'currentColor' },
+      [
+        h('path', {
+          d: 'M512 64 L612.5 373.7 L938 373.6 L674.6 564.9 L775.3 874.4 L512 683 L248.7 874.4 L349.4 564.9 L86 373.6 L411.5 373.7 Z'
+        })
+      ]
+    );
+  }
+};
+
 import ForumContent from '@/components/forum/ForumContent.vue';
 import UserBadge from '@/components/forum/UserBadge.vue';
 import AttachmentList from '@/components/forum/AttachmentList.vue';
@@ -230,6 +248,22 @@ export default defineComponent({
     const feedbackText = ref('');
     const feedbackAnonymous = ref(false);
     const feedbackSubmitting = ref(false);
+    // 2026-11-23：反馈支持图片/视频（控件注入，不改模板）
+    const feedbackAttachments = ref<any[]>([]);
+    let feedbackUploaderUnmount: (() => void) | null = null;
+    const unmountFeedbackUploader = () => {
+      if (feedbackUploaderUnmount) { feedbackUploaderUnmount(); feedbackUploaderUnmount = null; }
+    };
+    watch(showFeedback, (visible) => {
+      if (!visible) { unmountFeedbackUploader(); return; }
+      feedbackAttachments.value = [];
+      nextTick(() => {
+        const card = document.querySelector('.m-fb-card') as HTMLElement | null;
+        if (card) {
+          feedbackUploaderUnmount = mountFeedbackUploader(card, (items) => { feedbackAttachments.value = items; });
+        }
+      });
+    });
     // key 必须与后端 forum_post.share_type 枚举一致
     // 2026-10-31：取消原分类，改为 全部 / 今日热门 / 我的帖子
     const tabs = ref([
@@ -467,12 +501,14 @@ export default defineComponent({
             content,
             category: '其他',
             source: 'mobile_forum',
-            is_anonymous: feedbackAnonymous.value ? 1 : 0
+            is_anonymous: feedbackAnonymous.value ? 1 : 0,
+            attachments: feedbackAttachments.value
           })
         });
         const data = await res.json();
         if (res.ok) {
           showFeedback.value = false;
+          unmountFeedbackUploader();
           feedbackText.value = '';
           feedbackAnonymous.value = false;
           alert('反馈已提交：' + (data.ticket_no || ''));
@@ -530,7 +566,7 @@ export default defineComponent({
       User,
       View,
       ChatDotRound,
-      Star,
+      Star: SolidStar,
       MoreFilled,
       HomeFilled,
       Reading,

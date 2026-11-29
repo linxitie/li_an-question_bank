@@ -60,7 +60,22 @@ def test_page_route_count():
     #            （/student/exam-report 学生考试情况看板、/teacher/materials 教师端资料库、
     #             /teacher/publish 教师端发布页）。前两次提交只加路由未同步两处门禁，
     #             本次一并补齐（与 verify-modularization-constraints.mjs 的 145 同步）
-    assert len(_pages()) == 145
+    # ------------------------------------------------------------------
+    # 142 -> 146（origin/main，2026-11-17 合并两条工作线，实测 parse_route_records 计数）：
+    #   远端三端登录 P2/P3/P4 带来 8 条教师设备端只读页（/tablet|/mobile 的 teacher
+    #   home / questions / papers / scores，组件双端复用，守 R12）→ 134 + 8 = 142；
+    #   本线 v9 再补 4 条真实页面（/practice-center、/teacher/point-review、
+    #   /teacher/content-repair、/inbox）→ 146。
+    # 146 -> 144（v12.1 手机端重构）：
+    #   /mobile/question-bank 改 redirect（-1 组件路由）、/mobile/calendar 删除（-1）、
+    #   /mobile/paper-result 删除（-1，交卷改就地解析），新增 /mobile/tasks（+1）→ 144。
+    # ------------------------------------------------------------------
+    # 2026-11-29 两条工作线合并（merge origin/main）后实测为 **147**：
+    #   共同底座 134 + 教师端 8 = 142 + v9 的 4 = 146 + 本线 3（exam-report /
+    #   teacher/materials / teacher/publish）= 149 − v12.1 的 2（calendar、paper-result
+    #   各少 1 条组件路由；question-bank 改 redirect 与新增 tasks 相互抵消）→ 147。
+    #   与 scripts/verify-modularization-constraints.mjs 的 147 同步，改一处必须改两处。
+    assert len(_pages()) == 147
 
 
 def test_whitelist_has_no_roles():

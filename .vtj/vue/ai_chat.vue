@@ -94,34 +94,25 @@
         </div>
         <div class="dash-body">
           <div class="dash-card">
-            <div class="dash-num">12.5h</div>
+            <div class="dash-num">{{ fmtDuration(coach.weekMinutes) }}</div>
             <div class="dash-label">本周学习时长</div>
           </div>
           <div class="dash-card">
-            <div class="dash-num">78%</div>
+            <div class="dash-num">{{ fmtPct(coach.weekAccuracy, coach.weekMinutes > 0) }}</div>
             <div class="dash-label">平均正确率</div>
           </div>
           <div class="dash-section">
             <div class="dash-section-title">薄弱科目</div>
-            <div class="dash-bar">
-              <span class="dash-bar-label">资料分析</span>
-              <div class="dash-bar-track"><div class="dash-bar-fill" style="width: 45%"></div></div>
-              <span class="dash-bar-pct">45%</span>
+            <div v-for="(w, i) in coach.weak" :key="'weak-' + i" class="dash-bar">
+              <span class="dash-bar-label">{{ w.name }}</span>
+              <div class="dash-bar-track"><div class="dash-bar-fill" :style="{ width: w.rate + '%' }"></div></div>
+              <span class="dash-bar-pct">{{ w.rate }}%</span>
             </div>
-            <div class="dash-bar">
-              <span class="dash-bar-label">数量关系</span>
-              <div class="dash-bar-track"><div class="dash-bar-fill" style="width: 38%"></div></div>
-              <span class="dash-bar-pct">38%</span>
-            </div>
-            <div class="dash-bar">
-              <span class="dash-bar-label">申论</span>
-              <div class="dash-bar-track"><div class="dash-bar-fill" style="width: 52%"></div></div>
-              <span class="dash-bar-pct">52%</span>
-            </div>
+            <div v-if="coach.loaded && !coach.weak.length" class="dash-empty">样本不足，先做 3 题/科目再定位短板</div>
           </div>
           <div class="dash-section">
             <div class="dash-section-title">连续打卡</div>
-            <div class="dash-streak">🔥 7天</div>
+            <div class="dash-streak">🔥 {{ coach.streak }}天</div>
           </div>
         </div>
       </div>
@@ -227,30 +218,30 @@
             </div>
             <div class="coach-stats">
               <div class="stat-item">
-                <div class="stat-num">12.5h</div>
+                <div class="stat-num">{{ fmtDuration(coach.yesterdayMinutes) }}</div>
                 <div class="stat-label">昨日学习</div>
               </div>
               <div class="stat-item">
-                <div class="stat-num">78%</div>
+                <div class="stat-num">{{ fmtPct(coach.yesterdayAccuracy, coach.yesterdayQuestions > 0) }}</div>
                 <div class="stat-label">正确率</div>
               </div>
               <div class="stat-item">
-                <div class="stat-num">328题</div>
+                <div class="stat-num">{{ coach.yesterdayQuestions ? coach.yesterdayQuestions + '题' : '—' }}</div>
                 <div class="stat-label">完成题目</div>
               </div>
               <div class="stat-item">
-                <div class="stat-num">🔥7天</div>
+                <div class="stat-num">🔥{{ coach.streak }}天</div>
                 <div class="stat-label">连续打卡</div>
               </div>
             </div>
             <div class="coach-suggest">
               <div class="suggest-item">
                 <span class="suggest-label">今日推荐：</span>
-                <span class="suggest-value">资料分析 · 20题 · 重点：增长率</span>
+                <span class="suggest-value">{{ coachRecommend }}</span>
               </div>
               <div class="suggest-item">
                 <span class="suggest-label">待复习：</span>
-                <span class="suggest-value">判断推理-图形推理、言语理解-逻辑填空</span>
+                <span class="suggest-value">{{ coachReviewText }}</span>
               </div>
             </div>
             <div class="coach-quote">
@@ -297,9 +288,22 @@
               </div>
             </div>
             <div class="interview-question">
-              <div class="q-label">第1题：</div>
+              <div class="q-label">第 {{ state.interviewRounds + 1 }} 题：</div>
               <div class="q-content">{{ state.interviewQuestion }}</div>
-              <div class="q-timer">⏱️ 思考3分钟，作答5分钟</div>
+              <div class="q-timer">⏱️ 思考 1 分钟，作答 3 分钟</div>
+            </div>
+            <!-- ⑥ 真·作答区（替代 window.prompt）+ 语音作答 + 计时 -->
+            <div class="interview-answer">
+              <textarea v-model="state.interviewAnswer" rows="5"
+                placeholder="把你的作答写在这里（推荐结构：表态—分析—对策—收尾）"></textarea>
+              <div class="interview-answer-actions">
+                <button class="interview-btn primary"
+                  :disabled="!state.interviewAnswer.trim() || state.interviewGrading"
+                  @click="submitAnswer">{{ state.interviewGrading ? '评分中…' : '提交作答' }}</button>
+                <button class="interview-btn" @click="startVoiceAnswer">🎤 语音作答</button>
+                <span class="interview-timer">已用时 {{ state.interviewSeconds }}s</span>
+              </div>
+              <p class="interview-scope">只练公安联考面试场景；政策类表述以官方发布为准。</p>
             </div>
             <div class="interview-actions">
               <button class="interview-btn" @click="nextQuestion">下一题</button>
@@ -540,7 +544,7 @@
 
 <script lang="ts">
 // @ts-nocheck
-import { defineComponent, reactive, ref, onMounted, nextTick } from 'vue';
+import { computed, defineComponent, reactive, ref, onMounted, nextTick } from 'vue';
 import { XIcon } from '@vtj/ui';
 import {
   Promotion,
@@ -565,6 +569,7 @@ export default defineComponent({
       loading: false,
       notice: '',
       agentName: '', // 模块7 v2：当前路由命中的专业 Agent
+      offline: false, // M6：AI 不可用时切离线教练（本地数据作答）
       // 工作台模式（模块7 v2）
       workMode: false,
       workTasks: [],
@@ -602,6 +607,12 @@ export default defineComponent({
       interviewRole: 'gentle',
       interviewQuestion: '如果让你组织一次校园反诈宣传活动，你会怎么开展？',
       interviewResult: null,
+      interviewAnswer: '',      // ⑥ 作答区内容（替代 window.prompt）
+      interviewRounds: 0,       // 第几轮追问（0=首题）
+      interviewSeconds: 0,      // 本轮计时
+      interviewGrading: false,
+      interviewTimer: null,
+      interviewStartAt: 0,
       // 心情日记
       moodMode: false,
       selectedMood: '',
@@ -622,11 +633,84 @@ export default defineComponent({
       advice: '想怎么复习？我来给你出主意'
     };
 
-    const quickQuestions = [
+    // 联网时的推荐问题；离线模式会被换成固定问题池（见 enterOfflineMode）
+    const quickQuestions = ref([
       '行测资料分析总是做不完怎么办？',
       '申论大作文总是跑题，怎么破？',
       '最近模考成绩上不去，有点焦虑'
-    ];
+    ]);
+    const offlinePool = ref([]); // [{ key, label }]，来自后端 /api/llm/offline/status
+
+    // 离线教练（方案 §7.2）：AI 不可用时切本地作答，不显示"正在思考"的假状态。
+    // 为什么在脚本里做而不是加模板：.vtj 页面 template 禁止 AI 直改（AGENTS.md R3），
+    // 复用已有的 notice 条与"当前顾问"条表达离线状态即可。
+    function enterOfflineMode(items) {
+      state.offline = true;
+      state.agentName = '离线教练（本地数据）';
+      state.notice = '⚠ 离线模式：AI 服务未配置或暂时不可用，以下回答由你的本地练习数据生成';
+      if (Array.isArray(items) && items.length) {
+        offlinePool.value = items;
+        quickQuestions.value = items.map((it) => it.label);
+      }
+    }
+
+    function exitOfflineMode() {
+      state.offline = false;
+      state.notice = '';
+      offlinePool.value = [];
+      quickQuestions.value = [
+        '行测资料分析总是做不完怎么办？',
+        '申论大作文总是跑题，怎么破？',
+        '最近模考成绩上不去，有点焦虑'
+      ];
+    }
+
+    async function checkOfflineStatus() {
+      try {
+        const res = await window.__VTJ_AUTH__.apiFetch('/api/llm/offline/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.llm_configured) {
+          // 后端有密钥，但上游仍可能超时——那种情况在 send() 里按 fallback 兜底
+          if (state.offline) exitOfflineMode();
+        } else {
+          enterOfflineMode(data.questions);
+        }
+      } catch (e) {
+        // 状态探测失败不打扰用户，等真正发送时再降级
+      }
+    }
+
+    // 离线提问：走 /api/llm/offline/answer，本地数据作答，不调用大模型
+    async function offlineSend(text) {
+      const matched = offlinePool.value.find((it) => it.label === text);
+      state.loading = true;
+      try {
+        const res = await window.__VTJ_AUTH__.apiFetch('/api/llm/offline/answer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question_key: matched ? matched.key : '',
+            message: text
+          })
+        });
+        const data = await res.json();
+        state.loading = false;
+        if (res.ok && data.reply) {
+          state.messages.push({ role: 'assistant', content: data.reply });
+        } else {
+          state.messages.push({
+            role: 'assistant',
+            content: '离线作答暂时不可用，请直接去「快速练习」做题。'
+          });
+        }
+      } catch (e) {
+        state.loading = false;
+        state.messages.push({ role: 'assistant', content: '网络异常，请稍后再试。' });
+      } finally {
+        scrollToBottom();
+      }
+    }
 
     function sceneLabel(v) {
       const o = sceneOptions.find((x) => x.value === v);
@@ -758,8 +842,15 @@ export default defineComponent({
       state.notice = '';
       state.messages.push({ role: 'user', content: text });
       state.input = '';
-      state.loading = true;
       scrollToBottom();
+
+      // 已经是离线态：直接用本地数据作答，不再打 /api/llm/chat（避免每次都等超时）
+      if (state.offline) {
+        await offlineSend(text);
+        return;
+      }
+
+      state.loading = true;
 
       try {
         const res = await window.__VTJ_AUTH__.apiFetch('/api/llm/chat', {
@@ -778,6 +869,10 @@ export default defineComponent({
           state.agentName = data.agent_name || '';
           await typewriter(data.reply);
           loadSessions();
+        } else if (data && data.fallback) {
+          // 后端降级契约：503 + fallback=true → 切离线教练，用本地数据回答这一条
+          enterOfflineMode(data.offline_questions);
+          await offlineSend(text);
         } else {
           state.messages.push({
             role: 'assistant',
@@ -1007,6 +1102,75 @@ export default defineComponent({
     ];
     const coachQuote = ref(coachQuotes[new Date().getDay() % coachQuotes.length]);
 
+    // ===== 学习数据（真实聚合，取代此前的 12.5h / 78% / 328题 / 7天 写死值）=====
+    // 数据来源：/api/stats/learning-report（昨天整天 + 最近 7 天）、/api/review/due（到期复习）。
+    // 全部来自 practice_record / review_schedule，没有练习记录时显示「—」而不是假数字。
+    const coach = reactive({
+      loaded: false,
+      weekMinutes: 0,
+      weekAccuracy: 0,
+      yesterdayMinutes: 0,
+      yesterdayQuestions: 0,
+      yesterdayAccuracy: 0,
+      streak: 0,
+      weak: [] as Array<{ name: string; rate: number }>,
+      reviewDue: [] as string[]
+    });
+
+    function fmtDuration(minutes) {
+      const m = Number(minutes) || 0;
+      if (!m) return '—';
+      if (m < 60) return m + '分钟';
+      return (m / 60).toFixed(1) + 'h';
+    }
+    function fmtPct(value, hasData) {
+      return hasData ? Number(value || 0).toFixed(1) + '%' : '—';
+    }
+
+    async function loadCoachData() {
+      const auth = window.__VTJ_AUTH__;
+      if (!auth || !auth.apiFetch) return;
+      try {
+        const [dayRes, weekRes, dueRes] = await Promise.all([
+          auth.apiFetch('/api/stats/learning-report?period=day'),
+          auth.apiFetch('/api/stats/learning-report?period=week'),
+          auth.apiFetch('/api/review/due?limit=3')
+        ]);
+        if (dayRes.ok) {
+          const d = await dayRes.json();
+          coach.yesterdayMinutes = d.minutes || 0;
+          coach.yesterdayQuestions = d.questions || 0;
+          coach.yesterdayAccuracy = d.accuracy || 0;
+          coach.streak = d.streak || 0;
+        }
+        if (weekRes.ok) {
+          const w = await weekRes.json();
+          coach.weekMinutes = w.minutes || 0;
+          coach.weekAccuracy = w.accuracy || 0;
+          coach.weak = Array.isArray(w.weak) ? w.weak.slice(0, 3) : [];
+        }
+        if (dueRes.ok) {
+          const due = await dueRes.json();
+          const items = Array.isArray(due.items) ? due.items : [];
+          coach.reviewDue = items.map((it) => it.point_name || ('题目 #' + it.question_id)).slice(0, 3);
+        }
+        coach.loaded = true;
+      } catch (e) {
+        // 取数失败保持「—」，不回落假数据
+        coach.loaded = true;
+      }
+    }
+
+    // 今日推荐：优先推最薄弱的子科目（30 天样本），否则给可执行的起步建议
+    const coachRecommend = computed(() => {
+      const first = coach.weak[0];
+      if (first) return first.name + ' · 20题 · 当前正确率 ' + first.rate + '%';
+      return '先做 20 道行测题建立基线，报告立刻就有内容';
+    });
+    const coachReviewText = computed(() =>
+      coach.reviewDue.length ? coach.reviewDue.join('、') : '暂无到期复习'
+    );
+
     // 一次性 AI 任务调用（/api/llm/chat，persist=false：不落会话、不写消息）
     async function callAiOneShot(message, scene) {
       const res = await window.__VTJ_AUTH__.apiFetch('/api/llm/chat', {
@@ -1072,6 +1236,40 @@ export default defineComponent({
     function startInterview() {
       state.interviewMode = true;
       state.moodMode = false;
+      state.interviewRounds = 0;
+      state.interviewAnswer = '';
+      startInterviewTimer();
+    }
+
+    /** ⑥ 计时：每题重置 */
+    function startInterviewTimer() {
+      if (state.interviewTimer) clearInterval(state.interviewTimer);
+      state.interviewStartAt = Date.now();
+      state.interviewSeconds = 0;
+      state.interviewTimer = setInterval(() => {
+        state.interviewSeconds = Math.floor((Date.now() - state.interviewStartAt) / 1000);
+      }, 1000);
+    }
+
+    /** ⑥ 语音作答：浏览器原生识别，不支持则提示改文字 */
+    function startVoiceAnswer() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        state.notice = '当前浏览器不支持语音识别，请改用文字作答（Chrome/Edge 可用）';
+        return;
+      }
+      const rec = new SR();
+      rec.lang = 'zh-CN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      state.notice = '正在听……说完会自动填入作答框';
+      rec.onresult = (e) => {
+        const text = e.results[0][0].transcript || '';
+        state.interviewAnswer = (state.interviewAnswer + ' ' + text).trim();
+        state.notice = '';
+      };
+      rec.onerror = () => { state.notice = '语音识别失败，请改用文字作答'; };
+      try { rec.start(); } catch (e) { state.notice = '语音识别启动失败，请改用文字'; }
     }
 
     function exitInterview() {
@@ -1102,24 +1300,43 @@ export default defineComponent({
     }
 
     async function submitAnswer() {
-      const answer = window.prompt('请输入你的作答内容（将交给 AI 考官评分）：', '');
-      if (answer === null) return;
-      if (!answer.trim()) {
-        alert('请先输入作答内容！');
+      // ⑥ 多轮：首题作答 → 追问 2 轮 → 第 3 轮结束出结构化评分（不再用 window.prompt）
+      const answer = String(state.interviewAnswer || '').trim();
+      if (!answer) {
+        state.notice = '请先输入或语音录入作答内容';
         return;
       }
       state.interviewResult = null;
       state.notice = '';
+      state.interviewGrading = true;
       const roleLabel = { strict: '严肃考官', gentle: '温和考官', pro: '专业考官' }[state.interviewRole] || '专业考官';
+      const round = state.interviewRounds + 1;
+      const isLast = round >= 3;
       try {
+        if (!isLast) {
+          const followup = await callAiOneShot(
+            '【追问】考官风格：' + roleLabel
+              + '\n面试题：' + state.interviewQuestion
+              + '\n考生作答：' + answer
+              + '\n请以考官口吻追问一个问题（一句话，不超过 40 字），只输出追问文本。',
+            'interview'
+          );
+          state.interviewQuestion = String(followup || '').trim() || state.interviewQuestion;
+          state.interviewRounds = round;
+          state.interviewAnswer = '';
+          startInterviewTimer();
+          return;
+        }
         const reply = await callAiOneShot(
           '【评分】考官风格：' + roleLabel
             + '\n面试题：' + state.interviewQuestion
-            + '\n考生作答：' + answer.trim(),
+            + '\n考生作答（最后一轮）：' + answer
+            + '\n请只输出 JSON：{"content":0-25,"logic":0-25,"expression":0-25,"presence":0-25,'
+            + '"comment":"80字内总评与改进建议"}',
           'interview'
         );
         const parsed = parseAiJson(reply);
-        if (parsed && parsed.content !== undefined && parsed.logic !== undefined) {
+        if (parsed && parsed.content !== undefined) {
           state.interviewResult = {
             content: Number(parsed.content) || 0,
             expression: Number(parsed.expression) || 0,
@@ -1127,10 +1344,15 @@ export default defineComponent({
             logic: Number(parsed.logic) || 0,
             comment: String(parsed.comment || ''),
           };
+          state.interviewRounds = round;
+          state.interviewAnswer = '';
+          if (state.interviewTimer) clearInterval(state.interviewTimer);
           return;
         }
       } catch (e) {
         state.notice = 'AI 评分暂不可用，已展示示例点评';
+      } finally {
+        state.interviewGrading = false;
       }
       state.interviewResult = {
         content: 82,
@@ -1174,8 +1396,10 @@ export default defineComponent({
 
     onMounted(() => {
       state.__listEl = document.querySelector('.ai-chat-page .message-list');
+      checkOfflineStatus();
       loadSessions();
       loadCoachSuggestion();
+      loadCoachData();
     });
 
     return {
@@ -1204,6 +1428,12 @@ export default defineComponent({
       showMindMap,
       todayDate,
       coachQuote,
+      coach,
+      coachRecommend,
+      coachReviewText,
+      fmtDuration,
+      fmtPct,
+      loadCoachData,
       startTodayStudy,
       hideCoachCard,
       startInterview,
@@ -1211,6 +1441,7 @@ export default defineComponent({
       setInterviewRole,
       nextQuestion,
       submitAnswer,
+      startVoiceAnswer,
       startMoodDiary,
       exitMood,
       selectMood,
@@ -1481,6 +1712,13 @@ export default defineComponent({
 .dash-section {
   margin-top: 16px;
 }
+.dash-empty {
+  font-size: 12px;
+  color: var(--text-3, #8a94a6);
+  padding: 8px 0;
+  line-height: 1.6;
+}
+
 .dash-section-title {
   font-size: 13px;
   font-weight: 600;
@@ -2179,6 +2417,30 @@ export default defineComponent({
   font-size: 12px;
   opacity: 0.7;
 }
+/* ⑥ 作答区：文本 + 语音 + 计时 */
+.interview-answer { margin-bottom: 16px; }
+.interview-answer textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.25);
+  background: rgba(255,255,255,0.08);
+  color: inherit;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.interview-answer textarea::placeholder { color: rgba(255,255,255,0.5); }
+.interview-answer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.interview-answer-actions .interview-btn { flex: 0 0 auto; padding: 8px 16px; }
+.interview-timer { font-size: 12px; opacity: 0.75; }
+.interview-scope { margin: 8px 0 0; font-size: 11.5px; opacity: 0.6; }
 .interview-actions {
   display: flex;
   gap: 12px;

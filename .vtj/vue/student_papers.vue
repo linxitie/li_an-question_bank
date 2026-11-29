@@ -108,11 +108,15 @@
                 <span class="q-type">{{ q.question_type || '未知题型' }}</span>
                 <span class="q-score">{{ q.score }}分</span>
               </div>
+              <div v-if="q.group && q.group.content" class="q-material">
+                <div class="q-material-head">题组材料</div>
+                <div class="q-material-body" v-html="renderQuestionContent(q.group.content)"></div>
+              </div>
               <div class="q-content" v-html="renderQuestionContent(q.question_content || q.clean_content, { stripInlineOption: true })"></div>
               <div v-if="q.options && q.options.length" class="q-options">
-                <div v-for="opt in q.options" :key="opt.key || opt" class="q-option">
-                  <span class="opt-key">{{ opt.key || opt }}.</span>
-                  <span class="opt-value">{{ opt.value || opt }}</span>
+                <div v-for="(opt, oi) in q.options" :key="opt.key || oi" class="q-option">
+                  <span class="opt-key">{{ opt.key || String.fromCharCode(65 + oi) }}.</span>
+                  <span class="opt-value" v-html="renderQuestionContent(opt.value || opt.text || opt)"></span>
                 </div>
               </div>
             </div>
@@ -409,7 +413,7 @@ export default defineComponent({
 
 /* 预览弹窗 */
 .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
-.preview-modal { background: #fff; border-radius: 12px; width: 90%; max-width: 10000px; max-height: 90vh; display: flex; flex-direction: column; }
+.preview-modal { background: #fff; border-radius: 12px; width: 90%; max-width: 1100px; max-height: 90vh; display: flex; flex-direction: column; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid #e8e8e8; }
 .modal-header h3 { margin: 0; color: #1A3C6D; font-size: 18px; }
 .modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: #909399; padding: 0 8px; }
@@ -418,6 +422,11 @@ export default defineComponent({
 .preview-loading, .preview-empty { text-align: center; padding: 40px; color: #909399; }
 .preview-questions { display: flex; flex-direction: column; gap: 20px; }
 .preview-question { border: 1px solid #e8e8e8; border-radius: 8px; padding: 16px; }
+.q-material { margin-bottom: 12px; border: 1px solid #e3eaf5; border-radius: 8px; background: #f7f9fd; overflow: hidden; }
+.q-material-head { padding: 7px 12px; font-size: 12px; font-weight: 600; color: #1a2b5f; background: #eef3fb; border-bottom: 1px solid #e3eaf5; }
+.q-material-body { max-height: 320px; overflow-y: auto; padding: 10px 12px; font-size: 13px; line-height: 1.75; color: #3c4460; white-space: pre-wrap; }
+.q-material-body :deep(img) { max-width: 100%; height: auto; }
+.q-option .opt-value :deep(img) { max-width: 100%; height: auto; }
 .q-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .q-num { font-weight: 700; color: #1A3C6D; }
 .q-type { font-size: 12px; padding: 2px 8px; background: #e8f0fe; color: #1A3C6D; border-radius: 4px; }

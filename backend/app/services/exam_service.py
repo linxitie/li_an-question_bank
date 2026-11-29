@@ -12,7 +12,7 @@ from .exam_scoring import finalize_record
 
 from ..models.models import (
     ExamPaper, ExamRecord, ExamAnswerDetail, QuestionBank,
-    PaperQuestionRelation, SysUser
+    PaperQuestionRelation, QuestionGroup, SysUser
 )
 
 class ExamService:
@@ -517,7 +517,17 @@ class ExamService:
         ).all()
         
         q_map = {q.question_id: q for q in questions}
-        
+
+        # 复合题（材料题）必须把题组材料一并下发：预览只给小题题干时，
+        # 用户看到的是「根据给定资料 1……」却没有任何资料，等于题目残缺。
+        group_ids = list({q.group_id for q in questions if getattr(q, 'group_id', None)})
+        group_map = {}
+        if group_ids:
+            groups = db.query(QuestionGroup).filter(
+                QuestionGroup.id.in_(group_ids)
+            ).all()
+            group_map = {g.id: g for g in groups}
+
         preview_questions = []
         for r in relations:
             q = q_map.get(r.question_id)
@@ -525,11 +535,19 @@ class ExamService:
                 continue
             
             options = q.options or []
+            grp = group_map.get(getattr(q, 'group_id', None))
             preview_questions.append({
                 "question_id": q.question_id,
                 "question_order": r.question_order,
                 "question_content": q.question_content,
                 "clean_content": q.question_content,
+                "group_id": getattr(q, 'group_id', None),
+                "group": ({
+                    "id": grp.id,
+                    "title": grp.title,
+                    "type": grp.group_type,
+                    "content": grp.shared_content or "",
+                } if grp else None),
                 "options": options,
                 "question_type": q.type.type_name if q.type else "未知",
                 "score": float(r.question_score),

@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .core.config import settings
+from .core.config import ENV_SOURCE as _ENV_SOURCE, llm_configured as _llm_configured
 from .core.redis_client import get_redis, close_redis
 from .api.v1.platform import llm
 from .api.v1.platform import xiaozhi as llm_xiaozhi
@@ -20,7 +21,10 @@ from .api.v1 import agent
 from .api.v1 import knowledge
 from .api.v1 import post
 from .api.v1.catalog import questions, papers, question_actions, wrong_questions
-from .api.v1.exam import exams, stats, practice, exam_records, quick_practice, smart_exam
+from .api.v1.catalog import import_report
+from .api.v1.catalog import content_gaps
+from .api.v1.exam import exams, stats, practice, exam_records, quick_practice, smart_exam, review as review_api
+from .api.v1.exam import point_review
 from .api.v1.library import videos, media, image_media
 from .api.v1.growth import goals
 from .api.v1.identity import auth
@@ -1006,6 +1010,19 @@ async def lifespan(app: FastAPI):
         consumer_task = _consumer_asyncio.create_task(consume_user_actions())
         logger.info("事件消费者已启动")
 
+    # 2026-11-18：商品图 BiRefNet 抠图模型后台预热（首次加载 ONNX 会话约 5~50s，
+    # 放到后台线程，避免管理员第一次上传商品图时卡在半分钟以上）。pytest 下跳过。
+    try:
+        import sys as _sys
+
+        if "pytest" not in _sys.modules:
+            from .services import product_image as _product_image
+
+            _product_image.warmup_background()
+            logger.info("商品图抠像引擎: %s", _product_image.cutout_engine())
+    except Exception as e:
+        logger.warning(f"商品图抠像模型预热启动失败（不影响服务）: {e}")
+
     yield
 
     logger.info("关闭公安联考题库系统服务...")
@@ -1051,6 +1068,24 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
 
+def _resolve_app_version() -> str:
+    """应用版本号唯一来源 = 仓库根 VERSION 文件（前端由 vite 读同一个文件注入）。
+
+    为什么不再各自硬编码：前端角标曾显示构建 SHA、后端显示启动时 git SHA，
+    两串字面永不相同，用户只能读成「版本不一致」（2026-11-14 实拍 c4639296 · f88b771）。
+    读不到文件时降级 0.0.0 —— 与前端同策略，绝不让版本号缺省成"unknown"互相比较。
+    """
+    try:
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with open(os.path.join(repo_root, "VERSION"), "r", encoding="utf-8") as handle:
+            value = handle.read().strip()
+        return value or "0.0.0"
+    except Exception:
+        return "0.0.0"
+
+
+_APP_VERSION = _resolve_app_version()
+
 app = FastAPI(
     title="公安联考题库系统",
     description="""
@@ -1076,7 +1111,7 @@ app = FastAPI(
 - JWT Bearer Token
 - OAuth2.0 (支持密码模式、刷新令牌)
     """,
-    version="1.0.0",
+    version=_APP_VERSION,
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -1150,6 +1185,10 @@ app.include_router(kg.router)
 app.include_router(kg_growth_api.router, tags=["自生长知识图谱"])
 app.include_router(practice.router)
 app.include_router(quick_practice.router)
+app.include_router(point_review.router)
+app.include_router(import_report.router)
+app.include_router(content_gaps.router)  # 内容缺口体检（v9 M7，新增端点）
+app.include_router(review_api.router)
 app.include_router(smart_exam.router)
 app.include_router(question_actions.router)
 app.include_router(forum.router)
@@ -1221,10 +1260,13 @@ async def health_check():
     return {
         "status": "healthy",
         "service": "公安联考题库系统",
-        "version": "1.0.0",
-        # 前端启动时用 revision 与自身构建 SHA 比对，不一致说明页面或后端是旧产物
+        "version": _APP_VERSION,
+        # 版本号（VERSION 文件）用于前后端一致性判定；revision 仅作排查细节，不参与报警
         "revision": _APP_REVISION,
         "started_at": _APP_STARTED_AT,
+        # P0：大模型配置自检（只回布尔与来源名，绝不回显密钥）
+        "llm_configured": _llm_configured(),
+        "env_source": _ENV_SOURCE,
     }
 
 @app.get("/health/foundation", tags=["系统"])
@@ -1251,26 +1293,8 @@ async def get_system_metrics_endpoint():
     return get_system_metrics()
 
 # ==================== 前端生产版本托管（SPA） ====================
-import os.path as _ospath
-_dist = _ospath.join(_ospath.dirname(_ospath.dirname(_ospath.dirname(_ospath.abspath(__file__)))), 'dist')
-if _ospath.exists(_dist):
-    # 托管 JS/CSS 等静态资源
-    _assets = _ospath.join(_dist, 'assets')
-    if _ospath.exists(_assets):
-        app.mount("/assets", StaticFiles(directory=_assets), name="spa_assets")
-
-    # SPA fallback：非 API 路径返回 index.html
-    from fastapi.responses import FileResponse as _FileResponse, JSONResponse as _JSONResponse
-    @app.get("/{full_path:path}")
-    async def spa_fallback(full_path: str):
-        """所有非 API 路径返回前端 index.html，由 Vue Router 接管路由。
-        /api/* 路径返回 404 JSON，避免前端解析 HTML 出错。"""
-        if full_path.startswith("api/"):
-            return _JSONResponse(status_code=404, content={"detail": "Not Found"})
-        file_path = _ospath.join(_dist, full_path)
-        if full_path and _ospath.isfile(file_path):
-            return _FileResponse(file_path)
-        return _FileResponse(_ospath.join(_dist, 'index.html'))
+# 说明：SPA 兜底 `/{full_path:path}` 必须注册在**所有路由之后**（见文件末尾），
+# 否则会先匹配 `/metrics/*` 之类的系统端点。
 
 @app.get("/metrics/endpoints", tags=["系统"])
 async def get_endpoint_metrics(
@@ -1361,6 +1385,44 @@ async def student_upload_readonly_guard(request: Request, call_next):
 
 def create_app() -> FastAPI:
     return app
+
+
+# ==================== 前端生产版本托管（SPA） ====================
+# 2026-11-29（合并后修）：这段必须放在**所有路由之后**注册。
+# 原来它写在 `/metrics/*` 之前，导致 SPA 的 `/{full_path:path}` 兜底先匹配，
+# 构建过前端后 `GET /metrics/endpoints` 会返回 index.html 而不是 JSON
+# （tests/test_api.py 里那条 strict xfail 记的就是这个真实缺陷）。
+import os.path as _ospath
+
+_dist = _ospath.join(
+    _ospath.dirname(_ospath.dirname(_ospath.dirname(_ospath.abspath(__file__)))), 'dist')
+if _ospath.exists(_dist):
+    # 托管 JS/CSS 等静态资源
+    _assets = _ospath.join(_dist, 'assets')
+    if _ospath.exists(_assets):
+        app.mount("/assets", StaticFiles(directory=_assets), name="spa_assets")
+
+    from fastapi.responses import FileResponse as _FileResponse, JSONResponse as _JSONResponse
+    _index_html = _ospath.join(_dist, 'index.html')
+
+    @app.get("/{full_path:path}")
+    async def spa_fallback(full_path: str):
+        """所有非 API 路径返回前端 index.html，由 Vue Router 接管路由。
+        /api/* 路径返回 404 JSON，避免前端解析 HTML 出错。"""
+        if full_path.startswith("api/"):
+            return _JSONResponse(status_code=404, content={"detail": "Not Found"})
+        # dist 目录在、index.html 缺失时 FileResponse 会抛 FileNotFoundError 变 500
+        # （本地"只跑后端没 build 前端"必然踩到）→ 明确回 404 + 提示。
+        if not _ospath.isfile(_index_html):
+            return _JSONResponse(
+                status_code=404,
+                content={"detail": "前端未构建：dist/index.html 不存在（先执行 npm run build）"},
+            )
+        file_path = _ospath.join(_dist, full_path)
+        if full_path and _ospath.isfile(file_path):
+            return _FileResponse(file_path)
+        return _FileResponse(_index_html)
+
 
 if __name__ == "__main__":
     import uvicorn

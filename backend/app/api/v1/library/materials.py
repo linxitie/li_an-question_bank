@@ -3971,14 +3971,13 @@ async def admin_create(body: dict,
 
     # 档 1（2026-11-26）：老师走同一条导入链路，但落库即"私有 + 归属自己"，
     # 这样他能在「我的资料」看到、且发布给学生时按 owner 校验。
+    # 2026-11-29（合并后修）：这里曾留一段 `if role == "teacher":` 的重复赋值，而该函数
+    # 内根本没有 `role` 变量 → 管理员调用 POST /admin 必抛 NameError（pytest 51 条失败里
+    # 的 materials_admin_search / admin 建资料用例就是它）。`_owner_kw` 已等价覆盖三字段，直接删。
     _owner_kw = ({"owner_id": current_user.user_id, "visibility": "private"}
                  if (getattr(current_user, "user_type", "") or "") == "teacher" else {})
     m = StudyMaterial(**data, status=status, content_hash=(content_hash or None),
                       creator_id=current_user.user_id, **_owner_kw)
-    if role == "teacher":
-        m.owner_id = current_user.user_id
-        m.creator_id = current_user.user_id
-        m.visibility = "private"
     db.add(m)
     db.commit()
     db.refresh(m)

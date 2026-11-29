@@ -1,4 +1,4 @@
-﻿/*
+/*
  * 砺安题库 - 路由配置（三端分离）
  */
 import {
@@ -116,6 +116,20 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['student', 'teacher', 'admin'] }
   },
   {
+    // 练习中心（手写页）：统一「快速练习 / 自定义刷题」的考点选择与练习蓝图
+    path: '/practice-center',
+    name: 'PracticeCenter',
+    component: () => import('@/views/student/shared/practice_center.vue'),
+    meta: { roles: ['student', 'teacher', 'admin'] }
+  },
+  {
+    // 收件箱（手写页，v9 M4）：复习提醒/任务/系统通知统一归档，与右下角铃铛共享 /api/notifications
+    path: '/inbox',
+    name: 'Inbox',
+    component: () => import('@/views/student/shared/Inbox.vue'),
+    meta: { roles: ['student', 'teacher', 'admin'] }
+  },
+  {
     path: '/solution',
     name: 'Solution',
     component: () => import('@/views/student/shared/solution.vue'),
@@ -175,7 +189,9 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/wrong-questions',
     name: 'WrongQuestions',
-    component: () => import('$vtj/vue/wrong_questions.vue'),
+    // 2026-11-23：错题集改为手写页（数据化筛选 + 我的答案/正确答案对比 + 卡片 v2）；
+    // 旧 .vtj 页保留未删（R1），需要回滚时把这里换回 $vtj/vue/wrong_questions.vue 即可。
+    component: () => import('@/views/student/pc/wrong_questions_pro.vue'),
     meta: { roles: ['student'] }
   },
   {
@@ -267,6 +283,21 @@ const routes: RouteRecordRaw[] = [
     path: '/teacher/questions',
     name: 'TeacherQuestions',
     component: () => import('$vtj/vue/teacher_questions.vue'),
+    meta: { roles: ['teacher', 'admin'] }
+  },
+  {
+    // 考点复核（手写页）：低置信考点分配的人工确认/驳回，写回 point_assign_audit
+    path: '/teacher/point-review',
+    name: 'TeacherPointReview',
+    component: () => import('@/views/teacher/pc/PointReview.vue'),
+    meta: { roles: ['teacher', 'admin'] }
+  },
+  {
+    // 内容修复中心（手写页，v9 M7）：导入后自动体检出的缺口（缺图/缺横线/缺选项/缺答案/缺解析/缺材料），
+    // 按类分组、逐题定位，点「定位题目补录」跳到题目管理并用 ?question_id= 深链打开待修字段。
+    path: '/teacher/content-repair',
+    name: 'TeacherContentRepair',
+    component: () => import('@/views/teacher/pc/ContentRepair.vue'),
     meta: { roles: ['teacher', 'admin'] }
   },
   {
@@ -779,6 +810,12 @@ const routes: RouteRecordRaw[] = [
     meta: { platform: 'mobile', roles: ['student'] }
   },
   {
+    path: '/mobile/tasks',
+    name: 'MobileTasks',
+    component: () => import('@/views/student/mobile/mobile_tasks.vue'),
+    meta: { platform: 'mobile', roles: ['student'] }
+  },
+  {
     path: '/mobile/study-plan',
     name: 'MobileStudyPlan',
     component: () => import('$vtj/vue/study_plan.vue'),
@@ -882,12 +919,7 @@ const routes: RouteRecordRaw[] = [
       import('@/views/student/mobile/mobile_recruitment_radar.vue'),
     meta: { platform: 'mobile', roles: ['student'] }
   },
-  {
-    path: '/mobile/calendar',
-    name: 'MobileCalendar',
-    component: () => import('@/views/student/mobile/mobile_calendar.vue'),
-    meta: { platform: 'mobile', roles: ['student'] }
-  },
+
   {
     path: '/mobile/materials',
     name: 'MobileMaterials',
@@ -925,10 +957,13 @@ const routes: RouteRecordRaw[] = [
     meta: { platform: 'mobile', roles: ['student'] }
   },
   {
+    // 2026-11-28：题库练习页已删除，功能全部上移到 /mobile/practice；旧链接 302 兼容
     path: '/mobile/question-bank',
-    name: 'MobileQuestionBank',
-    component: () => import('$vtj/vue/mobile_question_bank.vue'),
-    meta: { platform: 'mobile', roles: ['student'] }
+    redirect: '/mobile/practice'
+  },
+  {
+    path: '/mobile/paper-result',
+    redirect: '/mobile/practice'
   },
   {
     path: '/mobile/practice',
@@ -960,13 +995,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/student/mobile/mobile_answer.vue'),
     meta: { platform: 'mobile', roles: ['student'] }
   },
-  {
-    // D6（2026-11-15）：手机端结果页 —— 以前答完试直接跳 PC 的 /paper-result（桌面版式）
-    path: '/mobile/paper-result',
-    name: 'MobilePaperResult',
-    component: () => import('@/views/student/mobile/mobile_paper_result.vue'),
-    meta: { platform: 'mobile', roles: ['student'] }
-  },
+
   {
     path: '/mobile/notifications',
     name: 'MobileNotifications',
@@ -1004,6 +1033,14 @@ const router = createRouter({
 router.onError((error) => {
   if (reloadForChunkError()) return;
   console.error('[router] 页面模块加载失败:', error);
+});
+
+// 2026-11-23：下载客户端页从应用下线（用户要求「页面一起删」）。
+// R1 禁止删除 .vtj/vue/download_client.vue 文件，所以这里拦截旧地址并回首页；
+// 菜单项与顶部按钮同步移除，确保用户不再有入口。
+router.beforeEach((to) => {
+  if (to.path === '/page/download_client') return { path: '/page/home_page', replace: true };
+  return true;
 });
 
 // ==================== 路由守卫 — 三端权限控制 ====================

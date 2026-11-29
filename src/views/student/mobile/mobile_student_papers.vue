@@ -6,9 +6,31 @@
       <span class="spacer"></span>
     </header>
 
+    <div class="seg">
+      <div :class="['seg-item', { on: activeSubject === 1 }]" @click="activeSubject = 1">行测</div>
+      <div :class="['seg-item', { on: activeSubject === 3 }]" @click="activeSubject = 3">公专</div>
+      <div :class="['seg-item', { on: activeSubject === 2 }]" @click="activeSubject = 2">申论</div>
+    </div>
+
+    <div class="search-bar">
+      <span class="search-ico">⌕</span>
+      <input v-model.trim="keyword" placeholder="题目 / 年份 / 省份 / 科目 / 知识点" />
+    </div>
+    <div class="filter-row">
+      <select v-model="year" class="filter-select">
+        <option value="all">全部年份</option>
+        <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
+      </select>
+      <select v-model="province" class="filter-select">
+        <option value="all">全部省份</option>
+        <option v-for="pv in provinceOptions" :key="pv" :value="pv">{{ pv }}</option>
+      </select>
+      <span class="result-count">共 {{ filteredPapers.length }} 套</span>
+    </div>
+
     <main class="list">
       <div
-        v-for="p in papers"
+        v-for="p in filteredPapers"
         :key="p.paper_id"
         class="card"
         :class="{ 'card--off': !isAnswerable(p) }"
@@ -31,7 +53,7 @@
         </div>
         <p v-if="!isAnswerable(p) && p.exam_hint" class="p-hint">{{ p.exam_hint }}</p>
       </div>
-      <div v-if="!papers.length && !loading" class="empty">暂无已发布试卷</div>
+      <div v-if="!filteredPapers.length && !loading" class="empty">没有匹配的试卷，换个筛选条件试试</div>
       <div v-if="loading" class="empty">加载中...</div>
     </main>
   </div>
@@ -46,6 +68,10 @@ import { onPapersDataChanged } from '@/modules/papers/events';
 const router = useRouter();
 const route = useRoute();
 const papers = ref<ExamPaperItem[]>([]);
+const keyword = ref('');
+const activeSubject = ref<number>(1);
+const year = ref('all');
+const province = ref('all');
 const loading = ref(false);
 let unbindRefresh: (() => void) | null = null;
 
@@ -80,6 +106,36 @@ const stateLabel = (p: ExamPaperItem) => {
   };
   return (reason && map[reason]) || '不可考';
 };
+
+// 筛选项从真实试卷名提取，避免硬编码 2026/2025 却一套都筛不出来
+const yearOptions = computed(() =>
+  Array.from(
+    new Set(
+      papers.value
+        .map((p) => (String(p.paper_name || '').match(/20\d{2}/) || [])[0])
+        .filter((v): v is string => Boolean(v))
+    )
+  ).sort().reverse()
+);
+
+const PROVINCES = ['北京', '天津', '上海', '广东', '江苏', '浙江', '山东', '河南', '四川', '安徽', '福建', '联考', '国家'];
+const provinceOptions = computed(() =>
+  PROVINCES.filter((pv) => papers.value.some((p) => String(p.paper_name || '').includes(pv)))
+);
+
+const filteredPapers = computed(() => {
+  const kw = keyword.value.toLowerCase();
+  return papers.value.filter((p) => {
+    if (activeSubject.value && p.subject_id !== activeSubject.value) return false;
+    const name = String(p.paper_name || '');
+    if (year.value !== 'all' && !name.includes(year.value)) return false;
+    if (province.value !== 'all' && !name.includes(province.value)) return false;
+    // 关键词同时匹配卷名、科目名、卷型，避免只能搜全名
+    const hay = (name + subjectName(p.subject_id) + examTypeName(p.exam_type)).toLowerCase();
+    if (kw && !hay.includes(kw)) return false;
+    return true;
+  });
+});
 
 const load = async () => {
   const auth = (window as any).__VTJ_AUTH__;
@@ -225,4 +281,65 @@ onUnmounted(() => {
   color: #8899aa;
   padding: 40px 0;
 }
+
+/* ===== v12.1 三科分段 + 五维搜索 ===== */
+.seg {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px 0;
+  background: #fff;
+}
+.seg-item {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #5a6488;
+  background: #f0f3f7;
+  cursor: pointer;
+}
+.seg-item.on {
+  background: #1a2b5f;
+  color: #fff;
+  font-weight: 700;
+}
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 12px 0;
+  height: 38px;
+  padding: 0 12px;
+  background: #fff;
+  border: 1px solid #e3eaf5;
+  border-radius: 999px;
+}
+.search-ico { color: #8b99ad; font-size: 15px; }
+.search-bar input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12px;
+  color: #243b5a;
+}
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  background: #fff;
+  border-bottom: 1px solid #f0f2f5;
+}
+.filter-select {
+  height: 30px;
+  border: 1px solid #d5dfee;
+  border-radius: 8px;
+  background: #fff;
+  color: #41526b;
+  font-size: 11px;
+  padding: 0 8px;
+}
+.result-count { margin-left: auto; font-size: 10px; color: #8b99ad; }
 </style>

@@ -238,6 +238,27 @@ def init_scheduler():
         replace_existing=True,
     )
 
+    # 2026-11-18：知识图谱 Obsidian 自生长库每日刷新（07:10，避开 07:00 金句采集）
+    def _refresh_kg_vault():
+        try:
+            from app.services import kg_vault_export
+
+            result = kg_vault_export.export_vault()
+            logger.info(
+                "知识图谱 Obsidian 刷新完成: users=%s notes=%s",
+                result.get("users"), result.get("notes"),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("知识图谱 Obsidian 刷新失败: %s", exc)
+
+    scheduler.add_job(
+        _refresh_kg_vault,
+        trigger=CronTrigger(hour=7, minute=10, timezone=CST),
+        id="refresh_kg_vault",
+        name="知识图谱 Obsidian 每日刷新 07:10",
+        replace_existing=True,
+    )
+
     # 每日 02:00（北京时间）执行 IRT 难度更新（在爬取完成后，避开高峰期）
     scheduler.add_job(
         update_all_difficulties,
@@ -708,6 +729,39 @@ def init_scheduler():
         trigger=CronTrigger(hour=3, minute=40, timezone=CST),
         id="purge_forum_recycle",
         name="论坛回收站 30 天到期清理",
+        replace_existing=True,
+    )
+
+    # M3：艾宾浩斯复习提醒（08:30 主提醒；17:30 只对"逾期≥3 天"的用户二次提醒）
+    def _remind_review_due(bump_overdue: bool = False):
+        from ..core.database import SessionLocal
+        from .review_scheduler import remind_all
+
+        db = SessionLocal()
+        try:
+            result = remind_all(db)
+            if bump_overdue:
+                logger.info("复习提醒（逾期升级）: %s", result)
+            else:
+                logger.info("复习提醒: %s", result)
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            logger.warning("复习提醒任务失败: %s", e)
+        finally:
+            db.close()
+
+    scheduler.add_job(
+        _remind_review_due,
+        trigger=CronTrigger(hour=8, minute=30, timezone=CST),
+        id="review_remind_morning",
+        name="复习提醒（每日 08:30）",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        lambda: _remind_review_due(bump_overdue=True),
+        trigger=CronTrigger(hour=17, minute=30, timezone=CST),
+        id="review_remind_evening",
+        name="复习强提醒-逾期升级（每日 17:30）",
         replace_existing=True,
     )
 

@@ -41,93 +41,117 @@
         </div>
       </section>
 
-      <!-- 学习数据 -->
-      <section class="data-section">
-        <div class="section-header">
-          <h2 class="section-title">
-            <XIcon :icon="DataLine" :size="20" color="#1A365D"></XIcon>
-            学习数据
-          </h2>
+      <!-- 学习工具：一屏直达 8 个高频入口（参照微信读书「我」的分组宫格） -->
+      <section class="tool-section">
+        <div class="tool-grid">
+          <button class="tool-item" type="button" @click="goToWrongQuestions">
+            <span class="tool-icon is-red"><XIcon :icon="Warning" :size="20" color="#e11d48"></XIcon></span>
+            <span class="tool-label">错题本</span>
+            <span class="tool-badge" v-if="wrongCount > 0">{{ wrongCount }}</span>
+          </button>
+          <button class="tool-item" type="button" @click="goToCollection">
+            <span class="tool-icon is-amber"><XIcon :icon="Star" :size="20" color="#d97706"></XIcon></span>
+            <span class="tool-label">我的收藏</span>
+          </button>
+          <button class="tool-item" type="button" @click="goToHistory">
+            <span class="tool-icon is-blue"><XIcon :icon="Clock" :size="20" color="#2563eb"></XIcon></span>
+            <span class="tool-label">练习记录</span>
+          </button>
+          <button class="tool-item" type="button" @click="goToNotes">
+            <span class="tool-icon is-green"><XIcon :icon="Notebook" :size="20" color="#059669"></XIcon></span>
+            <span class="tool-label">我的笔记</span>
+          </button>
+          <button class="tool-item" type="button" @click="goToDownloads">
+            <span class="tool-icon is-cyan"><XIcon :icon="Download" :size="20" color="#0891b2"></XIcon></span>
+            <span class="tool-label">资料下载</span>
+          </button>
+          <button class="tool-item" type="button" @click="goToScoreAnalysis">
+            <span class="tool-icon is-indigo"><XIcon :icon="DataLine" :size="20" color="#4f46e5"></XIcon></span>
+            <span class="tool-label">成绩分析</span>
+          </button>
+          <button class="tool-item" type="button" @click="goToGoldPurchase">
+            <span class="tool-icon is-orange"><XIcon :icon="ShoppingCart" :size="20" color="#ea580c"></XIcon></span>
+            <span class="tool-label">金币商城</span>
+          </button>
+          <button class="tool-item" type="button" @click="goToTasks">
+            <span class="tool-icon is-violet"><XIcon :icon="Aim" :size="20" color="#7c3aed"></XIcon></span>
+            <span class="tool-label">任务列表</span>
+          </button>
         </div>
-        <div class="data-grid">
-          <div class="data-card" @click="goToWrongQuestions">
-            <XIcon :icon="Warning" :size="24" color="#f59e0b"></XIcon>
-            <span class="data-value">{{ wrongCount }}</span>
-            <span class="data-label">错题本</span>
+      </section>
+
+      <!-- 我的成就：只展示已获得的前 4 枚，全部入口在右侧（参照微信读书成就条） -->
+      <section class="ach-section">
+        <div class="section-header row-between">
+          <h2 class="section-title">我的成就</h2>
+          <button class="section-more" type="button" @click="goToAchievements">
+            已获得 {{ growth.earnedCount }}/{{ growth.total || 18 }}
+            <XIcon :icon="ArrowRight" :size="14" color="#8899aa"></XIcon>
+          </button>
+        </div>
+        <div class="ach-grid">
+          <button
+            v-for="item in earnedPreview"
+            :key="item.achievement_id"
+            class="ach-item"
+            type="button"
+            @click="goToAchievements"
+          >
+            <span class="ach-icon">{{ item.icon || '🏅' }}</span>
+            <span class="ach-name">{{ item.name }}</span>
+          </button>
+          <button class="ach-item is-more" type="button" @click="goToAchievements">
+            <span class="ach-icon">＋</span>
+            <span class="ach-name">更多</span>
+          </button>
+        </div>
+        <p v-if="!earnedPreview.length" class="ach-hint">完成一次练习即可解锁第一枚徽章</p>
+      </section>
+
+      <!-- 近 7 天学习：只做 7 天，不再重复四个累计数卡 -->
+      <section class="week-section">
+        <div class="section-header row-between">
+          <h2 class="section-title">近 7 天学习</h2>
+          <button class="section-more" type="button" @click="goToScoreAnalysis">
+            详情
+            <XIcon :icon="ArrowRight" :size="14" color="#8899aa"></XIcon>
+          </button>
+        </div>
+        <div class="week-grid">
+          <div class="week-cell">
+            <span class="week-value">{{ weekStats.questions }}</span>
+            <span class="week-label">做题数</span>
           </div>
-          <div class="data-card" @click="goToCollection">
-            <XIcon :icon="Star" :size="24" color="#f59e0b"></XIcon>
-            <span class="data-value">{{ collectionCount }}</span>
-            <span class="data-label">收藏</span>
+          <div class="week-cell">
+            <span class="week-value">{{ weekStats.minutes }}<em>m</em></span>
+            <span class="week-label">学习时长</span>
           </div>
-          <div class="data-card" @click="goToHistory">
-            <XIcon :icon="Clock" :size="24" color="#1A365D"></XIcon>
-            <span class="data-value">{{ historyCount }}</span>
-            <span class="data-label">历史记录</span>
+          <div class="week-cell">
+            <span class="week-value">{{ weekStats.accuracy }}<em>%</em></span>
+            <span class="week-label">正确率</span>
           </div>
-          <div class="data-card" @click="goToNotes">
-            <XIcon :icon="Notebook" :size="24" color="#10b981"></XIcon>
-            <span class="data-value">{{ notesCount }}</span>
-            <span class="data-label">笔记</span>
+          <div class="week-cell">
+            <span class="week-value">{{ weekStats.news_read }}</span>
+            <span class="week-label">新闻阅读</span>
           </div>
         </div>
       </section>
 
-      <!-- 个人小目标统计记录
-           需求：目标模块需提供统计记录，并在「我的」中展示。数据来自既有
-           GET /api/goals/stats/summary（不新增后端接口）。 -->
-      <section class="data-section">
-        <div class="section-header">
-          <h2>
-            我的目标
-            <span class="section-sub" v-if="goalTotal > 0">共 {{ goalTotal }} 个 · 完成率 {{ goalCompletionRate }}%</span>
-          </h2>
-        </div>
-        <div class="data-grid" v-if="goalTotal > 0" @click="goToGoals">
-          <div class="data-card">
-            <XIcon :icon="Aim" :size="24" color="#1A365D"></XIcon>
-            <span class="data-value">{{ goalTotal }}</span>
-            <span class="data-label">目标总数</span>
-          </div>
-          <div class="data-card">
-            <XIcon :icon="CircleCheck" :size="24" color="#10b981"></XIcon>
-            <span class="data-value">{{ goalCompleted }}</span>
-            <span class="data-label">已完成</span>
-          </div>
-          <div class="data-card">
-            <XIcon :icon="Clock" :size="24" color="#f59e0b"></XIcon>
-            <span class="data-value">{{ goalTodayCompleted }}</span>
-            <span class="data-label">今日完成</span>
-          </div>
-          <div class="data-card">
-            <XIcon :icon="DataLine" :size="24" color="#8b5cf6"></XIcon>
-            <span class="data-value">{{ goalAverageProgress }}%</span>
-            <span class="data-label">平均进度</span>
-          </div>
-        </div>
-        <div class="goal-empty" v-else-if="goalLoaded" @click="goToGoals">
-          <span class="goal-empty-text">还没有学习目标，去制定第一个吧</span>
-          <XIcon :icon="ArrowRight" :size="16" color="#8899aa"></XIcon>
-        </div>
-      </section>
+      <!-- 任务列表入口：完成后进入任务列表页，不再在「我的」平铺目标四卡 -->
+      <button class="task-entry" type="button" @click="goToTasks">
+        <span class="task-icon"><XIcon :icon="CircleCheck" :size="20" color="#c41e3a"></XIcon></span>
+        <span class="task-main">
+          <span class="task-title">任务列表</span>
+          <span class="task-sub">
+            今日完成 {{ dailyDone }}/{{ dailyTotal || 3 }} · 每日 20:00 已开启
+          </span>
+        </span>
+        <XIcon :icon="ArrowRight" :size="16" color="#8899aa"></XIcon>
+      </button>
 
       <!-- 功能列表 -->
       <section class="menu-section">
         <div class="menu-list">
-          <div class="menu-item" @click="goToAchievements">
-            <div class="menu-icon">
-              <XIcon :icon="Trophy" :size="20" color="#f59e0b"></XIcon>
-            </div>
-            <span class="menu-name">我的成就</span>
-            <XIcon :icon="ArrowRight" :size="16" color="#8899aa"></XIcon>
-          </div>
-          <div class="menu-item" @click="goToDownloads">
-            <div class="menu-icon">
-              <XIcon :icon="Download" :size="20" color="#1A365D"></XIcon>
-            </div>
-            <span class="menu-name">离线下载</span>
-            <XIcon :icon="ArrowRight" :size="16" color="#8899aa"></XIcon>
-          </div>
           <div class="menu-item" @click="goToFeedback">
             <div class="menu-icon">
               <XIcon :icon="ChatDotRound" :size="20" color="#10b981"></XIcon>
@@ -147,20 +171,6 @@
               <XIcon :icon="Lock" :size="20" color="#8b5cf6"></XIcon>
             </div>
             <span class="menu-name">修改密码</span>
-            <XIcon :icon="ArrowRight" :size="16" color="#8899aa"></XIcon>
-          </div>
-          <div class="menu-item" @click="goToScoreAnalysis">
-            <div class="menu-icon">
-              <XIcon :icon="TrendCharts" :size="20" color="#3b82f6"></XIcon>
-            </div>
-            <span class="menu-name">成绩分析</span>
-            <XIcon :icon="ArrowRight" :size="16" color="#8899aa"></XIcon>
-          </div>
-          <div class="menu-item" @click="goToGoldPurchase">
-            <div class="menu-icon">
-              <XIcon :icon="ShoppingCart" :size="20" color="#f59e0b"></XIcon>
-            </div>
-            <span class="menu-name">金币购</span>
             <XIcon :icon="ArrowRight" :size="16" color="#8899aa"></XIcon>
           </div>
           <div class="menu-item" @click="goToHelp">
@@ -271,7 +281,7 @@
 
 <script lang="ts">
 // @ts-nocheck
-import { defineComponent, ref, onMounted } from 'vue';
+import { defineComponent, ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { XIcon } from '@vtj/ui';
 import { ElMessage } from 'element-plus';
@@ -304,6 +314,7 @@ import {
   CircleCheck
 } from '@vtj/icons';
 import { useProvider } from '@vtj/renderer';
+import { useGrowthStore } from '@/modules/growth/store';
 
 export default defineComponent({
   name: 'MobileProfile',
@@ -478,6 +489,43 @@ export default defineComponent({
       }
     };
 
+    // ===== 成就条 / 近 7 天 / 任务列表（v12.1 我的页改版） =====
+    // 成就数据复用 growth 域 store（GET /api/achievements），不新增接口。
+    const growth = useGrowthStore();
+    const earnedPreview = computed(() =>
+      growth.achievementGroups
+        .flatMap((group) => group.items)
+        .filter((item) => item.earned)
+        .slice(0, 4)
+    );
+    // 任务列表入口只显示今日任务完成数；未登录/未加载时由模板回退为 0/3。
+    const dailyDone = computed(
+      () => growth.dailyTasks.filter((t) => t.current >= t.threshold).length
+    );
+    const dailyTotal = computed(() => growth.dailyTasks.length);
+
+    const weekStats = ref({ minutes: 0, questions: 0, accuracy: 0, news_read: 0 });
+    const loadWeekStats = async () => {
+      try {
+        const auth = window.__VTJ_AUTH__;
+        if (!auth || !auth.apiFetch) return;
+        // period=week 是「最近 7 天」自然窗口，与 PC 学习报告同一口径
+        const res = await auth.apiFetch('/api/stats/learning-report?period=week');
+        if (!res.ok) return;
+        const d = await res.json();
+        weekStats.value = {
+          minutes: Number(d.minutes) || 0,
+          questions: Number(d.questions) || 0,
+          accuracy: Number(d.accuracy) || 0,
+          news_read: Number(d.news_read) || 0
+        };
+      } catch (e) {
+        console.error('加载近 7 天学习失败:', e);
+      }
+    };
+
+    const goToTasks = () => router.push('/mobile/tasks');
+
     // 目标编辑仍在首页「今日目标」，此处跳首页对应模块
     const goToGoals = () => router.push('/mobile/home');
 
@@ -520,6 +568,13 @@ export default defineComponent({
           }
           // 个人小目标统计（复用既有 /api/goals/stats/summary，不新增后端接口）
           await loadGoalStats();
+          // 成就墙 + 近 7 天：失败不阻塞「我的」主流程
+          try {
+            await growth.load();
+          } catch (e) {
+            console.error('加载成就失败:', e);
+          }
+          await loadWeekStats();
         }
       } catch (error) {
         console.error('加载数据失败:', error);
@@ -601,6 +656,12 @@ export default defineComponent({
       goalLoaded,
       loadGoalStats,
       goToGoals,
+      growth,
+      earnedPreview,
+      dailyDone,
+      dailyTotal,
+      weekStats,
+      goToTasks,
       goBack,
       goToSettings,
       goToWrongQuestions,
@@ -1061,4 +1122,238 @@ export default defineComponent({
   opacity: 0.6;
   cursor: not-allowed;
 }
-</style>
+
+    /* 学习工具宫格：一屏可达，图标+文字+角标，点击区整格可点 */
+    .tool-section {
+      margin: 0 0 12px;
+      padding: 6px 8px;
+      background: #ffffff;
+      border-radius: 14px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .tool-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 2px 8px;
+      border: 0;
+      background: transparent;
+      border-radius: 10px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tool-item:active { background: #f1f5f9; }
+    .tool-item:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+    .tool-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+    }
+    .tool-icon.is-red { background: #fff1f2; }
+    .tool-icon.is-amber { background: #fffbeb; }
+    .tool-icon.is-blue { background: #eff6ff; }
+    .tool-icon.is-green { background: #ecfdf5; }
+    .tool-icon.is-cyan { background: #ecfeff; }
+    .tool-icon.is-indigo { background: #eef2ff; }
+    .tool-icon.is-orange { background: #fff7ed; }
+    .tool-icon.is-violet { background: #f5f3ff; }
+    .tool-label {
+      font-size: 12px;
+      line-height: 1.25;
+      color: #334155;
+      white-space: nowrap;
+    }
+    .tool-badge {
+      position: absolute;
+      top: 4px;
+      right: 10px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: #e11d48;
+      color: #ffffff;
+      font-size: 10px;
+      line-height: 16px;
+      text-align: center;
+    }
+
+    /* v12.1 我的页：成就条 / 近 7 天 / 任务列表入口 */
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .section-more {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      border: 0;
+      background: transparent;
+      color: #8899aa;
+      font-size: 12px;
+      padding: 4px;
+      cursor: pointer;
+    }
+    .section-more:focus-visible,
+    .ach-item:focus-visible,
+    .task-entry:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+    .ach-section,
+    .week-section {
+      margin-bottom: 16px;
+    }
+    .ach-section .section-header,
+    .week-section .section-header {
+      margin-bottom: 8px;
+    }
+    .ach-grid {
+      display: flex;
+      gap: 8px;
+      padding: 12px;
+      background: #ffffff;
+      border-radius: 14px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .ach-item {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      border: 0;
+      background: transparent;
+      border-radius: 10px;
+      padding: 6px 2px;
+      cursor: pointer;
+    }
+    .ach-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #fef3c7;
+      font-size: 20px;
+      line-height: 1;
+    }
+    .ach-item.is-more .ach-icon {
+      background: #f1f5f9;
+      color: #64748b;
+      font-size: 22px;
+    }
+    .ach-name {
+      max-width: 100%;
+      font-size: 11px;
+      color: #475569;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ach-hint {
+      margin: 8px 2px 0;
+      font-size: 12px;
+      color: #8899aa;
+    }
+    .week-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 14px 10px;
+      background: #ffffff;
+      border-radius: 14px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .week-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .week-value {
+      font-size: 18px;
+      font-weight: 700;
+      color: #1a2b5f;
+      white-space: nowrap;
+    }
+    .week-value em {
+      font-style: normal;
+      font-size: 11px;
+      font-weight: 500;
+      color: #64748b;
+      margin-left: 1px;
+    }
+    .week-label {
+      font-size: 11px;
+      color: #8899aa;
+      white-space: nowrap;
+    }
+    .task-entry {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      margin-bottom: 16px;
+      padding: 14px 16px;
+      border: 0;
+      background: #ffffff;
+      border-radius: 14px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      text-align: left;
+      cursor: pointer;
+    }
+    .task-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: #fff1f2;
+      flex: 0 0 auto;
+    }
+    .task-main {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+      flex: 1;
+    }
+    .task-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1a2b5f;
+    }
+    .task-sub {
+      font-size: 12px;
+      color: #8899aa;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (max-width: 360px) {
+      .ach-name,
+      .week-label {
+        font-size: 10px;
+      }
+      .week-value {
+        font-size: 16px;
+      }
+    }
+  </style>

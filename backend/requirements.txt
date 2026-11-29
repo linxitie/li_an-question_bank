@@ -64,6 +64,15 @@ pytest-cov>=4.1.0
 # paddleocr>=3.6.0
 Pillow>=10.0.0
 
+# ==================== 商品图深度学习抠像（rembg + BiRefNet，2026-11-18） ====================
+# rembg 2.0.87 自带 birefnet-general / birefnet-general-lite 会话，onnxruntime 为 CPU 推理后端。
+# 权重约 973MB（general）/ 224MB（lite），不入库：scripts/shop/fetch_cutout_model.ps1 预下载到
+# %USERPROFILE%/.rembg/models/<会话名>/。缺失时 product_image 自动退回 GrabCut。
+rembg==2.0.87
+onnxruntime>=1.23.2,<2.0
+# rembg 要求 Pillow>=12.3；固定 12.x，避免 Pillow 13 的破坏性变更
+Pillow>=12.3.0,<13.0.0
+
 # ==================== 题目图片无关性检测（image_filters.py，二维码解码） ====================
 opencv-python>=4.8.0
 
@@ -88,3 +97,7 @@ PyYAML>=6.0
 #   实测：rapidocr-onnxruntime 1.2.3 + onnxruntime 1.32 有 cp314 轮子、模型随包不联网、
 #   中文准确、DPI150 下 5–6 s/页。pymupdf 负责把 PDF 逐页渲染成位图（已在用）。
 rapidocr-onnxruntime>=1.2.3
+# B 方案（2026-11-28 生产已切）：rapidocr 3.x + PP-OCRv6 tiny，20 页扫描件 137s → 40s（3.4×）。
+#   `rapidocr_worker.py` 的 V3Engine 走这个包；缺包时 make_engine() 自动回退到上面的 legacy 引擎
+#   （功能不坏但慢 3 倍），所以必须声明成依赖，否则新机器会静默降级。
+rapidocr>=3.10.0

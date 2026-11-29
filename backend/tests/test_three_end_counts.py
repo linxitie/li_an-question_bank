@@ -78,6 +78,16 @@ def _l2_total_sum(item):
     )
 
 
+def _fallback_total(item):
+    """v9 收容块「其他（未细分）」的题量（没有就 0）。
+
+    口径变更（2026-11-29 合并后实测）：主考点为空的可见题会进子科目级收容块，
+    不再计入 `unclassified_count`；因此三端计数恒等式要把这一项算进来。
+    """
+    fb = item.get("fallback") or {}
+    return int(fb.get("total_questions") or 0)
+
+
 def _visible_total(items):
     return sum(int(item["total_questions"]) for item in items)
 
@@ -99,15 +109,17 @@ def test_student_sub_categories_counts(client, auth_headers, seeded_counts):
         if item["is_unclassified"]:
             continue
         assert (
-            _l2_total_sum(item) + int(item["unclassified_count"])
+            _l2_total_sum(item) + _fallback_total(item) + int(item["unclassified_count"])
             == int(item["total_questions"])
         ), item
 
     sub_item = by_name[VISIBLE_SUBCATEGORY]
     assert sub_item["total_questions"] == 2
     assert sub_item["is_unclassified"] is False
-    assert sub_item["unclassified_count"] == 2
+    # v9：没有主考点的题进「其他（未细分）」收容块 → unclassified_count 为 0
+    assert sub_item["unclassified_count"] == 0
     assert _l2_total_sum(sub_item) == 0
+    assert _fallback_total(sub_item) == 2
 
     unc_item = by_name[UNCLASSIFIED_BUCKET]
     assert unc_item["is_unclassified"] is True

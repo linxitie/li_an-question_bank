@@ -81,6 +81,26 @@ class Settings(BaseSettings):
     # 多轮会话携带的最大历史条数
     LLM_MAX_HISTORY: int = Field(10, env="LLM_MAX_HISTORY")
 
+    # ==================== 艾宾浩斯复习（M3）====================
+    # 笔试日期。方案按「次年 1 月第一个周末」推得 2027-01-02（2027 届）；
+    # 官方公告发布后只改这一个值，排程的 D-day 收缩会自动跟着变。
+    EXAM_DATE: str = Field("2027-01-02", env="EXAM_DATE")
+    # 每日复习配额上限（题）。超出部分顺延，防止疲劳导致复习无效。
+    REVIEW_DAILY_MAX: int = Field(60, env="REVIEW_DAILY_MAX")
+    # 站内复习提醒开关。关掉后仍可在错题集手动复习，只是不推送。
+    REVIEW_REMINDER_ENABLED: bool = Field(True, env="REVIEW_REMINDER_ENABLED")
+
+    # 多通道提醒（v9 M4）：站内信之外，追加短信通道。
+    # 默认关闭——短信按条计费，且需要运营商模板报备；配好 transport 再开启即可生效。
+    NOTIFY_SMS_ENABLED: bool = Field(False, env="NOTIFY_SMS_ENABLED")
+    # webhook = 把短信任务 POST 给已对接运营商的自有网关；log = 只写日志（联调/演练）
+    NOTIFY_SMS_TRANSPORT: str = Field("webhook", env="NOTIFY_SMS_TRANSPORT")
+    NOTIFY_SMS_WEBHOOK_URL: str = Field("", env="NOTIFY_SMS_WEBHOOK_URL")
+    NOTIFY_SMS_WEBHOOK_TOKEN: str = Field("", env="NOTIFY_SMS_WEBHOOK_TOKEN")
+    NOTIFY_SMS_SIGN: str = Field("砺安题库", env="NOTIFY_SMS_SIGN")
+    # 每日每人短信上限：提醒是服务不是骚扰，超过就只留站内信
+    NOTIFY_SMS_DAILY_MAX: int = Field(2, env="NOTIFY_SMS_DAILY_MAX")
+
     # 全局限流（每 IP 每分钟请求数）。默认 300 与线上一致；
     # 本机跑 e2e 时请求量会超过它，可在 backend/.env 里调高，避免自己把自己限流。
     RATE_LIMIT_PER_MINUTE: int = Field(300, env="RATE_LIMIT_PER_MINUTE")
@@ -307,3 +327,35 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+# ==================== .env 来源与密钥自检（P0：统一到 backend/.env） ====================
+# 说明：历史上有两处 .env（backend/.env 与仓库根 .env）。规范位置是 backend/.env；
+# 根 .env 仍读取但会在启动日志与 /health 里标注"历史兼容"，便于排错与迁移。
+def env_source() -> str:
+    """返回当前生效的 .env 文件来源；只回路径名，不回显任何值。"""
+    backend_env = _BACKEND_DIR / ".env"
+    root_env = _BACKEND_DIR.parent / ".env"
+    if backend_env.exists():
+        return "backend/.env"
+    if root_env.exists():
+        return "根 .env（历史兼容，建议迁移到 backend/.env）"
+    return "未发现 .env（使用环境变量/默认值）"
+
+
+ENV_SOURCE = env_source()
+
+
+def llm_configured() -> bool:
+    """大模型密钥是否已配置（只回布尔，绝不回显密钥）。"""
+    key = (settings.LLM_API_KEY or "").strip()
+    return bool(key) and not key.startswith("<")
+
+
+if ENV_SOURCE.startswith("根 .env"):
+    import logging as _logging
+
+    _logging.getLogger(__name__).warning(
+        "检测到大模型密钥可能来自仓库根 .env（历史兼容位置）。规范位置是 backend/.env，"
+        "建议迁移后删除根 .env，避免两处配置漂移。"
+    )

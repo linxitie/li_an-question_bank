@@ -70,7 +70,20 @@ const VTJ_LOCKED_VERSIONS = {
 //   /teacher/materials 教师端资料库（D79 建卷入口收敛，与电脑端共用动作），
 //   /teacher/publish 教师端发布页；三条均为真实页面路由，此前提交只加路由未同步门禁，
 //   2026-11-27 一并补齐。与 test_route_roles 的 145 同步）
-const EXPECTED_DYNAMIC_IMPORTS = 145;
+// ---------------------------------------------------------------------------
+// 142 -> 146（origin/main，2026-11-17 合并两条工作线，实测 parse_route_records 计数）：
+//   远端三端登录 P2/P3/P4 带来 8 条教师设备端只读页
+//   （/tablet|/mobile 的 teacher home / questions / papers / scores，组件双端复用，守 R12）
+//   → 134 + 8 = 142；本线 v9 再补 4 条真实页面
+//   （/practice-center、/teacher/point-review、/teacher/content-repair、/inbox）→ 146。
+// 146 -> 144（v12.1）：/mobile/question-bank 改 redirect（-1）、
+//   /mobile/calendar 删除（-1）、/mobile/paper-result 删除（-1）、新增 /mobile/tasks（+1）。
+// ---------------------------------------------------------------------------
+// 2026-11-29 两条工作线合并（merge origin/main）后实测为 **147**：
+//   共同底座 134 + 教师端 8 = 142 + v9 的 4 = 146 + 本线 3 = 149
+//   − v12.1 的 2（calendar、paper-result 各少 1 条组件路由）→ 147。
+//   与 backend/tests/test_route_roles.py 的 147 同步，改一处必须改两处。
+const EXPECTED_DYNAMIC_IMPORTS = 147;
 
 const violations = [];
 

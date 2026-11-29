@@ -39,7 +39,7 @@ import {
   ChatLineRound,
   User,
   Shop,
-  Suitcase
+  Document
 } from '@vtj/icons';
 
 // 激活/未激活配色：与 design-tokens 主色保持一致
@@ -59,10 +59,10 @@ const tabs = [
   // 2026-11-05：商城放在底部栏正中间（用户要求）
   { key: 'shop', label: '商城', icon: Shop, path: '/mobile/gold-purchase' },
   {
-    key: 'recruitment',
-    label: '招考',
-    icon: Suitcase,
-    path: '/mobile/recruitment/radar'
+    key: 'materials',
+    label: '资料',
+    icon: Document,
+    path: '/mobile/materials'
   },
   { key: 'forum', label: '论坛', icon: ChatLineRound, path: '/mobile/forum' },
   { key: 'profile', label: '我的', icon: User, path: '/mobile/profile' }

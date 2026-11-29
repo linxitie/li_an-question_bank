@@ -78,7 +78,7 @@
       </button>
     </div>
 
-    <MobileTabBar active="recruitment" />
+    <MobileTabBar active="materials" />
 
     <div v-if="filterOpen" class="mask" @click.self="filterOpen = false">
       <aside class="filter-drawer">
