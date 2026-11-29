@@ -35,7 +35,7 @@
         <!-- 2026-11-28 用户要求：上传提醒 —— 优先 Word（.docx）秒出，扫描版 PDF 要逐页 OCR -->
         <p class="mp-format-tip">
           💡 建议用 <b>Word（.docx）</b> 上传：文本直接读，几秒出结果；
-          PDF 如果是<b>扫描件</b>要逐页 OCR，20 页大约 1–2 分钟（越清晰越快）。
+          PDF 如果是<b>扫描件</b>要逐页 OCR，20 页大约 20–30 秒（越清晰越快）。
         </p>
       </div>
       <nav class="mp-tabs">

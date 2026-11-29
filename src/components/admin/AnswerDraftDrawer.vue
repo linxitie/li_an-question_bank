@@ -30,8 +30,9 @@
           >
             <b>把答案文件拖进来，或点这里选文件</b>
             <span>支持 PDF / docx / xlsx / 纯文本（一行一题：`1 A`）；也可以传空模板只补解析</span>
-            <!-- 2026-11-28 用户要求：上传提醒 —— Word 秒出，扫描版 PDF 要逐页 OCR -->
-            <span class="ad-tip">💡 优先用 <b>Word（.docx）</b>：几秒出结果；扫描版 PDF 要逐页 OCR，20 页约 1–2 分钟</span>
+            <!-- 2026-11-28 用户要求：上传提醒 —— Word 秒出，扫描版 PDF 要逐页 OCR
+                 2026-11-29：数值改为**实测**（隔离实例真实上传 20 页扫描件 → 草稿就绪 20.6s / 22.6s） -->
+            <span class="ad-tip">💡 优先用 <b>Word（.docx）</b>：几秒出结果；扫描版 PDF 要逐页 OCR，20 页约 20–30 秒</span>
             <input
               ref="fileInput"
               class="ad-file"

@@ -37,7 +37,7 @@
 
           <p class="pp-hint">
             解析只做"切题 + 认选项 + 找答案"，**不会直接入库**；下一步逐题确认后才建卷。
-            格式上优先 <b>Word（.docx）</b>：秒级解析；扫描版 PDF 走 OCR，20 页约 1–2 分钟。
+            格式上优先 <b>Word（.docx）</b>：秒级解析；扫描版 PDF 走 OCR，20 页约 20–30 秒。
           </p>
           <!-- T107：扫描件（图片型 PDF）自动 OCR，识别期间在这里显示进度 -->
           <p v-if="ocrHint" class="pp-err" style="color:#2563eb">{{ ocrHint }}</p>

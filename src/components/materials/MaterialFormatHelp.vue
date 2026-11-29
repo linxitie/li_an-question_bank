@@ -233,7 +233,7 @@ const ADMIN_TABS: HelpTab[] = [
       { title: '答案：', text: '可同批传一份（仅单张卷时自动解析），也可事后在列表点「补答案」' }
     ],
     rules: [
-      { text: '**优先用 Word（.docx）**：文本直接读，几秒出草稿；扫描版 PDF 要逐页 OCR（约 1–2 分钟/20 页），能转 Word 就先转', warn: true },
+      { text: '**优先用 Word（.docx）**：文本直接读，几秒出草稿；扫描版 PDF 要逐页 OCR（实测约 20–30 秒/20 页），能转 Word 就先转', warn: true },
       { text: '答案与试卷不符会被拦下（年份/地区冲突、题号覆盖 <60%、与卷内已有答案冲突 ≥50%）' },
       { text: '答案文件支持 pdf / docx / xlsx / xls / txt / csv；PDF ≤60MB、其它 ≤20MB' },
       { text: '学生「能不能考」取决于投放位 + 开放窗口，不取决于有没有上传' }
