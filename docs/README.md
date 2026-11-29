@@ -1318,6 +1318,9 @@ docker compose cp backend:/app/data/backups/<备份文件>.db .\backup_from_dock
 
 - 2026-11-29 **分支拓扑与本周工作归属 审计**（用户：把远端领先的提交拉下来 + 分析本周我的工作在哪个分支）。**结论**：本周（11-23 起）我的提交 **43 个**，**41 个只在 `feat/d82-d86-mobile-private-lib`**（25 分支独占 + 16 同时在本地 main），**2 个（v12.1）已在远端 main 且本机无任何分支含它们**（只经 fetch 可见，来自另一处工作区）；其余 15 个本地分支本周 **0 提交**。拓扑：`origin/main`(31) ⟷ 分叉点 `772437e7` ⟷ 本地 main(19 独占) ⟵ 分支(25 独占)，main 是分支严格祖先；推送 dry-run：分支 `* [new branch]` 可推、`main` `! [rejected] non-fast-forward`。报告：`docs/superpowers/specs/分支拓扑与本周工作归属_审计_v1.md`。
 
+- 2026-11-29 **备考资料进度条下线 + OCR 再提速（页级线程池，20 页 51.5s→29.5s）**。**① 进度条**：学生端 src/views/student/materials.vue（三科共用一模板）删掉右上角「进度 x / y」文字 + mp-bar、summary/loadSummary()/etchLibraryProgressSummary 与相关 CSS，「标记学完」提示改为「已标记学完」（进度仍照常上报，只是不再展示）；Playwright 三科断言「无『进度』文本 / 无 .mp-progress / 无 .mp-bar」全绿，ue-tsc 0 error。**② OCR 提速**：先量瓶颈——同机同 20 页扫描件，300dpi 单进程 4 线程 45.7s，降到 150dpi 也只 35.1s，关 cls / 提 batch 无感 → 说明瓶颈是文本行数×串行页。实测多进程 4×2 线程 21.0s、**同进程页级线程池 8×（每线程 intra_op=1）18.8s**（12 线程无提升），共享引擎与每线程独立引擎同速；落地到 
+apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，事件仍按页序 emit，OCR_PAGE_THREADS=1 可一键回退）+ ocr_sidecar.py 透传。**真实链路实测**：20 页 300dpi 主识别 **51.5s → 29.8s**；再叠加**定点二值化**（--pages/pages 命令 + keep_pages 回传每页文本 + _pages_of_missing() 用邻居题号定位：本次缺第 3 题，只重识第 1 页 4.5s）→ 端到端 **约 84s → 34.3s（2.4×）**，答案仍 **40/40**、缺失题号空；找不到邻居页自动退回整份重跑。DPI 降档需重新验准确率故未动。**③ 数据事件**：11-29 10:41 真库出现一份学生上传的《2020-8-23 多省联考公专》卷（material 186/paper 23/100 题/1 条作答，100 题无 point_id 导致 L7-22 红）；我先误当 E2E 残留删除，逐脚本核对 15 个上传类 E2E 增量全 0 后判定为人工上传，**已用 sqlite3.backup 从备份整库恢复**并把 100 题挂到收容叶子（备份 ak_pre_merge_cleanup_20261129_112428、ak_orphan_20261129_113130）；恢复后 material 179 / paper 21 / 1980 题 / record 14 / 孤儿 0，gate_all 回到 **10/10**。另记两处既有测试残留（ccept_req1_4 留 1 条作答记录、erify_admin_answer_flow 顺手删 1 条）待单独立项。报告：docs/superpowers/specs/备考资料进度条下线与OCR再提速_实施与实测_v1.md。**未提交（R13 待批准）**。
+
 ## 2026-11-23 新增
 
 | 文档 | 版本 | 状态 | 说明 |
