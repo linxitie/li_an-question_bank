@@ -35,7 +35,7 @@
                 <span class="review-item__subject">{{ it.subject_name || subjectLabel(it.subject_id) }}</span>
                 <span class="review-item__kp">{{ it.knowledge_point_name || '未细分知识点' }}</span>
               </span>
-              <span class="review-item__point">{{ it.point_name || '未细分考点' }}</span>
+              <span v-if="it.point_name" class="review-item__point">{{ it.point_name }}</span>
             </button>
             <span class="review-item__due" :class="{ 'is-overdue': isOverdue(it) }">{{ dueLabel(it) }}</span>
           </li>
