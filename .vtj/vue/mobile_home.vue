@@ -1192,4 +1192,9 @@ const loadDailyGoal = async () => {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* 首页是底部 tab 根页面，左上角返回箭头没有可回退目标，手机端隐藏避免误导（只改样式，不动模板） */
+@media (max-width: 700px) {
+  .mobile-home-page .nav-back { visibility: hidden; }
+}
 </style>

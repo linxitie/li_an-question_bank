@@ -99,8 +99,8 @@
               class="pc-kp-row pc-fallback-row"
               @click="startFallback(sub)">
               <span class="pc-kp-name">
-                {{ sub.fallback.name }}
-                <span class="pc-capsule">未细分类</span>
+                未细分收容题
+                <span class="pc-capsule">直接练习</span>
               </span>
               <span class="pc-kp-count">{{ sub.fallback.done_count || 0 }}/{{ sub.fallback.total_questions }}</span>
               <span class="pc-go">直接练习</span>
@@ -141,10 +141,10 @@
 
         <label class="pc-field pc-toggle">
           <input v-model="state.includeFallback" type="checkbox" />
-          <span>包含「其他（未细分）」收容题</span>
+          <span>包含未细分收容题</span>
         </label>
         <p v-if="!state.includeFallback" class="pc-warn" role="status">
-          当前题库大量题目落在「其他（未细分）」，不勾选时范围可能为空。
+          当前题库仍有题目未细分类，不勾选时范围可能为空。
         </p>
 
         <div class="pc-field pc-field-inline">

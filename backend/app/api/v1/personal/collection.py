@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 
 from ....core.database import get_db, commit_with_retry
 from ....core.security import get_current_user
@@ -224,7 +224,9 @@ async def get_news_favorites(
     db: Session = Depends(get_db)
 ):
     """合并查询金句收藏和新闻收藏"""
-    from ....models.models import QuoteFavorite, NewsFavorite, EssayQuote, NewsArticle
+    from ....models.models import (
+        QuoteFavorite, NewsFavorite, EssayQuote, NewsArticle, NewsRead, NewsNote,
+    )
 
     all_items = []
 
@@ -284,6 +286,22 @@ async def get_news_favorites(
             NewsFavorite.user_id == current_user.user_id
         ).order_by(desc(NewsFavorite.create_time)).all()
 
+        # 批量取阅读时长与笔记数，避免每条收藏各查一次（N+1）。
+        # 收藏表里的值是快照，读取时与源表取较大值，既兼容历史回填也兼容
+        # 之后在新闻详情里新增的阅读时长。
+        news_ids = [f.news_id for f in news_favs]
+        read_map = {}
+        note_map = {}
+        if news_ids:
+            read_map = dict(db.query(NewsRead.news_id, NewsRead.reading_seconds).filter(
+                NewsRead.user_id == current_user.user_id,
+                NewsRead.news_id.in_(news_ids),
+            ).all())
+            note_map = dict(db.query(NewsNote.news_id, func.count(NewsNote.note_id)).filter(
+                NewsNote.user_id == current_user.user_id,
+                NewsNote.news_id.in_(news_ids),
+            ).group_by(NewsNote.news_id).all())
+
         for fav in news_favs:
             news = db.query(NewsArticle).filter(NewsArticle.news_id == fav.news_id).first()
             if news:
@@ -296,6 +314,8 @@ async def get_news_favorites(
                     'source': news.source or '',
                     'category': news.category or '',
                     'summary': news.summary or '',
+                    'reading_seconds': max(int(fav.reading_seconds or 0), int(read_map.get(fav.news_id) or 0)),
+                    'note_count': max(int(fav.note_count or 0), int(note_map.get(fav.news_id) or 0)),
                     'create_time': fav.create_time.isoformat() if fav.create_time else '',
                 })
 
@@ -318,8 +338,8 @@ async def get_question_favorites(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """查询用户收藏的题目列表，含完整题目信息用于弹窗展示"""
-    from ....models.models import QuestionBank, QuestionSubject
+    """查询用户收藏的题目列表，含完整题目信息与收藏卡指标"""
+    from ....models.models import QuestionBank, QuestionSubject, PracticeRecord, QuestionNote
 
     query = db.query(FavoriteQuestion).filter(
         FavoriteQuestion.user_id == current_user.user_id
@@ -331,6 +351,25 @@ async def get_question_favorites(
     total = query.count()
     favs = query.order_by(desc(FavoriteQuestion.create_time))\
         .offset((page - 1) * page_size).limit(page_size).all()
+
+    # 作答时长取 practice_record.time_spent 汇总，笔记数取 question_note 计数；
+    # 收藏表快照与实时值取较大者，避免回填后被新数据覆盖。
+    qids = [f.question_id for f in favs]
+    reading_map = {}
+    note_map = {}
+    if qids:
+        reading_map = dict(db.query(
+            PracticeRecord.question_id, func.sum(PracticeRecord.time_spent)
+        ).filter(
+            PracticeRecord.user_id == current_user.user_id,
+            PracticeRecord.question_id.in_(qids),
+        ).group_by(PracticeRecord.question_id).all())
+        note_map = dict(db.query(
+            QuestionNote.question_id, func.count(QuestionNote.note_id)
+        ).filter(
+            QuestionNote.user_id == current_user.user_id,
+            QuestionNote.question_id.in_(qids),
+        ).group_by(QuestionNote.question_id).all())
 
     items = []
     for fav in favs:
@@ -353,6 +392,8 @@ async def get_question_favorites(
             'subject_id': q.subject_id,
             'subject_name': subj.subject_name if subj else '',
             'subcategory': _get_subcategory(q),
+            'reading_seconds': max(int(fav.reading_seconds or 0), int(reading_map.get(q.question_id) or 0)),
+            'note_count': max(int(fav.note_count or 0), int(note_map.get(q.question_id) or 0)),
             'create_time': fav.create_time.isoformat() if fav.create_time else '',
         })
 

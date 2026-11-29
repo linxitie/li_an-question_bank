@@ -30,8 +30,13 @@
         </div>
         <ul v-else class="review-list">
           <li v-for="it in items" :key="it.question_id" class="review-item">
-            <span class="review-item__subject">{{ subjectLabel(it.subject_id) }}</span>
-            <span class="review-item__point">{{ it.point_name || '未细分考点' }}</span>
+            <button class="review-item__main" type="button" @click="openReviewItem(it)">
+              <span class="review-item__path">
+                <span class="review-item__subject">{{ it.subject_name || subjectLabel(it.subject_id) }}</span>
+                <span class="review-item__kp">{{ it.knowledge_point_name || '未细分知识点' }}</span>
+              </span>
+              <span class="review-item__point">{{ it.point_name || '未细分考点' }}</span>
+            </button>
             <span class="review-item__due" :class="{ 'is-overdue': isOverdue(it) }">{{ dueLabel(it) }}</span>
           </li>
         </ul>
@@ -61,6 +66,10 @@
               <span class="inbox-time">{{ fmtTime(n.created_at) }}</span>
             </span>
             <span v-if="!n.is_read" class="inbox-dot"></span>
+            <span class="inbox-actions">
+              <button v-if="!n.is_read" class="inbox-act" type="button" title="标为已读" aria-label="标为已读" @click.stop="markOne(n)">✓</button>
+              <button class="inbox-act inbox-act--danger" type="button" title="删除" aria-label="删除通知" @click.stop="removeOne(n)">×</button>
+            </span>
           </li>
         </ul>
         <footer class="review-foot">
@@ -79,6 +88,8 @@ import { useRouter } from 'vue-router';
 interface ReviewItem {
   question_id: number;
   subject_id: number | null;
+  subject_name?: string | null;
+  knowledge_point_name?: string | null;
   point_name?: string | null;
   overdue_days?: number;
   next_due_at?: string | null;
@@ -209,6 +220,37 @@ const markAllRead = async () => {
   }
 };
 
+const markOne = async (n: InboxItem) => {
+  if (n.is_read) return;
+  try {
+    await authFetch('/api/notifications/' + n.notification_id + '/read', { method: 'PUT' });
+    n.is_read = true;
+    unread.value = Math.max(0, unread.value - 1);
+    pushBadge();
+  } catch {
+    /* 单条已读失败不打断列表 */
+  }
+};
+
+const removeOne = async (n: InboxItem) => {
+  try {
+    await authFetch('/api/notifications/' + n.notification_id, { method: 'DELETE' });
+    inbox.value = inbox.value.filter((x) => x.notification_id !== n.notification_id);
+    if (!n.is_read) {
+      unread.value = Math.max(0, unread.value - 1);
+      pushBadge();
+    }
+  } catch {
+    /* 删除失败保留原条目，用户可重试 */
+  }
+};
+
+const openReviewItem = (it: ReviewItem) => {
+  const key = it.subject_id === 2 ? 'sl' : it.subject_id === 3 ? 'ga' : 'xc';
+  open.value = false;
+  void router.push('/exercise?review=1&subject=' + key + '&count=20&focusQid=' + it.question_id);
+};
+
 const goInboxPage = () => {
   open.value = false;
   void router.push('/inbox');
@@ -305,8 +347,12 @@ onBeforeUnmount(() => {
 .review-state--error { color: #b91c1c; }
 .review-list { flex: 1; margin: 8px 0; padding: 0; list-style: none; overflow-y: auto; }
 .review-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #f3f4f6; font-size: 13px; }
+.review-item__main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 0; border: none; background: transparent; text-align: left; cursor: pointer; }
+.review-item__main:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 6px; }
+.review-item__path { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .review-item__subject { flex: 0 0 auto; padding: 1px 6px; border-radius: 4px; background: #eff6ff; color: #2563eb; font-size: 11px; }
-.review-item__point { flex: 1; color: #1a1a1a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-item__kp { font-size: 12px; color: #5a6488; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-item__point { color: #1a2b5f; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .review-item__due { flex: 0 0 auto; font-size: 11px; color: #6b7280; }
 .review-item__due.is-overdue { color: #b45309; }
 .review-foot { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid #eef1f6; }
@@ -325,6 +371,10 @@ onBeforeUnmount(() => {
 .inbox-content { font-size: 12px; color: #5a6488; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-time { font-size: 11px; color: #9aa2b5; }
 .inbox-dot { width: 7px; height: 7px; border-radius: 999px; background: #dc2626; margin-top: 6px; }
+.inbox-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.inbox-act { width: 26px; height: 26px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #2563eb; font-size: 13px; line-height: 1; cursor: pointer; }
+.inbox-act--danger { color: #b91c1c; }
+.inbox-act:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 @media (width <= 900px) {
   .review-mask { padding: 12px; }
   .review-modal { width: 94vw; height: 78vh; min-height: 320px; padding: 14px; }

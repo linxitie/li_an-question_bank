@@ -341,9 +341,11 @@ export default defineComponent({
       return !!expandedL2.value[id];
     }
 
+    // v13：手机端不再弹「随机/专项/错题重练」模式层，点击考点直接开始随机练习。
+    // 保留 closeModeSheet 与模板节点仅为兼容旧构建，showModeSheet 不再被置 true。
     function openModeSheet(kp) {
       currentKp.value = kp;
-      showModeSheet.value = true;
+      startPractice('random');
     }
 
     function closeModeSheet() {
@@ -399,18 +401,9 @@ export default defineComponent({
     }
 
     // 科目层：汇总该科目下所有考点 ID，逗号分隔一次出题
+    // 科目层：v13 改为先进入多选知识点页，固定 20 题，再开始练习。
     function mixedPracticeSubject() {
-      const ids = subjectAllKpIds.value;
-      if (!ids.length) {
-        ElMessage.info('该科目下暂无考点，暂不能混合练习');
-        return;
-      }
-      goAnswer({
-        knowledge_point_ids: ids.join(','),
-        mode: 'random',
-        subjectId: activeSubject.value,
-        level: 'subject'
-      });
+      router.push('/mobile/mixed?subject=' + activeSubject.value);
     }
 
     function startPractice(mode) {
@@ -434,20 +427,16 @@ export default defineComponent({
     const topModules = [
       { key: 'quick', name: '快速练习', meta: '按考点刷', path: '' },
       { key: 'papers', name: '历年试卷', meta: '129 套', path: '/mobile/student-papers' },
-      { key: 'smart', name: '智能组卷', meta: 'AI 组卷', path: '/smart-exam' },
+      { key: 'smart', name: '智能组卷', meta: '按知识点组卷', path: '/mobile/mixed' },
       { key: 'plan', name: '学习计划', meta: '今日任务', path: '/mobile/study-plan' },
       { key: 'ai', name: '联考小智', meta: 'AI 答疑', path: '/mobile/ai-assistant' },
-      { key: 'mock', name: '模拟考试', meta: '即将上线', path: '' }
+      { key: 'mock', name: '模拟考试', meta: '全真模考', path: '/mobile/student-papers?type=SIMULATION' }
     ];
 
     function onTopModule(m) {
       if (m.key === 'quick') {
         const el = document.querySelector('.subject-tabs');
         if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
-      if (m.key === 'mock') {
-        ElMessage.info('模拟考试正在开发中，敬请期待');
         return;
       }
       if (m.path) router.push(m.path);
@@ -460,7 +449,8 @@ export default defineComponent({
         return;
       }
       if ((l2.total_questions || 0) > 0) {
-        openModeSheet(l2);
+        currentKp.value = l2;
+        startPractice('random');
       } else {
         ElMessage.info('该知识点暂无题目，换一个试试');
       }
@@ -1074,14 +1064,13 @@ export default defineComponent({
   padding: 10px 12px;
 }
 .module-scroll {
-  display: flex;
+  /* v13：6 个模块改 2 行 × 3 列，不再横向滑动导致首屏裁切 */
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
 .module-card {
-  flex: none;
-  min-width: 96px;
+  min-width: 0;
   height: 56px;
   padding: 8px 10px;
   border: 1px solid #cfdaea;

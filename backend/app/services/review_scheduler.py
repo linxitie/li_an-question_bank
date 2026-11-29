@@ -28,6 +28,8 @@ from ..models.models import (
     KnowledgePoint,
     PracticeRecord,
     QuestionBank,
+    QuestionKnowledge,
+    QuestionSubject,
     ReviewLog,
     ReviewSchedule,
     SubCategory,
@@ -338,13 +340,57 @@ def due(
 
     picked = scored[:effective]
     items = []
+    # 一次预取科目名与考点路径，避免逐题查库（复习上限 60 题）
+    subject_ids = {q.subject_id for _, _, q, _ in picked if q.subject_id}
+    subject_map: Dict[int, str] = {}
+    if subject_ids:
+        for sid, sname in (
+            db.query(QuestionSubject.subject_id, QuestionSubject.subject_name)
+            .filter(QuestionSubject.subject_id.in_(subject_ids))
+            .all()
+        ):
+            subject_map[int(sid)] = sname or ""
+    point_cache: Dict[int, Tuple[Optional[str], Optional[str]]] = {}
+    # 二级兜底：题干表与排程表都没有考点时，用题↔考点关联表取主考点
+    null_qids = [
+        int(question.question_id) for _, schedule, question, _ in picked
+        if not (question.point_id or schedule.point_id)
+    ]
+    qk_map: Dict[int, int] = {}
+    if null_qids:
+        for qid, pid in (
+            db.query(QuestionKnowledge.question_id, QuestionKnowledge.knowledge_point_id)
+            .filter(QuestionKnowledge.question_id.in_(null_qids))
+            .order_by(QuestionKnowledge.knowledge_point_id)
+            .all()
+        ):
+            qk_map.setdefault(int(qid), int(pid))
+    # 知识点缺失时用子科目兜底：复习排程自带 point_id，题干表可能已被回填清空
+    subcat_ids = {int(q.sub_category_id) for _, _, q, _ in picked if q.sub_category_id}
+    subcat_map: Dict[int, str] = {}
+    if subcat_ids:
+        for sc_id, sc_name in (
+            db.query(SubCategory.id, SubCategory.name)
+            .filter(SubCategory.id.in_(subcat_ids))
+            .all()
+        ):
+            subcat_map[int(sc_id)] = sc_name or ""
     for score, schedule, question, retain in picked:
+        effective_pid = question.point_id or schedule.point_id or qk_map.get(int(question.question_id))
+        knowledge_point_name, point_name = _point_path(db, effective_pid, point_cache)
+        if not knowledge_point_name and not point_name and question.sub_category_id:
+            knowledge_point_name = subcat_map.get(int(question.sub_category_id)) or None
+        if not knowledge_point_name and not point_name:
+            # 三级都缺：如实标注未分类，避免前端再显示"其他"
+            knowledge_point_name = "未分类"
         items.append({
             "question_id": question.question_id,
             "subject_id": question.subject_id,
+            "subject_name": subject_map.get(int(question.subject_id or 0), ""),
+            "knowledge_point_name": knowledge_point_name,
             "question_type": question.type_id,
-            "point_id": question.point_id,
-            "point_name": _point_name(db, question.point_id),
+            "point_id": effective_pid,
+            "point_name": point_name,
             "group_id": question.group_id,
             "has_material": bool(question.group_id),
             "difficulty": schedule.difficulty,
@@ -374,11 +420,59 @@ def due(
     }
 
 
-def _point_name(db: Session, point_id: Optional[int]) -> Optional[str]:
+def _point_path(
+    db: Session,
+    point_id: Optional[int],
+    cache: Optional[Dict[int, Tuple[Optional[str], Optional[str]]]] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """返回（知识点, 考点）两级名称。
+
+    题库里 question.point_id 多数指向 level=3 的考点，level=2 才是知识点。
+    旧实现只取单级名称，导致提醒面板满屏「其他（未细分）」而看不出属于哪一层。
+    这里沿 parent_id 上溯，固定取 level=2 作为知识点、level=3 作为考点；
+    若题目直接挂在 level=2，则知识点有值、考点为空。
+    """
     if not point_id:
-        return None
-    row = db.query(KnowledgePoint.point_name).filter(KnowledgePoint.point_id == point_id).first()
-    return row[0] if row else None
+        return None, None
+    if cache is not None and point_id in cache:
+        return cache[point_id]
+
+    chain: List[Tuple[int, int, str]] = []
+    cursor = point_id
+    seen = set()
+    while cursor and cursor not in seen and len(chain) < 8:
+        seen.add(cursor)
+        row = (
+            db.query(KnowledgePoint.point_id, KnowledgePoint.point_name, KnowledgePoint.level, KnowledgePoint.parent_id)
+            .filter(KnowledgePoint.point_id == cursor)
+            .first()
+        )
+        if not row:
+            break
+        chain.append((int(row[0]), int(row[2] or 0), row[1] or ""))
+        cursor = int(row[3] or 0)
+
+    knowledge_point = next((name for _, level, name in chain if level == 2), None)
+    point_name = next((name for _, level, name in chain if level == 3), None)
+    if not knowledge_point and point_name and len(chain) == 1:
+        # 极少数历史脏数据：L3 考点的 parent_id=0（全库 2 条），没有 L2 可挂。
+        # 与其两级都叫「其他」，不如把唯一名称放到知识点位，考点留空，避免同级重复。
+        if "其他" in point_name:
+            knowledge_point, point_name = "未分类", None
+        else:
+            knowledge_point, point_name = point_name, None
+    if not knowledge_point and not point_name and chain:
+        # 旧数据层级字段可能缺失：退回最接近根的一级作为知识点
+        knowledge_point = chain[-1][2]
+    result = (knowledge_point, point_name)
+    if cache is not None:
+        cache[point_id] = result
+    return result
+
+
+def _point_name(db: Session, point_id: Optional[int]) -> Optional[str]:
+    _, point_name = _point_path(db, point_id)
+    return point_name
 
 
 # ==================== 作答与更新 ====================

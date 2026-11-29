@@ -2949,4 +2949,52 @@ export default defineComponent({
     font-size: 10px;
   }
 }
+
+/* ===== v13 手机端 IA（R3：只改样式） =====
+   目标：聊天单列、头部紧凑、场景/模式横滑、日报改 2×2、输入框避开底部 tabbar。 */
+@media (max-width: 700px) {
+  .ai-layout { height: 100dvh; min-height: 0; }
+  .ai-chat-page { height: 100dvh; max-width: 100%; }
+  .chat-header { padding: 10px 12px 8px; border-radius: 0 0 14px 14px; }
+  .header-title-row { gap: 6px; }
+  .ai-avatar { width: 38px; height: 38px; font-size: 16px; }
+  .ai-name-row { flex-wrap: wrap; gap: 4px; }
+  .ai-name { font-size: 17px; }
+  .ai-subtitle { font-size: 11px; }
+  .header-actions { display: flex; gap: 6px; margin-left: auto; }
+  .header-actions button { padding: 3px 8px; font-size: 10px; }
+  .mode-tabs, .scene-tabs {
+    display: flex; flex-wrap: nowrap; gap: 6px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px; scrollbar-width: none;
+  }
+  .mode-tabs::-webkit-scrollbar, .scene-tabs::-webkit-scrollbar { display: none; }
+  .mode-tab, .scene-tab { flex: 0 0 auto; padding: 5px 10px; font-size: 11px; white-space: nowrap; }
+  .coach-daily-card { padding: 12px; margin-bottom: 12px; border-radius: 14px; }
+  .coach-header { flex-wrap: wrap; gap: 4px; margin-bottom: 10px; padding-bottom: 8px; }
+  .coach-title { font-size: 14px; }
+  .coach-date { font-size: 10px; }
+  .coach-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .stat-item { padding: 9px 6px; }
+  .stat-num { font-size: 15px; line-height: 1.25; white-space: nowrap; }
+  .stat-label { font-size: 10px; margin-top: 2px; line-height: 1.3; }
+  .coach-suggest { padding: 10px 12px; font-size: 12px; line-height: 1.65; }
+  .coach-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .coach-btn { flex: 1 1 100%; min-height: 42px; font-size: 12px; white-space: nowrap; }
+  .dashboard-panel { left: 10px; right: 10px; top: 64px; width: auto; max-height: 72vh; overflow-y: auto; }
+  .dash-body { padding: 12px; }
+  .dash-body { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dash-card { margin-bottom: 0; padding: 10px 8px; }
+  .dash-num { font-size: 20px; }
+  .dash-section, .dash-empty { grid-column: 1 / -1; margin-top: 4px; }
+  .message-list { padding: 10px 12px 8px; }
+  .msg-row { max-width: 100%; }
+  .bubble { max-width: 88%; font-size: 14px; line-height: 1.72; }
+  .input-area { padding: 8px 10px calc(8px + 60px); position: sticky; bottom: 0; z-index: 20; box-shadow: 0 -4px 12px rgba(23, 43, 77, 0.06); }
+  .input-card { border-radius: 12px; padding: 6px; }
+  .chat-input { font-size: 14px; max-height: 88px; }
+  .send-btn { padding: 8px 12px; font-size: 13px; }
+  .input-tip { display: none; }
+  .notice-bar { margin: 0 10px 6px; }
+}
 </style>

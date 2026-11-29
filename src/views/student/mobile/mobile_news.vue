@@ -191,6 +191,35 @@ const favoritesPath = computed(() =>
 /** 正文容器引用：划线时用于判定选区是否落在正文内 */
 const contentEl = ref<HTMLElement | null>(null);
 
+/** 阅读时长上报：进入详情记开始时间，离开或切换文章时上报差值 */
+let readingNewsId = 0;
+let readingStartedAt = 0;
+
+const flushReading = () => {
+  if (!readingNewsId || !readingStartedAt) return;
+  const seconds = Math.min(3600, Math.round((Date.now() - readingStartedAt) / 1000));
+  const newsId = readingNewsId;
+  readingNewsId = 0;
+  readingStartedAt = 0;
+  if (seconds < 3) return; // 秒开秒关不计入，避免污染时长
+  const auth = (window as any).__VTJ_AUTH__;
+  if (!auth || typeof auth.apiFetch !== 'function') return;
+  auth.apiFetch('/api/news/' + newsId + '/reading', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ seconds }),
+  }).catch(() => {
+    /* 阅读时长是辅助指标，上报失败不打断阅读 */
+  });
+};
+
+const startReading = (newsId: number) => {
+  flushReading();
+  if (!newsId) return;
+  readingNewsId = newsId;
+  readingStartedAt = Date.now();
+};
+
 const selectedText = ref('');
 const selectionMenuVisible = ref(false);
 const menuPos = ref({ x: 0, y: 0 });
@@ -236,6 +265,19 @@ const renderedContent = computed(() =>
 );
 
 const goBack = () => {
+  // 详情路由 /mobile/news/:id 下如果只清 selected，列表分支被 route.params.id 挡住、
+  // 详情分支又被清空，会渲染成空白页。必须显式回列表路由。
+  const inDetailRoute = !!route.params.id;
+  if (inDetailRoute) {
+    newsStore.clearSelection();
+    notes.value = [];
+    selectionMenuVisible.value = false;
+    selectedText.value = '';
+    noteInputVisible.value = false;
+    noteText.value = '';
+    router.push('/mobile/news');
+    return;
+  }
   if (newsStore.selected) {
     newsStore.clearSelection();
     notes.value = [];
@@ -290,6 +332,7 @@ const loadDetail = async (id: string): Promise<NewsItem | null> => {
       detailError.value = '新闻详情加载失败，请检查网络后重试';
       return null;
     }
+    startReading(Number(detail.id));
     return detail;
   } catch (e) {
     detailError.value = e instanceof Error ? e.message : '新闻详情加载失败';
@@ -479,6 +522,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  flushReading();
   document.removeEventListener('selectionchange', handleSelectionChange);
 });
 </script>

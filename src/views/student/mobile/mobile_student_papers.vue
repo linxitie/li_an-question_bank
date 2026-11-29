@@ -123,9 +123,13 @@ const provinceOptions = computed(() =>
   PROVINCES.filter((pv) => papers.value.some((p) => String(p.paper_name || '').includes(pv)))
 );
 
+// 模拟考试是历年试卷的「模拟卷」视图：同源数据、不同入口，避免再造一份列表
+const onlySimulation = route.query.type === 'SIMULATION';
+
 const filteredPapers = computed(() => {
   const kw = keyword.value.toLowerCase();
   return papers.value.filter((p) => {
+    if (onlySimulation && p.exam_type !== 'SIMULATION') return false;
     if (activeSubject.value && p.subject_id !== activeSubject.value) return false;
     const name = String(p.paper_name || '');
     if (year.value !== 'all' && !name.includes(year.value)) return false;

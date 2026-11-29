@@ -429,8 +429,8 @@ onMounted(() => {
 .wq2-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .wq2-head h1 { margin: 0 0 6px; font-size: 24px; }
 .wq2-head p { margin: 0; color: #6b7896; font-size: 13px; }
-.wq2-head-actions { display: flex; gap: 10px; }
-.wq2-btn { height: 36px; padding: 0 16px; border-radius: 9px; border: 1px solid #dfe4ee; background: #fff; color: #33415c; cursor: pointer; font-size: 13px; }
+.wq2-head-actions { display: flex; gap: 10px; flex: 0 0 auto; }
+.wq2-btn { height: 36px; padding: 0 16px; border-radius: 9px; border: 1px solid #dfe4ee; background: #fff; color: #33415c; cursor: pointer; font-size: 13px; white-space: nowrap; }
 .wq2-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .wq2-btn:disabled { opacity: .5; cursor: not-allowed; }
 .wq2-review-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
@@ -495,5 +495,12 @@ onMounted(() => {
 .wq2-detail-row { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: #33415c; }
 .wq2-analysis { margin-top: 14px; border-top: 1px dashed #eef1f6; padding-top: 12px; font-size: 13px; line-height: 1.8; color: #29324a; }
 .wq2-analysis h4 { margin: 0 0 6px; font-size: 13px; color: #5a6488; }
-@media (max-width: 900px) { .wq2-stats { grid-template-columns: repeat(2, 1fr); } .wq2-filters { flex-direction: column; align-items: stretch; } }
+@media (max-width: 900px) {
+  .wq2-stats { grid-template-columns: repeat(2, 1fr); }
+  /* 平板 834：筛选器改 2 列网格，避免 5 个控件各占一行把首屏占满 */
+  .wq2-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  .wq2-tabs { grid-column: 1 / -1; }
+  .wq2-field.grow { grid-column: 1 / -1; order: 9; }
+  .wq2-btn { order: 10; width: 100%; }
+}
 </style>

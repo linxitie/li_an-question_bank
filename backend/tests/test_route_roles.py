@@ -70,12 +70,11 @@ def test_page_route_count():
     #   /mobile/question-bank 改 redirect（-1 组件路由）、/mobile/calendar 删除（-1）、
     #   /mobile/paper-result 删除（-1，交卷改就地解析），新增 /mobile/tasks（+1）→ 144。
     # ------------------------------------------------------------------
-    # 2026-11-29 两条工作线合并（merge origin/main）后实测为 **147**：
-    #   共同底座 134 + 教师端 8 = 142 + v9 的 4 = 146 + 本线 3（exam-report /
-    #   teacher/materials / teacher/publish）= 149 − v12.1 的 2（calendar、paper-result
-    #   各少 1 条组件路由；question-bank 改 redirect 与新增 tasks 相互抵消）→ 147。
-    #   与 scripts/verify-modularization-constraints.mjs 的 147 同步，改一处必须改两处。
-    assert len(_pages()) == 147
+    # 2026-11-29 两条工作线合并（merge origin/main + v13）后实测为 148：
+    #   远端资料库线 147（底座 134 + 教师端 8 + v9 4 + 本线 3 − v12.1 2）
+    #   + v13 新增 /mobile/mixed 手写页 → 148。
+    #   与 scripts/verify-modularization-constraints.mjs 的 148 同步，改一处必须改两处。
+    assert len(_pages()) == 148
 
 
 def test_whitelist_has_no_roles():

@@ -2013,6 +2013,7 @@ class NewsRead(Base):
     read_id = Column(Integer, primary_key=True, autoincrement=True, comment="阅读记录ID")
     user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, comment="用户ID")
     news_id = Column(BigInteger, ForeignKey("news_article.news_id"), nullable=False, comment="新闻ID")
+    reading_seconds = Column(Integer, default=0, nullable=False, comment="累计阅读时长（秒），由前端上报累加")
     create_time = Column(DateTime, default=datetime.now, comment="首次阅读时间")
 
     user = relationship("SysUser")
@@ -2036,6 +2037,8 @@ class FavoriteQuestion(Base):
     fav_id = Column(Integer, primary_key=True, autoincrement=True, comment="收藏ID")
     user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, comment="用户ID")
     question_id = Column(BigInteger, ForeignKey("question_bank.question_id"), nullable=False, comment="题目ID")
+    reading_seconds = Column(Integer, default=0, nullable=False, comment="累计作答时长（秒），收藏卡展示")
+    note_count = Column(Integer, default=0, nullable=False, comment="该题笔记数，收藏卡展示")
     create_time = Column(DateTime, default=datetime.now, comment="收藏时间")
 
     user = relationship("SysUser")
@@ -2280,6 +2283,8 @@ class NewsFavorite(Base):
     fav_id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
     news_id = Column(BigInteger, ForeignKey("news_article.news_id"), nullable=False)
+    reading_seconds = Column(Integer, default=0, nullable=False, comment="累计阅读时长（秒），与 news_read 同步")
+    note_count = Column(Integer, default=0, nullable=False, comment="该新闻笔记数，收藏卡展示")
     create_time = Column(DateTime, default=datetime.now)
     user = relationship("SysUser")
     news = relationship("NewsArticle")

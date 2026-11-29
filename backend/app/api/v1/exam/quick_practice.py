@@ -439,6 +439,10 @@ async def get_practice_questions(
         None, description="难度：easy=较易(<=2) / hard=较难(>=4) / 其它=不限",
     ),
     order: str = Query("random", description="顺序：random / year_desc / hard_first"),
+    exclude_ids: Optional[str] = Query(
+        None, alias="excludeIds",
+        description="排除题目ID（逗号分隔）：下一套优先未做，复习队列不受影响",
+    ),
     subject_id: Optional[int] = Query(
         None, ge=1, le=3, alias="subjectId",
         description="未分类（0号）范围必填：1=行测 2=申论 3=公专",
@@ -604,6 +608,15 @@ async def get_practice_questions(
         query = query.filter(QuestionBank.difficulty.isnot(None), QuestionBank.difficulty <= 2)
     elif diff_key == "hard":
         query = query.filter(QuestionBank.difficulty.isnot(None), QuestionBank.difficulty >= 4)
+
+    # 「下一套优先未做」：只排除上一轮已出过的题，复习队列必须按到期集合原样出题
+    if exclude_ids and not review:
+        try:
+            excluded = [int(x.strip()) for x in exclude_ids.split(",") if x.strip()]
+        except ValueError:
+            excluded = []
+        if excluded:
+            query = query.filter(~QuestionBank.question_id.in_(excluded))
 
     total = query.count()
     order_key = (order or "random").strip().lower()

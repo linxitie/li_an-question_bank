@@ -1,0 +1,348 @@
+{
+  "generated_at": "2026-11-29 15:35:16",
+  "backup": "data/backups/question_bank_pre_review_gap_20261129_153514.db",
+  "reparented": [
+    {
+      "point_id": 180,
+      "new_parent_id": 9
+    }
+  ],
+  "fixed": [
+    {
+      "question_id": 4465,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": null
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 5,
+        "point_id": 724
+      },
+      "knowledge_point": "逻辑推理",
+      "point": "日常结论",
+      "reason": "可可脂/黄油油脂结构 → 判断推理·逻辑推理·日常结论"
+    },
+    {
+      "question_id": 4615,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": null
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 2,
+        "point_id": 657
+      },
+      "knowledge_point": "文化常识",
+      "point": "中国历史",
+      "reason": "重要历史文物 → 常识判断·文化常识·中国历史"
+    },
+    {
+      "question_id": 4386,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": null
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 2,
+        "point_id": 670
+      },
+      "knowledge_point": "法律常识",
+      "point": "民法",
+      "reason": "遗产继承 → 常识判断·法律常识·民法"
+    },
+    {
+      "question_id": 4387,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": null
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 2,
+        "point_id": 670
+      },
+      "knowledge_point": "法律常识",
+      "point": "民法",
+      "reason": "无因管理 → 常识判断·法律常识·民法"
+    },
+    {
+      "question_id": 4390,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": null
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 2,
+        "point_id": 180
+      },
+      "knowledge_point": "经济常识",
+      "point": "自然常识",
+      "reason": "沧海桑田/斗转星移/日月如梭 → 常识判断·生态常识·自然常识"
+    },
+    {
+      "question_id": 4395,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": null
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 2,
+        "point_id": 657
+      },
+      "knowledge_point": "文化常识",
+      "point": "中国历史",
+      "reason": "中国古建筑群 → 常识判断·文化常识·中国历史"
+    },
+    {
+      "question_id": 4396,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": null
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 2,
+        "point_id": 167
+      },
+      "knowledge_point": "科技常识",
+      "point": "物理常识",
+      "reason": "凹坑球飞行 —— 物理常识 → 常识判断·科技常识·物理常识"
+    },
+    {
+      "question_id": 4036,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": 1050
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 2,
+        "point_id": 657
+      },
+      "knowledge_point": "文化常识",
+      "point": "中国历史",
+      "reason": "明朝中叶史实 → 常识判断·文化常识·中国历史"
+    },
+    {
+      "question_id": 4067,
+      "old": {
+        "subject_id": 1,
+        "sub_category_id": null,
+        "point_id": 1050
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 3,
+        "point_id": 690
+      },
+      "knowledge_point": "片段阅读",
+      "point": "细节判断",
+      "reason": "选文细节判断 → 言语理解与表达·片段阅读·细节判断"
+    },
+    {
+      "question_id": 1114,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 3,
+        "sub_category_id": 13,
+        "point_id": 910
+      },
+      "knowledge_point": "人民警察职业纪律",
+      "point": "纪律条令",
+      "reason": "警察行为禁止 → 职业素养·人民警察职业纪律·纪律条令"
+    },
+    {
+      "question_id": 1542,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 1,
+        "point_id": 157
+      },
+      "knowledge_point": "习近平新时代中国特色社会主义思想",
+      "point": "社会建设",
+      "reason": "就业质量与收入分配 → 政治理论·习近平新时代中国特色社会主义思想·社会建设"
+    },
+    {
+      "question_id": 1625,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 3,
+        "sub_category_id": 14,
+        "point_id": 65
+      },
+      "knowledge_point": "中国特色社会主义",
+      "point": "中国特色社会主义法治理论",
+      "reason": "马克思主义对政法工作的指导 → 基础知识·中国特色社会主义·中国特色社会主义法治理论"
+    },
+    {
+      "question_id": 1735,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 3,
+        "sub_category_id": 14,
+        "point_id": 963
+      },
+      "knowledge_point": "公安队伍建设",
+      "point": "组织建设",
+      "reason": "派出所警力与岗位配置 → 基础知识·公安队伍建设·组织建设"
+    },
+    {
+      "question_id": 1813,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 1,
+        "point_id": 274
+      },
+      "knowledge_point": "习近平新时代中国特色社会主义思想",
+      "point": "新思想总论",
+      "reason": "四个自信 → 政治理论·习近平新时代中国特色社会主义思想·新思想总论"
+    },
+    {
+      "question_id": 2191,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 3,
+        "point_id": 688
+      },
+      "knowledge_point": "片段阅读",
+      "point": "主旨概括",
+      "reason": "信任与本体安全（片段阅读） → 言语理解与表达·片段阅读·主旨概括"
+    },
+    {
+      "question_id": 2542,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 3,
+        "sub_category_id": 14,
+        "point_id": 108
+      },
+      "knowledge_point": "刑事执法基础知识",
+      "point": "侦查措施",
+      "reason": "询问被害人家属 → 基础知识·刑事执法基础知识·侦查措施"
+    },
+    {
+      "question_id": 2552,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 3,
+        "sub_category_id": 14,
+        "point_id": 947
+      },
+      "knowledge_point": "刑事执法基础知识",
+      "point": "证据规则",
+      "reason": "辨认笔录签名 → 基础知识·刑事执法基础知识·证据规则"
+    },
+    {
+      "question_id": 3011,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 3,
+        "sub_category_id": 14,
+        "point_id": 961
+      },
+      "knowledge_point": "公安队伍建设",
+      "point": "政治建设",
+      "reason": "全面从严治党 → 基础知识·公安队伍建设·政治建设"
+    },
+    {
+      "question_id": 3110,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 1,
+        "point_id": 409
+      },
+      "knowledge_point": "习近平新时代中国特色社会主义思想",
+      "point": "毛泽东思想",
+      "reason": "毛泽东党内斗争方针 → 政治理论·习近平新时代中国特色社会主义思想·毛泽东思想"
+    },
+    {
+      "question_id": 3421,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 1,
+        "sub_category_id": 1,
+        "point_id": 274
+      },
+      "knowledge_point": "习近平新时代中国特色社会主义思想",
+      "point": "新思想总论",
+      "reason": "爱国主义本质 → 政治理论·习近平新时代中国特色社会主义思想·新思想总论"
+    },
+    {
+      "question_id": 3604,
+      "old": {
+        "subject_id": 3,
+        "sub_category_id": null,
+        "point_id": 1051
+      },
+      "new": {
+        "subject_id": 3,
+        "sub_category_id": 14,
+        "point_id": 932
+      },
+      "knowledge_point": "民法基础知识",
+      "point": "民事权利",
+      "reason": "担保物权执行 → 基础知识·民法基础知识·民事权利"
+    }
+  ]
+}
