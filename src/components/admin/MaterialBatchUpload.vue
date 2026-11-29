@@ -50,7 +50,11 @@
                   {{ g.kind === 'pair' ? '合并 1 条' : '1 条' }}
                 </span>
                 <span class="mbu-group__name">{{ g.primary.name }}</span>
-                <span v-if="g.attachment" class="mbu-group__attach">+ 附件 {{ g.attachment.name }}</span>
+                <button class="mbu-preview" type="button" :disabled="running" @click="openPreviewByName(g.primary.name)">预览</button>
+                <template v-if="g.attachment">
+                  <span class="mbu-group__attach">+ 附件 {{ g.attachment.name }}</span>
+                  <button class="mbu-preview" type="button" :disabled="running" @click="openPreviewByName(g.attachment.name)">预览</button>
+                </template>
                 <span class="mbu-group__size">{{ humanBytes(g.primary.size + (g.attachment?.size || 0)) }}</span>
               </div>
             </div>
@@ -64,7 +68,9 @@
                 <span>科目</span>
                 <select v-model="form.subject" class="adm-select" :disabled="running">
                   <option value="xingce">行测</option>
-                  <option value="shenlun">申论</option>
+                  <!-- 2026-11-27（用户要求）：考试试卷只有纯选择题类（行测/公专），
+                       类型=试卷时不再提供「申论」（主观题无法自动判分，不参与建卷） -->
+                  <option v-if="form.type !== 'paper'" value="shenlun">申论</option>
                   <option value="gongzhuan">公专</option>
                 </select>
               </label>
@@ -82,6 +88,12 @@
               </label>
             </div>
 
+            <!-- 2026-11-25（D10）：文章与其它类型走的不是同一条链路，必须当场说清楚 -->
+            <p v-if="form.type === 'article'" class="mbu-article-hint">
+              文章走「解析入库」：逐个文件上传 → 解析出正文（扫描件自动 OCR，慢但不用守着）→ 自动建成未上架文章。
+              讲义 / 试卷只留原件，不抽正文。
+            </p>
+
             <!-- L4（2026-11-09）：投放位只对试卷有意义——决定上架后"进考试页 / 进资料库 / 两边都进"。
                  讲义/文章没有"考试页"这回事，所以不显示（后端也会把非试卷强制成 library）。 -->
             <div v-if="form.type === 'paper'" class="mbu-place">
@@ -98,6 +110,35 @@
                 </label>
               </div>
             </div>
+            <!-- A3（2026-11-24）：试卷+答案一次传。选一份答案文件，上传完成后自动解析成答案草稿；
+                 留着不选 = 保持原来的"两步走"（先传卷，之后在列表里点「补答案」）。 -->
+            <div v-if="form.type === 'paper'" class="mbu-answer">
+              <div class="mbu-answer__label">答案文件（可选，一次一份）</div>
+              <div class="mbu-answer__row">
+                <input
+                  ref="answerInput"
+                  class="mbu-file"
+                  type="file"
+                  accept=".pdf,.docx,.xlsx,.xls,.txt,.csv"
+                  :disabled="running"
+                  @change="onPickAnswer"
+                />
+                <button class="adm-btn adm-btn--line" type="button" :disabled="running" @click="answerInput?.click()">
+                  选择答案文件
+                </button>
+                <span v-if="answerFile" class="mbu-answer__name" :title="answerFile.name">
+                  {{ answerFile.name }} · {{ humanBytes(answerFile.size) }}
+                </span>
+                <span v-else class="mbu-hint">不选 = 只传试卷，之后在列表点「补答案」</span>
+                <button v-if="answerFile && !running" class="mbu-clear" type="button" @click="clearAnswer">移除</button>
+              </div>
+              <p class="mbu-answer__hint">
+                支持 docx / pdf / xlsx / xls / txt / csv；**优先用 Word（.docx）**：文本直接读、几秒出结果。
+                扫描版 PDF 要逐页 OCR（20 页约 20–30 秒），能转 Word 就先转。上传后自动解析成答案草稿，
+                和试卷不符会被拦下（提示「答案与试卷不符」）。批量多份试卷时请逐张用「补答案」。
+              </p>
+            </div>
+
             <!-- W2（2026-11-09）：默认不立即上架。以前"上传即上架"是三处直写 PUBLISHED 的来源之一，
                  现在统一成显式开关：只有勾了才以已上架状态入库（试卷还会同步卷状态）。 -->
             <div class="mbu-block" style="margin-top: 10px">
@@ -150,6 +191,9 @@
           </button>
         </footer>
       </section>
+
+      <!-- P1-d（2026-11-24）：选中文件即可逐条预览，走临时预览端点，不落库 -->
+      <MaterialUploadPreview :open="previewOpen" :file="previewFile" @close="previewOpen = false" />
     </div>
   </Teleport>
 </template>
@@ -170,7 +214,9 @@
  */
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { uploadMaterialFile, type LibrarySubject } from '@/modules/library/api';
+import MaterialUploadPreview from '@/components/materials/MaterialUploadPreview.vue';
+import { parseAnswerFile, uploadMaterialFile, type LibrarySubject } from '@/modules/library/api';
+import { isExamPaperSubject } from '@/utils/examPaperSubjects';
 import { MATERIAL_PLACEMENTS } from '@/modules/library/materialTypes';
 import {
   MAX_BATCH_BYTES,
@@ -184,6 +230,8 @@ import {
   type UploadGroup
 } from '@/utils/batchUploadPlan';
 import { errorMessage } from '@/utils/apiError';
+import { importArticleWithParse } from '@/utils/articleImport';
+import { ocrProgressText } from '@/utils/ocrProgress';
 
 const props = withDefaults(
   defineProps<{
@@ -198,7 +246,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ (e: 'close'): void; (e: 'done', payload: { created: number; skipped: number; failed: number }): void }>();
 
-type RowStatus = 'waiting' | 'uploading' | 'ok' | 'duplicate' | 'failed';
+type RowStatus = 'waiting' | 'uploading' | 'parsing' | 'confirming' | 'ok' | 'duplicate' | 'failed';
 
 interface QueueRow {
   key: string;
@@ -219,6 +267,40 @@ const picked = ref<File[]>([]);
 const rows = ref<QueueRow[]>([]);
 const running = ref(false);
 
+/** P1-d：上传前预览（本地 File → `/admin/preview/tmp`，不落库） */
+const previewOpen = ref(false);
+const previewFile = ref<File | null>(null);
+
+/** A3（2026-11-24）：试卷+答案一次传——答案文件只挂 1 份，随第一张卷一起解析 */
+const answerInput = ref<HTMLInputElement | null>(null);
+const answerFile = ref<File | null>(null);
+
+function onPickAnswer(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  answerFile.value = input.files?.[0] || null;
+}
+
+function clearAnswer(): void {
+  answerFile.value = null;
+  if (answerInput.value) answerInput.value.value = '';
+}
+
+/**
+ * 点某条文件名后的「预览」：把该文件交给临时预览弹窗。
+ *
+ * 分组数据（`PickedFile`）只带 name/size、不带 File 引用，所以按文件名回查 `picked`；
+ * 回查不到（用户又改了选择）就给一句提示，不静默失败。
+ */
+function openPreviewByName(name: string): void {
+  const file = picked.value.find((x) => x.name === name);
+  if (!file) {
+    ElMessage.warning('找不到该文件，请重新选择');
+    return;
+  }
+  previewFile.value = file;
+  previewOpen.value = true;
+}
+
 const form = reactive({
   subject: 'gongzhuan' as LibrarySubject,
   type: props.presetType,
@@ -229,6 +311,17 @@ const form = reactive({
   publish: false
 });
 
+// 2026-11-27（用户要求）：先选了「申论」再把类型切成「试卷」时自动纠正，
+// 否则会提交一个不被「考试试卷」支持的科目。
+watch(
+  () => form.type,
+  (t) => {
+    if (t === 'paper' && !isExamPaperSubject(form.subject)) {
+      form.subject = 'gongzhuan';
+    }
+  }
+);
+
 const plan = computed(() => planUploadGroups(picked.value.map((f) => ({ name: f.name, size: f.size }))));
 const groups = computed(() => plan.value.groups);
 const summary = computed(() => summarize(groups.value));
@@ -238,7 +331,9 @@ const planIssues = computed<SelectionIssue[]>(() => [
   ...plan.value.issues
 ]);
 
-const doneCount = computed(() => rows.value.filter((r) => r.status !== 'waiting' && r.status !== 'uploading').length);
+const doneCount = computed(
+  () => rows.value.filter((r) => r.status === 'ok' || r.status === 'duplicate' || r.status === 'failed').length
+);
 const failedCount = computed(() => rows.value.filter((r) => r.status === 'failed').length);
 const dupCount = computed(() => rows.value.filter((r) => r.status === 'duplicate').length);
 const canStart = computed(() => !running.value && groups.value.length > 0 && planIssues.value.length === 0);
@@ -247,12 +342,21 @@ const footHint = computed(() => {
   if (running.value) return '正在上传，别关页面…';
   if (!groups.value.length) return '先选文件（可多选）';
   if (planIssues.value.length) return '有文件不符合要求，先处理上面的提示';
-  return `将创建 ${summary.value.materials} 条资料（${form.publish ? '已上架' : '未上架'}），`
+  const kind = form.type === 'article' ? '文章（解析正文）' : '资料';
+  return `将创建 ${summary.value.materials} 条${kind}（${form.publish ? '已上架' : '未上架'}），`
     + `共 ${summary.value.files} 个文件`;
 });
 
 function statusLabel(s: RowStatus): string {
-  return { waiting: '等待', uploading: '上传中', ok: '成功', duplicate: '重复', failed: '失败' }[s];
+  return {
+    waiting: '等待',
+    uploading: '上传中',
+    parsing: '解析中',
+    confirming: '入库中',
+    ok: '成功',
+    duplicate: '重复',
+    failed: '失败'
+  }[s];
 }
 
 watch(
@@ -274,7 +378,9 @@ function onPick(e: Event): void {
 function reset(): void {
   picked.value = [];
   rows.value = [];
+  answerFile.value = null;
   if (fileInput.value) fileInput.value.value = '';
+  if (answerInput.value) answerInput.value.value = '';
 }
 
 /** 把编排结果物化成队列行（id 与 File 的对应按 base 名 + 扩展名匹配） */
@@ -322,6 +428,63 @@ async function start(): Promise<void> {
     row.status = 'uploading';
     row.percent = 0;
     try {
+      // 2026-11-25（D10）：文章走「解析入库」——上传 → 轮询解析（扫描件含 OCR）→ 确认建资料，
+      // 建出来的文章带正文；其余类型仍走直传（原件留档，不含正文）。
+      if (form.type === 'article') {
+        const outcome = await importArticleWithParse(
+          primary,
+          { subject: form.subject, publish: form.publish, category: form.category },
+          {
+            onUploaded: () => {
+              row.percent = 30;
+              row.status = 'parsing';
+            },
+            onParsing: (info) => {
+              row.percent = 45;
+              row.paperNote = ocrProgressText(info.progress, info.elapsed) || '正在解析正文…';
+            },
+            onConfirming: () => {
+              row.status = 'confirming';
+              row.percent = 85;
+            }
+          }
+        );
+        if (outcome.kind === 'duplicate') {
+          row.status = 'duplicate';
+          row.error = outcome.error || '内容重复，未新建';
+          skipped += 1;
+          continue;
+        }
+        if (outcome.kind === 'failed') {
+          row.status = 'failed';
+          row.error = outcome.error || '解析入库失败';
+          failed += 1;
+          continue;
+        }
+        row.materialId = outcome.materialId;
+        row.percent = 100;
+        row.status = 'ok';
+        row.paperNote = outcome.note
+          ? `已解析正文 · ${outcome.note}`
+          : '已解析正文入库';
+        created += 1;
+        // 文章也可能带同名附件（docx+pdf 配对）：主件解析入库后，把附件挂到同一条资料上留档
+        if (ext.attachFile) {
+          try {
+            await uploadMaterialFile({
+              file: ext.attachFile,
+              subject: form.subject,
+              type: form.type,
+              category: form.category,
+              materialId: outcome.materialId ?? undefined
+            });
+          } catch (e) {
+            row.error = `附件未挂上：${errorMessage(e, '附件上传失败')}`;
+          }
+        }
+        continue;
+      }
+
       const res = await uploadMaterialFile({
         file: primary,
         subject: form.subject,
@@ -371,6 +534,39 @@ async function start(): Promise<void> {
       row.status = 'ok';
       row.percent = 100;
       created += 1;
+
+      // A3（2026-11-24）：试卷+答案一次传——只有"这一批就一张卷"且卷已建好、有题时才自动解析答案。
+      //   · 多张卷时不猜哪份答案配哪张（宁可不做，也不要配对错）；
+      //   · 答案解析失败**不影响试卷上传成功**：把原因写进那一行，管理员可回列表用「补答案」重试。
+      if (answerFile.value && form.type === 'paper') {
+        const only = groups.value.length === 1;
+        const paperId = res.paper?.paper_id;
+        if (!only) {
+          row.paperNote = [row.paperNote, '答案：本批多张卷，请逐张用「补答案」']
+            .filter(Boolean).join(' · ');
+        } else if (!paperId) {
+          row.paperNote = [row.paperNote, '答案：卷未建好，暂不能解析（先补编号建卷再补答案）']
+            .filter(Boolean).join(' · ');
+        } else {
+          try {
+            const draft = await parseAnswerFile(paperId, answerFile.value);
+            if (draft.status === 'pending') {
+              row.paperNote = [row.paperNote,
+                `答案草稿 ${draft.item_count} 题${draft.conflict_count ? `（${draft.conflict_count} 题需确认）` : ''}`]
+                .filter(Boolean).join(' · ');
+            } else if (draft.status === 'parsing') {
+              row.paperNote = [row.paperNote, '答案：扫描件转后台 OCR，稍后回列表「补答案」看结果']
+                .filter(Boolean).join(' · ');
+            } else {
+              row.paperNote = [row.paperNote, `答案未通过：${draft.message || '解析失败'}`]
+                .filter(Boolean).join(' · ');
+            }
+          } catch (e) {
+            row.paperNote = [row.paperNote, `答案未通过：${errorMessage(e, '答案解析失败')}`]
+              .filter(Boolean).join(' · ');
+          }
+        }
+      }
     } catch (e) {
       row.status = 'failed';
       row.error = errorMessage(e, '上传失败');
@@ -494,10 +690,41 @@ defineExpose({ buildRows });
 .mbu-group__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mbu-group__attach { color: var(--adm-text-weak); }
 .mbu-group__size { flex-shrink: 0; color: var(--adm-text-weak); }
+/* P1-d：每条文件名后的「预览」小按钮（上传前就能看内容） */
+.mbu-preview {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--adm-primary);
+  border-radius: var(--adm-r-tag);
+  background: var(--adm-primary-weak, #eef1fe);
+  color: var(--adm-primary);
+  font-family: var(--adm-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mbu-preview:hover:not(:disabled) { background: var(--adm-primary); color: #fff; }
+.mbu-preview:disabled { opacity: 0.5; cursor: not-allowed; }
+/* A3（2026-11-24）：试卷+答案一次传 */
+.mbu-answer { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--adm-line); border-radius: var(--adm-r-ctl); background: #fbfcff; }
+.mbu-answer__label { font-size: 11.5px; font-weight: 700; color: var(--adm-text-sub); margin-bottom: 6px; }
+.mbu-answer__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mbu-answer__name { font-size: 12px; color: var(--adm-text); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mbu-answer__hint { margin: 6px 0 0; font-size: 11px; color: var(--adm-text-weak); line-height: 1.6; }
 .mbu-form { display: flex; gap: 12px; flex-wrap: wrap; }
 .mbu-field { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--adm-text-mid); }
 /* L4：投放位三选一（仅试卷显示） */
 .mbu-place { margin-top: 12px; }
+/* 2026-11-25（D10）：文章解析入库的说明条 */
+.mbu-article-hint {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--adm-blue-weak, #e8efff);
+  color: var(--adm-text-mid, #2b3244);
+  font-size: 12px;
+  line-height: 1.7;
+}
 /* W2：立即上架（默认关；不勾就是未上架，等核对后再点上架） */
 .mbu-publish {
   display: flex;

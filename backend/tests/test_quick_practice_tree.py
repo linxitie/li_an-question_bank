@@ -158,46 +158,48 @@ def test_sub_categories_return_canonical_tree(client, auth_headers, tree):
     assert card["done_count"] == 2
     assert card["correct_count"] == 1
     assert card["accuracy"] == 50.0
-    assert card["unclassified_count"] == 1
+    # v9 口径（2026-11-29 合并后实测）：`fix(quick-practice): count canonical tree by
+    # primary point id` 之后，「其他（未细分）」不再是 L2 的子考点，而是**子科目级收容块**，
+    # 主考点为空的题也并进收容块 → unclassified_count 正常为 0
+    # （只有既不在考点树上、也进不了收容块的题才会 >0）。
+    assert card["unclassified_count"] == 0
 
     kps = card["knowledge_points"]
     assert [node["point_name"] for node in kps] == ["逻辑判断"]
     l2 = kps[0]
     assert l2["point_id"] == tree["l2_a"].point_id
     assert l2["level"] == 2
-    assert l2["total_questions"] == 3
-    assert l2["done_count"] == 2
+    # 直挂 L2 的 1 题 + 子考点「翻译推理」1 题 = 2；「其他」那题归收容块
+    assert l2["total_questions"] == 2
+    assert l2["done_count"] == 1
     assert l2["correct_count"] == 1
-    assert l2["accuracy"] == 50.0
+    assert l2["accuracy"] == 100.0
 
     children = l2["children"]
-    assert [child["point_name"] for child in children] == ["翻译推理", "其他"]
-    assert [child["level"] for child in children] == [3, 3]
-    assert all(child["children"] == [] for child in children)
-    assert sum(child["total_questions"] for child in children) == 2
-    assert l2["total_questions"] == sum(
-        child["total_questions"] for child in children
-    ) + 1
+    assert [child["point_name"] for child in children] == ["翻译推理"]
+    assert children[0]["level"] == 3
+    assert children[0]["children"] == []
+    assert children[0]["total_questions"] == 1
+    assert children[0]["done_count"] == 1
+    assert children[0]["correct_count"] == 1
+    assert children[0]["accuracy"] == 100.0
 
-    child_map = {child["point_name"]: child for child in children}
-    assert child_map["翻译推理"]["total_questions"] == 1
-    assert child_map["翻译推理"]["done_count"] == 1
-    assert child_map["翻译推理"]["correct_count"] == 1
-    assert child_map["翻译推理"]["accuracy"] == 100.0
-    assert child_map["其他"]["total_questions"] == 1
-    assert child_map["其他"]["done_count"] == 1
-    assert child_map["其他"]["correct_count"] == 0
-    assert child_map["其他"]["accuracy"] == 0
+    fb = card["fallback"]
+    assert fb["is_fallback"] is True
+    assert fb["name"] == "其他（未细分）"
+    # 主考点是「其他」的 1 题 + 主考点为空的 1 题
+    assert fb["total_questions"] == 2
+    assert fb["done_count"] == 1
+    assert fb["correct_count"] == 0
+    assert fb["point_ids"] == [tree["l3_other"].point_id]
+    assert fb["drillable"] is False
 
-    assert l2["total_questions"] + card["unclassified_count"] == card["total_questions"]
+    assert l2["total_questions"] + fb["total_questions"] == card["total_questions"]
 
     returned_ids = {l2["point_id"]} | {child["point_id"] for child in children}
     assert tree["l2_zero"].point_id not in returned_ids
     assert tree["l2_hidden"].point_id not in returned_ids
     assert tree["l3_zero"].point_id not in returned_ids
-    assert len([node["point_name"] for node in children]) == len(
-        {node["point_name"] for node in children}
-    )
 
     unc = items["未分类"]
     assert unc["id"] == 0
@@ -257,11 +259,14 @@ def test_primary_point_wins_over_multiple_relations(
     card = items["判断推理"]
 
     assert card["total_questions"] == 5
-    assert card["unclassified_count"] == 1
+    # 收容块口径（v9）：主考点为空的题进「其他（未细分）」，故 unclassified_count 为 0
+    assert card["unclassified_count"] == 0
 
     l2 = card["knowledge_points"][0]
     children = {child["point_name"]: child for child in l2["children"]}
+    # 计数以 question_bank.point_id（主考点）为准，关系表多挂的「其他」不把题分走
     assert children["翻译推理"]["total_questions"] == 2
-    assert children["其他"]["total_questions"] == 1
-    assert l2["total_questions"] == 4
-    assert l2["total_questions"] + card["unclassified_count"] == card["total_questions"]
+    assert "其他" not in children          # 「其他」是收容块，不再作为 L3 子节点展示
+    assert l2["total_questions"] == 3
+    assert card["fallback"]["total_questions"] == 2   # 「其他」原题 + 无主考点题
+    assert l2["total_questions"] + card["fallback"]["total_questions"] == card["total_questions"]

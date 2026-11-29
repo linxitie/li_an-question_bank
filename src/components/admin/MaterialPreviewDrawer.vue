@@ -54,11 +54,54 @@
             <p v-else class="adm-empty">该资料未绑定视频文件</p>
           </template>
 
-          <!-- 文章 / 讲义 / 试卷：正文 HTML（服务端已 sanitize） -->
-          <template v-else-if="preview?.content_html">
+          <!-- 文章 / 讲义 / 试卷：正文有就给「内容」，原件有就给「原件」（P1-c，2026-11-24）
+               正文为空时**直接落到原件**——这正是「该类型暂无预览内容」的根因修复点。 -->
+          <template v-else-if="hasBody">
+            <div v-if="showTabs" class="mpd-tabs">
+              <button
+                v-if="preview?.content_html"
+                type="button"
+                class="mpd-tab"
+                :class="{ 'is-on': tab === 'content' }"
+                @click="tab = 'content'"
+              >
+                内容
+              </button>
+              <button
+                v-if="preview?.files?.length"
+                type="button"
+                class="mpd-tab"
+                :class="{ 'is-on': tab === 'orig' }"
+                @click="tab = 'orig'"
+              >
+                原件（{{ preview.files.length }}）
+              </button>
+            </div>
+
             <!-- eslint-disable-next-line vue/no-v-html -->
-            <article class="mpd-html" v-html="preview.content_html" />
+            <article v-if="tab === 'content' && preview?.content_html" class="mpd-html" v-html="preview.content_html" />
+
+            <MaterialDocViewer
+              v-else-if="preview?.files?.length"
+              :files="preview.files"
+              :doc="preview.doc || null"
+              :paper="preview.paper || null"
+              :active-file-id="activeFileId"
+            />
           </template>
+
+          <!-- 2026-11-25（用户需求）：卡片没有正文/原件时也要能预览 —— 直接显示正/背面。
+               学生私有卡片即属此类：以前落到这里只会看到「该类型暂无预览内容」。 -->
+          <div v-else-if="cardInfo && (cardInfo.front || cardInfo.back)" class="mpd-cardview">
+            <div v-if="cardInfo.front" class="mpd-cardview__row">
+              <span class="mpd-cardview__label">正面</span>
+              <p class="mpd-cardview__text">{{ cardInfo.front }}</p>
+            </div>
+            <div v-if="cardInfo.back" class="mpd-cardview__row">
+              <span class="mpd-cardview__label">背面</span>
+              <p class="mpd-cardview__text">{{ cardInfo.back }}</p>
+            </div>
+          </div>
 
           <p v-else class="adm-empty">该类型暂无预览内容</p>
 
@@ -108,12 +151,22 @@
           <section v-if="preview?.files?.length" class="mpd-block">
             <div class="mpd-block__label">原件（{{ preview.files.length }}）</div>
             <ul class="mpd-files">
-              <li v-for="f in preview.files" :key="f.file_id">
+              <li v-for="f in preview.files" :key="f.file_id" class="mpd-file-row">
                 <button type="button" class="mpd-file" @click="onDownload(f)">
                   <span class="mpd-file__ext">{{ (f.file_ext || '').toUpperCase() }}</span>
                   <span class="mpd-file__name">{{ f.file_name }}</span>
                   <span class="mpd-file__meta">{{ f.role_label }} · {{ f.size_label }}</span>
                   <span class="mpd-file__dl">下载</span>
+                </button>
+                <!-- 预览按钮独立于行（行本身是下载）：点它在**独立窗口**里预览这一份原件
+                     （2026-11-25 D8-A：早先只是切上方 Tab，单原件资料点上去毫无反应） -->
+                <button
+                  type="button"
+                  class="mpd-file__view"
+                  title="在独立窗口预览这份原件"
+                  @click="openFilePreview(f)"
+                >
+                  预览
                 </button>
               </li>
             </ul>
@@ -125,6 +178,9 @@
           <button class="adm-btn" type="button" @click="emit('close')">关闭</button>
         </footer>
       </aside>
+
+      <!-- 单份原件预览窗（D8-A）：由「原件（n）」行里的「预览」按钮唤起 -->
+      <MaterialFilePreviewDialog :file="filePreview" @close="filePreview = null" />
     </div>
   </Teleport>
 </template>
@@ -143,8 +199,10 @@
  *
  * 安全：正文用 `v-html`，但内容已由服务端 `sanitize_html` 二次清洗（见后端 A3 端点）。
  */
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { AdminTag } from '@/components/admin';
+import MaterialDocViewer from '@/components/materials/MaterialDocViewer.vue';
+import MaterialFilePreviewDialog from '@/components/materials/MaterialFilePreviewDialog.vue';
 import { downloadMaterialFile, type MaterialFileItem, type MaterialPreview } from '@/modules/library/api';
 import { errorMessage } from '@/utils/apiError';
 import { notify } from '@/utils/overlay';
@@ -160,6 +218,36 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ (e: 'close'): void }>();
+
+// ==================== 内容 / 原件 双 Tab（P1-c，2026-11-24）====================
+//
+// 什么时候有"内容区"：正文有 HTML **或** 有原件。两者都没有才走「该类型暂无预览内容」。
+// 默认 Tab：有正文就内容、没正文直接原件——用户点开预览最想看到的是"东西"，不是空态。
+const tab = ref<'content' | 'orig'>('content');
+/** 指定看哪一份原件（`null` = 由查看器自己选第一份） */
+const activeFileId = ref<number | null>(null);
+
+const hasBody = computed(() => !!props.preview?.content_html || !!props.preview?.files?.length);
+/** 卡片预览（2026-11-25）：正/背面直接渲染，不再落到空态 */
+const cardInfo = computed(() => props.preview?.card || null);
+/** 只有一栏时不显示 Tab 条，省一排视觉噪音 */
+const showTabs = computed(() => !!props.preview?.content_html && !!props.preview?.files?.length);
+
+/** 换资料时重置 Tab：新资料重新按"有正文看正文、没正文看原件"决定 */
+watch(
+  () => props.preview?.id,
+  () => {
+    tab.value = props.preview?.content_html ? 'content' : 'orig';
+    activeFileId.value = null;
+  },
+  { immediate: true }
+);
+
+/** 单份原件的独立预览窗（2026-11-25 D8-A）：点「原件」行的「预览」→ 开窗看这一份 */
+const filePreview = ref<MaterialFileItem | null>(null);
+function openFilePreview(f: MaterialFileItem): void {
+  filePreview.value = f;
+}
 
 /** `2026-11-05T21:12:00+08:00` → `2026-11-05 21:12`；空值显示 — */
 function fmt(iso?: string | null): string {
@@ -197,7 +285,10 @@ watch(
   (open) => {
     if (typeof window === 'undefined') return;
     if (open) window.addEventListener('keydown', onKey);
-    else window.removeEventListener('keydown', onKey);
+    else {
+      window.removeEventListener('keydown', onKey);
+      filePreview.value = null; // 抽屉关了，单份原件预览窗也一并收起
+    }
   },
   { immediate: true }
 );
@@ -208,6 +299,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.mpd-cardview { padding: 4px 2px; }
+.mpd-cardview__row { margin-bottom: 14px; }
+.mpd-cardview__label {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1a2b5f;
+  background: #eef2f9;
+  border: 1px solid #d5deec;
+  border-radius: 6px;
+  padding: 1px 8px;
+}
+.mpd-cardview__text { margin: 0; font-size: 13.5px; line-height: 1.9; color: #1a2030; white-space: pre-wrap; }
+
 .mpd-root {
   position: fixed;
   inset: 0;
@@ -367,6 +473,45 @@ onBeforeUnmount(() => {
 .mpd-file__name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mpd-file__meta { flex-shrink: 0; color: var(--adm-text-weak); font-size: 11.5px; }
 .mpd-file__dl { flex-shrink: 0; color: var(--adm-primary); font-weight: 700; margin-left: 4px; }
+/* P1-c：原件行 = 「下载（整行按钮）」+「预览」两个独立按钮（不嵌套按钮） */
+.mpd-file-row { display: flex; align-items: stretch; gap: 6px; }
+.mpd-file-row .mpd-file { flex: 1; min-width: 0; }
+.mpd-file__view {
+  flex: none;
+  padding: 0 12px;
+  border: 1px solid var(--adm-primary);
+  border-radius: var(--adm-r-ctl);
+  background: var(--adm-primary-weak, #eef1fe);
+  color: var(--adm-primary);
+  font-family: var(--adm-font);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mpd-file__view:hover { background: var(--adm-primary); color: #fff; }
+/* P1-c：内容 / 原件 双 Tab */
+.mpd-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.mpd-tab {
+  padding: 5px 14px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-r-tag);
+  background: var(--adm-muted-weak);
+  color: var(--adm-text-sub);
+  font-family: var(--adm-font);
+  font-size: 12px;
+  cursor: pointer;
+}
+.mpd-tab.is-on {
+  border-color: var(--adm-primary);
+  background: var(--adm-surface);
+  color: var(--adm-primary);
+  font-weight: 700;
+}
 /* 试卷元数据（C2/C4）：两列小表，字段解析不出时显示 — */
 .mpd-paper {
   display: grid;

@@ -115,6 +115,12 @@ const DEVICE_ROUTE_MAP: Record<'mobile' | 'tablet', Record<string, string>> = {
     '/forum': '/mobile/forum',
     '/practice': '/mobile/practice',
     '/profile': '/mobile/profile',
+    // D82（2026-11-27）：学生「备考资料」三个学科入口在手机端各有对应的手写移动页。
+    // 此前未登记，手机直接访问 /materials/xingce 会停在电脑版整页（窄屏难用）。
+    // 平板不登记：/tablet/materials 本身已 redirect 到电脑版（平板与电脑同版，见 router 683 行）。
+    '/materials/xingce': '/mobile/materials',
+    '/materials/shenlun': '/mobile/materials',
+    '/materials/gongzhuan': '/mobile/materials',
   },
   tablet: {
     '/': '/tablet/home',

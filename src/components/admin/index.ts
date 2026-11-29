@@ -25,7 +25,8 @@ export { default as MaterialBatchUpload } from './MaterialBatchUpload.vue';
 // C2b（2026-11-08）：改信息弹窗（标题/分类/试卷元数据/补原件）
 export { default as MaterialMetaDialog } from './MaterialMetaDialog.vue';
 // L4（2026-11-09）：文章批量上传（走解析导入，正文可读；与"文件留档"那条区分）
-export { default as ArticleBatchUpload } from './ArticleBatchUpload.vue';
+// 2026-11-25（D10）：入口已收敛进「导入资料」，解析链路抽到 `@/utils/articleImport`，
+// 组件下线（文件删除，git 历史里可取回）。
 // P2（2026-11-09）：考试定时弹层（开关在列表里，这里只设时间窗）
 export { default as ExamGateDialog } from './ExamGateDialog.vue';
 // P3（2026-11-09）：导题确认抽屉（拆题结果逐题核对 → 确认入库）
@@ -36,3 +37,6 @@ export { default as AnswerDraftDrawer } from './AnswerDraftDrawer.vue';
 export { default as CardXlsxImportDialog } from './CardXlsxImportDialog.vue';
 // S2（2026-11-12）：手写资料弹窗（文章/讲义富文本正文、卡片正反面；旧版「＋新建资料」的替代）
 export { default as MaterialEditorDialog } from './MaterialEditorDialog.vue';
+
+// P2（2026-11-22）：资料导入/上传的「格式说明」浮层，管理端与学生端共用
+export { default as MaterialFormatHelp } from '../materials/MaterialFormatHelp.vue';

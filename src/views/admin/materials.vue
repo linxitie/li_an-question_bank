@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="mm-page">
     <AdminPageHeader
       title="资料管理"
@@ -8,18 +8,20 @@
         <button class="adm-btn adm-btn--line" :disabled="loading" @click="reload">刷新</button>
         <!-- 2026-11-12（方案 A）：旧版入口已摘。页面与路由按 R1/R11 保留（直达 URL 仍可进），
              等 xlsx 卡片导入 / 新建资料搬进新版后，再按方案 C 删路由。 -->
-        <button class="adm-btn" :disabled="loading" @click="openUpload('paper')">＋ 上传试卷</button>
-        <button class="adm-btn adm-btn--primary" :disabled="loading" @click="openUpload('lecture')">
-          批量导入
+        <!-- 2026-11-25：入口收敛（用户要求）
+             · 删「＋ 上传试卷」——通用导入已覆盖：类型下拉含试卷、带投放位与答案文件
+             · 删「批量上传文章」——文章在上面的类型下拉里选；注意它是**原件入库**，不再自动抽正文
+             · 「批量导入」改名「导入资料」：文案去掉"批量"但保留多文件批量能力 -->
+        <button class="adm-btn adm-btn--primary" :disabled="loading" @click="openUpload()">
+          导入资料
         </button>
-        <!-- L4（2026-11-09）：文章要正文，走"解析导入"链路（逐条上传→解析→入库） -->
-        <button class="adm-btn adm-btn--line" :disabled="loading" @click="articleUploadOpen = true">
-          批量上传文章
-        </button>
-        <!-- S3（2026-11-12）：xlsx 卡片智能导入 —— 旧版独有能力，搬回新版后旧页才能下线 -->
+        <!-- S3（2026-11-12）：xlsx 卡片智能导入 —— 旧版独有能力，搬回新版后旧页才能下线。
+             2026-11-24 用户要求：按钮文案由「卡片导入（xlsx）」改为「批量导入卡片」。 -->
         <button class="adm-btn adm-btn--line" :disabled="loading" @click="cardXlsxOpen = true">
-          卡片导入（xlsx）
+          批量导入卡片
         </button>
+        <!-- P2（2026-11-22）：三个导入入口共用一个「?」格式说明，避免各写一份说明漂移 -->
+        <MaterialFormatHelp label="导入格式说明（卡片 / 文章 / 讲义 / 试卷）" />
         <!-- S2（2026-11-12）：手写文章/讲义正文、卡片正反面 —— 旧版「＋新建资料」的替代 -->
         <button class="adm-btn" :disabled="loading" @click="openEditor()">＋ 新建资料</button>
       </template>
@@ -83,10 +85,14 @@
         v-model="filters.keyword"
         class="adm-input"
         style="width: 200px"
-        placeholder="搜索标题 / 分类…"
+        placeholder="搜索标题 / 正文 / 分类…"
         @keyup.enter="applyFilter"
       />
       <template #actions>
+        <!-- 2026-11-25（D20 与三端统一）：命中计数 + 关键词回显；标题里的命中词会高亮 -->
+        <span v-if="filters.keyword.trim()" class="mm-chip">
+          命中 {{ total }} 条 · 「{{ filters.keyword.trim() }}」
+        </span>
         <span v-if="filters.status === '-1'" class="mm-chip">
           回收站：只看已删除资料，点「恢复」可还原
         </span>
@@ -161,6 +167,8 @@
                 type="checkbox"
                 class="mm-check"
                 :checked="selected.includes(row.id)"
+                :disabled="isReadonlyRow(row)"
+                :title="isReadonlyRow(row) ? '学生自己上传的试卷：只读，不能批量改/删' : ''"
                 :aria-label="`选择 ${row.title}`"
                 @change="onToggleRow(row.id)"
               />
@@ -170,7 +178,7 @@
             </td>
             <td>
               <div class="mm-title">
-                <b>{{ row.title }}</b>
+                <b v-html="hlTitle(row.title)" />
                 <AdminTag :type="row.type">{{ materialTypeLabel(row.type) }}</AdminTag>
               </div>
               <div v-if="row.type === 'paper'" class="mm-sub">
@@ -184,8 +192,10 @@
                 <span
                   v-if="parseChip(row)"
                   class="mm-parse"
-                  :class="`is-${row.parse_draft?.status}`"
-                  :title="parseChipTitle(row)"
+                  :class="[`is-${row.parse_draft?.status}`, { 'is-ro': isReadonlyRow(row) }]"
+                  :title="isReadonlyRow(row)
+                    ? '学生自己上传的试卷：管理端只读，不能导题'
+                    : parseChipTitle(row)"
                   @click="openDraft(row)"
                 >{{ parseChip(row) }}</span>
               </div>
@@ -213,7 +223,14 @@
             </td>
             <!-- P2：考试开关。仅「试卷 + 投放位含考试页」显示；0 题时开关灰掉并说明原因 -->
             <td class="mm-exam-cell">
-              <template v-if="examSwitchVisible(row)">
+              <!-- 2026-11-28 用户口径：学生自己上传的试卷，管理员不能开/关考试、不能设时间窗 -->
+              <template v-if="isReadonlyRow(row)">
+                <span class="mm-exam__text">
+                  <AdminTag :tone="row.exam?.known ? 'ok' : 'muted'">{{ examStatusLabel(row.exam) }}</AdminTag>
+                  <span class="mm-exam__sub">学生自传 · 只读</span>
+                </span>
+              </template>
+              <template v-else-if="examSwitchVisible(row)">
                 <div class="mm-exam">
                   <button
                     class="mm-switch"
@@ -249,7 +266,12 @@
             <td class="adm-mono mm-time">{{ fmtTime(row.created_at) }}</td>
             <td>{{ row.view_count || 0 }}</td>
             <td class="mm-status-cell">
-              <template v-if="row.status === -1">
+              <template v-if="isReadonlyRow(row)">
+                <AdminTag tone="muted" title="学生自己上传的试卷：管理员只读（不能上下架/删除）">
+                  学生上传 · 只读
+                </AdminTag>
+              </template>
+              <template v-else-if="row.status === -1">
                 <AdminTag tone="danger">已删除</AdminTag>
               </template>
               <template v-else>
@@ -278,6 +300,22 @@
             </td>
             <td class="mm-ops">
               <a class="mm-op" @click="openPreview(row)">预览</a>
+              <!-- 2026-11-28 用户口径：学生自己上传的试卷，管理端**只保留预览**。
+                   其余六个入口（考试情况/导题/补答案/改信息/删除/上下架）全部不渲染；
+                   后端同样有守卫（403），不是只靠藏按钮。 -->
+              <template v-if="isReadonlyRow(row)">
+                <span class="mm-hint mm-hint--ro"
+                      title="学生自己上传的试卷：管理员只能查看内容，不能导题/补答案/改信息/设考试时间/上下架/删除">
+                  只读
+                </span>
+              </template>
+              <template v-else>
+              <a
+                   v-if="row.type === 'paper'"
+                   class="mm-op"
+                   title="这份卷的考试情况：成绩分布 / 耗时分布 / 排名 / 及格率（多次交卷取最高分）"
+                   @click="openExamStat(row)"
+                 >考试情况</a>
               <template v-if="row.status === -1">
                 <a class="mm-op is-restore" @click="restore(row)">恢复</a>
               </template>
@@ -326,6 +364,7 @@
                 >{{ row.type === 'card' ? '改内容' : '改正文' }}</a>
                 <a class="mm-op" @click="openMeta(row)">改信息</a>
                 <a class="mm-op is-danger" @click="remove(row)">删除</a>
+              </template>
               </template>
             </td>
           </tr>
@@ -422,19 +461,12 @@
       </div>
     </Teleport>
 
+    <!-- 2026-11-25：入口收敛后只剩一个通用导入弹窗（类型在窗内选：讲义 / 试卷 / 文章） -->
     <MaterialBatchUpload
       :open="uploadOpen"
       :preset-type="uploadType"
-      :title="uploadType === 'paper' ? '上传试卷（原件留档）' : '批量导入资料'"
+      title="导入资料"
       @close="uploadOpen = false"
-      @done="onUploaded"
-    />
-
-    <!-- L4：文章批量上传（走解析导入，正文可读） -->
-    <ArticleBatchUpload
-      :open="articleUploadOpen"
-      :default-subject="articleDefaultSubject"
-      @close="articleUploadOpen = false"
       @done="onUploaded"
     />
 
@@ -477,6 +509,89 @@
       @applied="onAnswerApplied"
     />
   </div>
+
+    <!-- T66：考试情况看板（试卷类） -->
+    <Teleport to="body">
+      <div v-if="examStatOpen" class="es-mask" @click.self="examStatOpen = false">
+        <section class="es">
+          <header class="es-hd">
+            <div>
+              <b>考试情况 · {{ examStat?.material_title || '' }}</b>
+              <p class="es-sub">
+                及格线 {{ examStat?.pass_line ?? '—' }} 分（卷面 {{ examStat?.total_score ?? '—' }} × 60%）
+                · 同一学生多次交卷取最高分
+              </p>
+            </div>
+            <button class="es-x" type="button" @click="examStatOpen = false">✕</button>
+          </header>
+
+          <div v-if="examStatLoading" class="es-state">加载中…</div>
+          <div v-else-if="!examStat" class="es-state">没有数据</div>
+          <div v-else class="es-bd">
+            <div class="es-kpis">
+              <div class="es-kpi"><b>{{ examStat.total_students }}</b><span>参考人数</span></div>
+              <div class="es-kpi"><b>{{ examStat.submitted }}</b><span>交卷次数</span></div>
+              <div class="es-kpi"><b>{{ examStat.summary.avg }}</b><span>平均分</span></div>
+              <div class="es-kpi"><b>{{ examStat.summary.max }}</b><span>最高分</span></div>
+              <div class="es-kpi"><b>{{ examStat.summary.pass_count }}</b><span>及格人数（{{ examStat.summary.pass_rate }}%）</span></div>
+            </div>
+
+            <div class="es-row2">
+              <div class="es-card">
+                <h3>成绩分布</h3>
+                <p class="es-card__sub">按最高分统计</p>
+                <div class="es-bars">
+                  <div v-for="d in examStat.distribution" :key="d.label" class="es-bar">
+                    <span class="es-bar__lab">{{ d.label }}</span>
+                    <div class="es-bar__track">
+                      <div class="es-bar__fill" :style="{ width: pct(d.count, maxOf(examStat.distribution)) + '%' }" />
+                    </div>
+                    <span class="es-bar__num">{{ d.count }}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="es-card">
+                <h3>耗时分布</h3>
+                <p class="es-card__sub">按累计作答时长分段</p>
+                <div class="es-bars">
+                  <div v-for="d in examStat.cost_distribution" :key="d.label" class="es-bar">
+                    <span class="es-bar__lab">{{ d.label }}</span>
+                    <div class="es-bar__track">
+                      <div class="es-bar__fill is-warn" :style="{ width: pct(d.count, maxOf(examStat.cost_distribution)) + '%' }" />
+                    </div>
+                    <span class="es-bar__num">{{ d.count }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="es-card">
+              <h3>成绩排名</h3>
+              <p class="es-card__sub">
+                共 {{ examStat.total_students }} 人 · 显示前 {{ examStat.ranking.length }}；「次数」= 提交次数，分数取最高
+              </p>
+              <table class="es-table">
+                <thead>
+                  <tr><th>#</th><th>学生</th><th>班级</th><th>最高分</th><th>次数</th><th>累计耗时</th><th>最近交卷</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in examStat.ranking" :key="r.user_id">
+                    <td>{{ r.rank }}</td>
+                    <td class="es-name">{{ r.name }}</td>
+                    <td>{{ r.class_name }}</td>
+                    <td><b>{{ r.best }}</b> 分</td>
+                    <td>{{ r.attempts }}</td>
+                    <td>{{ r.minutes }} 分钟</td>
+                    <td>{{ r.last_submitted_at || '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="es-foot">{{ examStat.note }}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -503,12 +618,12 @@ import {
   MaterialPreviewDrawer,
   MaterialBatchUpload,
   MaterialMetaDialog,
-  ArticleBatchUpload,
   ExamGateDialog,
   ParseDraftDrawer,
   AnswerDraftDrawer,
   CardXlsxImportDialog,
-  MaterialEditorDialog
+  MaterialEditorDialog,
+  MaterialFormatHelp
 } from '@/components/admin';
 import {
   MATERIAL_PLACEMENTS,
@@ -520,6 +635,7 @@ import {
 } from '@/modules/library/materialTypes';
 import { BOOK_KINDS, PAPER_REGIONS } from '@/utils/paperRegions';
 import { parseListQuery } from '@/utils/materialListQuery';
+import { highlightHtml, splitKeywords } from '@/utils/materialSearch';
 import { errorMessage } from '@/utils/apiError';
 import { confirmOverlay, notify, promptOverlay } from '@/utils/overlay';
 import {
@@ -572,6 +688,65 @@ const subjectLabel = (s: string): string => SUBJECT_LABEL[s] || s;
 /** 列表行的一致性标记（纯函数；非试卷/未建卷/ENDED 返回空） */
 function driftOf(row: AdminMaterialListItem): DriftResult {
   return paperDrift(row);
+}
+
+/* T66：考试情况看板（试卷类） */
+const examStatOpen = ref(false);
+const examStatLoading = ref(false);
+interface ExamStatRank {
+  user_id: number; rank: number; name: string; class_name: string;
+  best: number; attempts: number; minutes: number; last_submitted_at: string | null;
+}
+interface ExamStatData {
+  material_title: string; pass_line: number; total_score: number;
+  total_students: number; submitted: number;
+  summary: { avg: number; max: number; pass_count: number; pass_rate: number };
+  distribution: Array<{ label: string; count: number }>;
+  cost_distribution: Array<{ label: string; count: number }>;
+  ranking: ExamStatRank[];
+  note: string;
+}
+const examStat = ref<ExamStatData | null>(null);
+
+const maxOf = (arr: Array<{ count: number }>) => Math.max(1, ...(arr || []).map((x) => x.count));
+const pct = (n: number, max: number) => Math.round((Number(n || 0) / Math.max(1, max)) * 100);
+
+function authHeader(): Record<string, string> {
+  try {
+    const st = JSON.parse(localStorage.getItem('__VTJ_AUTH_STATE__') || 'null');
+    return st?.token ? { Authorization: `Bearer ${st.token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+/* ───────── 学生自己上传的试卷：管理端只读（用户口径，2026-11-28） ─────────
+ * 要求原文：「管理员端不能设置学生自己上传的试卷的开始/结束时间，并且不能更改任何信息，
+ *   六个功能中只保留预览功能，即管理员端只能看到有学生上传了试卷并看内容」。
+ * 后端在列表里带 `student_uploaded`，并在中间件里对写操作返回 403（不是只藏按钮）。 */
+function isReadonlyRow(row: { id: number }): boolean {
+  return (row as unknown as { student_uploaded?: boolean }).student_uploaded === true;
+}
+
+/** 兜底提示：万一有代码路径绕过 v-if 调到这里（快捷键/旧缓存），别静默什么都不做。 */
+function denyReadonly(row: { id: number }, what = '修改'): boolean {
+  if (!isReadonlyRow(row)) return false;
+  ElMessage.warning(`学生自己上传的试卷只能预览，管理员不能${what}`);
+  return true;
+}
+
+async function openExamStat(row: { id: number }): Promise<void> {
+  examStatOpen.value = true;
+  examStatLoading.value = true;
+  examStat.value = null;
+  try {
+    const res = await fetch(`/api/materials/admin/${row.id}/exam-stat`, { headers: authHeader() });
+    examStat.value = res.ok ? ((await res.json()) as ExamStatData) : null;
+  } catch {
+    examStat.value = null;
+  } finally {
+    examStatLoading.value = false;
+  }
 }
 
 const loading = ref(false);
@@ -746,6 +921,11 @@ async function loadList(): Promise<void> {
   }
 }
 
+/** D20：管理端与三端统一的检索高亮（内部已转义） */
+function hlTitle(text?: string | null): string {
+  return highlightHtml(text || '', splitKeywords(filters.keyword));
+}
+
 function applyFilter(): void {
   page.value = 1;
   void loadList();
@@ -786,6 +966,7 @@ async function reload(): Promise<void> {
  * P0 裁定：上传默认未上架，**上架这一个动作就是审批**，所以这里做二次确认并说明后果。
  */
 async function toggleStatus(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '上架/下架')) return;
   const next = row.status === 1 ? 0 : 1;
   const isOn = next === 1;
   try {
@@ -815,6 +996,7 @@ async function toggleStatus(row: AdminMaterialListItem): Promise<void> {
 }
 
 async function remove(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '删除')) return;
   try {
     await confirmOverlay(
       `移入回收站后学生端立即不可见，数据保留、学习进度保留，可随时恢复。确认删除「${row.title}」？`,
@@ -849,6 +1031,7 @@ async function remove(row: AdminMaterialListItem): Promise<void> {
  * 编号随请求送后端写回资料，再建卷。
  */
 async function ensurePaper(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '建卷')) return;
   let code = paperCodeOf(row);
   if (!code) {
     const suggest = suggestPaperCode(row);
@@ -915,6 +1098,7 @@ const examWinExam = ref<LibraryExamState | null>(null);
  * 所以这里**不提示"会影响成绩"**，反而要说明"不影响"，否则管理员不敢点。
  */
 async function toggleExam(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '开/关考试')) return;
   if (!examSwitchEnabled(row.exam) || examBusyId.value === row.id) return;
   // 2026-11-12 修：以前用 `row.exam?.manual_open === 0` 直接算下一步。
   // 一旦回包缺 `manual_open`（写端点曾漏字段），这里恒为 false → 永远发"关闭"，开关再也打不开。
@@ -942,6 +1126,7 @@ async function toggleExam(row: AdminMaterialListItem): Promise<void> {
 
 /** 打开定时弹层：把当前行状态一起带进去，弹层里能显示"现在能不能进" */
 function openExamWindow(row: AdminMaterialListItem): void {
+  if (denyReadonly(row, '设置考试时间')) return;
   examWinId.value = row.id;
   examWinCode.value = paperCodeOf(row);
   examWinName.value = row.title;
@@ -985,6 +1170,7 @@ function parseChipTitle(row: AdminMaterialListItem): string {
 
 /** 「导题」入口：有 pending 草稿 → 打开确认页；否则先解析再打开 */
 async function openDraft(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '导题')) return;
   const d = row.parse_draft;
   if (d && d.status === 'pending') {
     draftId.value = d.draft_id;
@@ -1050,6 +1236,7 @@ const answerPaperName = ref('');
 
 /** 「补答案」入口：只有"已有可作答卷且有题"的试卷行才显示（没题补了也没用） */
 function openAnswer(row: AdminMaterialListItem): void {
+  if (denyReadonly(row, '补答案')) return;
   const paperId = row.exam?.paper_id;
   if (!paperId) return;
   answerPaperId.value = paperId;
@@ -1059,14 +1246,16 @@ function openAnswer(row: AdminMaterialListItem): void {
 }
 
 /** 写入成功：刷新列表（答案变了但列表不展示答案数，主要是保持一致） */
-async function onAnswerApplied(payload: { paperId: number; filled: number }): Promise<void> {
+async function onAnswerApplied(payload: { paperId: number; filled: number; missing?: number }): Promise<void> {
   answerOpen.value = false;
   await reload();
-  ElMessage.success(`已写入 ${payload.filled} 题的答案与解析`);
+  // 有缺口时抽屉里已经弹过 warning，这里不再重复弹 success（否则会盖掉"还开不了考"的提醒）
+  if (!payload.missing) ElMessage.success(`已写入 ${payload.filled} 题的答案与解析`);
 }
 
 /** 从回收站恢复：status -1 → 0（未上架），需管理员再点「上架」才对学生可见 */
 async function restore(row: AdminMaterialListItem): Promise<void> {
+  if (denyReadonly(row, '恢复')) return;
   try {
     await confirmOverlay(
       `恢复后为「未上架」状态，学生仍不可见；需要再点「上架（=审批通过）」才可见。确认恢复「${row.title}」？`,
@@ -1098,7 +1287,8 @@ async function restore(row: AdminMaterialListItem): Promise<void> {
  * 服务端也就能为每条单独写审计、单独联动可作答卷（P5）。
  */
 async function batchSetStatus(status: BatchStatus): Promise<void> {
-  const picked = pickSelected(rows.value, selected.value);
+  // 学生自传卷是只读的：批量操作先剔掉，别让"上架/下架"把它带进去
+  const picked = pickSelected(rows.value, selected.value).filter((r) => !isReadonlyRow(r));
   const targets = targetsForStatus(picked, status);
   if (targets.length === 0) {
     ElMessage.info('选中的资料都已是该状态，无需操作');
@@ -1151,7 +1341,8 @@ async function batchSetStatus(status: BatchStatus): Promise<void> {
  * 与单条删除同语义：进回收站、可恢复、学习进度保留。
  */
 async function batchRemove(): Promise<void> {
-  const targets = pickSelected(rows.value, selected.value);
+  // 学生自传卷是只读的：批量删除先剔掉
+  const targets = pickSelected(rows.value, selected.value).filter((r) => !isReadonlyRow(r));
   if (targets.length === 0) return;
   try {
     await confirmOverlay(
@@ -1183,19 +1374,20 @@ async function batchRemove(): Promise<void> {
   }
 }
 
-// ---------------- 批量导入（B2） ----------------
+// ---------------- 导入资料（B2；2026-11-25 收敛为唯一通用入口） ----------------
 const uploadOpen = ref(false);
-/** L4：文章批量上传（解析链路） */
-const articleUploadOpen = ref(false);
 /** S3（2026-11-12）：xlsx 卡片智能导入开关 */
 const cardXlsxOpen = ref(false);
-/** 文章批量上传的默认科目：跟当前筛选走（没筛就公专） */
+/** 卡片导入 / 新建资料的默认科目：跟当前筛选走（没筛就公专） */
 const articleDefaultSubject = computed(() => (filters.subject || 'gongzhuan') as 'xingce' | 'shenlun' | 'gongzhuan');
+/** 打开「导入资料」时的预置类型（默认讲义；窗内仍可切成试卷 / 文章） */
 const uploadType = ref<'article' | 'lecture' | 'paper'>('lecture');
 
-/** 「＋ 上传试卷」预置 paper，「批量导入」预置 lecture（对话框里仍可改） */
-function openUpload(type: 'article' | 'lecture' | 'paper'): void {
-  uploadType.value = type;
+/** 打开「导入资料」：不指定类型时**跟随当前列表筛选**（D11），筛不出类型就默认讲义 */
+function openUpload(type?: 'article' | 'lecture' | 'paper'): void {
+  const fromFilter = filters.type;
+  uploadType.value =
+    type ?? (fromFilter === 'article' || fromFilter === 'lecture' || fromFilter === 'paper' ? fromFilter : 'lecture');
   uploadOpen.value = true;
 }
 
@@ -1226,6 +1418,7 @@ const editorDefaultType = computed(() => {
 
 /** 不带参数 = 新建；带行 = 改该行正文（文章/讲义）或正反面（卡片） */
 function openEditor(row?: AdminMaterialListItem): void {
+  if (row && denyReadonly(row, '改正文/内容')) return;
   editorMode.value = row ? 'edit' : 'create';
   editorId.value = row ? row.id : null;
   editorOpen.value = true;
@@ -1244,6 +1437,7 @@ const metaId = ref<number | null>(null);
 const metaTypeLabel = ref('资料');
 
 function openMeta(row: AdminMaterialListItem): void {
+  if (denyReadonly(row, '改信息')) return;
   metaId.value = row.id;
   metaTypeLabel.value = materialTypeLabel(row.type);
   metaOpen.value = true;
@@ -1309,6 +1503,58 @@ onMounted(reload);
 </script>
 
 <style scoped>
+.mm-link-x { display: none; }
+.es-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6vh 16px;
+  background: rgba(15, 23, 42, 0.45);
+}
+.es {
+  width: min(1080px, 96vw);
+  max-height: 86vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+}
+.es-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--adm-line, #e6eaf2);
+}
+.es-hd b { font-size: 16px; color: var(--adm-brand, #1a2b5f); }
+.es-sub { margin: 4px 0 0; font-size: 12px; color: var(--adm-text-sub, #5f6b80); }
+.es-x { border: 0; background: none; font-size: 16px; color: #6b7387; cursor: pointer; }
+.es-state { padding: 40px 0; text-align: center; font-size: 13px; color: #5f6b80; }
+.es-bd { padding: 16px 20px 22px; }
+.es-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px; }
+.es-kpi { border: 1px solid var(--adm-line, #e6eaf2); border-radius: 12px; padding: 12px 14px; }
+.es-kpi b { display: block; font-size: 21px; color: var(--adm-brand, #1a2b5f); }
+.es-kpi span { font-size: 11.5px; color: #5f6b80; }
+.es-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.es-card { border: 1px solid var(--adm-line, #e6eaf2); border-radius: 12px; padding: 14px 16px 16px; }
+.es-card h3 { margin: 0 0 4px; font-size: 13.5px; color: #2b3244; }
+.es-card__sub { margin: 0 0 12px; font-size: 11.5px; color: #8896ab; }
+.es-bars { display: flex; flex-direction: column; gap: 9px; }
+.es-bar { display: grid; grid-template-columns: 64px 1fr 34px; align-items: center; gap: 8px; font-size: 12px; }
+.es-bar__lab { color: #5f6b80; }
+.es-bar__track { height: 9px; background: #eef1f7; border-radius: 999px; overflow: hidden; }
+.es-bar__fill { height: 100%; background: #2c58be; border-radius: 999px; }
+.es-bar__fill.is-warn { background: #f59e0b; }
+.es-bar__num { text-align: right; color: #5f6b80; }
+.es-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.es-table th, .es-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #eef1f7; }
+.es-table th { background: #f7f9fc; color: #5f6b80; font-size: 11.5px; font-weight: 600; }
+.es-name { font-weight: 600; color: #1a2030; }
+.es-foot { margin: 10px 0 0; font-size: 11.5px; color: #8896ab; }
+
 .mm-page {
   padding: var(--adm-s5) var(--adm-s6) var(--adm-s6);
   background: var(--adm-bg);
@@ -1384,6 +1630,12 @@ onMounted(reload);
 /* P2：列数已满（12 列）。用固定表布局让"标题"吃掉剩余宽度；
    并给表身留横向滚动兜底（1440 桌面勉强够，更窄的窗口可横向拖，不至于把「操作」列吃掉）。 */
 .mm-page :deep(table) { table-layout: fixed; min-width: 1040px; }
+/* 2026-11-25（用户反馈）：表头右侧留白与左边列背景不一致 —— 原因有两处：
+   ① `.adm-table__body` 左右各 16px 内边距，表头灰底只铺到表格宽度，右边缘露出卡片白底；
+   ② 表头灰底原本画在 `th` 上，`th` 之外（表格内剩余空间）是白的。
+   修法：表身去掉左右内边距（表格与卡片同宽），灰底改画在 `thead` 上（铺满整行宽度）。 */
+.mm-page :deep(.adm-table__body) { padding-left: 0; padding-right: 0; }
+.mm-page :deep(thead) { background: var(--adm-head-bg); }
 .mm-page :deep(.adm-table__body) { overflow-x: auto; }
 .mm-title { overflow: hidden; }
 .mm-sub {
@@ -1431,7 +1683,12 @@ onMounted(reload);
 .mm-switch.is-on { background: var(--adm-primary); }
 .mm-switch.is-on i { left: 18px; }
 
-.mm-ops { white-space: nowrap; }
+/* 2026-11-25（用户反馈）：150px 装不下「预览/改内容/改信息/删除」四个按钮，
+   原来 nowrap 会溢出到列外被裁掉 → 允许换行（行高略增，但按钮不再缺字）。 */
+.mm-ops {
+  white-space: normal;
+  line-height: 1.9;
+}
 .mm-status-cell { white-space: nowrap; }
 /* D1：开关 + 已通过 + 上架不一致红标 允许换行，避免压到「操作」列 */
 .mm-status {
@@ -1491,6 +1748,19 @@ onMounted(reload);
 .mm-parse.is-failed { background: var(--adm-danger-weak, #fdeceb); color: var(--adm-danger, #d9463b); }
 .mm-parse.is-confirmed { background: #eafaf1; color: var(--adm-ok, #12a150); }
 .mm-parse:hover { text-decoration: underline; }
+/* 2026-11-28：学生自传卷只读 —— 草稿徽标保留信息（让人知道扫描件/草稿状态），但不可点 */
+.mm-parse.is-ro { cursor: not-allowed; opacity: .72; }
+.mm-parse.is-ro:hover { text-decoration: none; }
+.mm-hint--ro {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: var(--adm-text-weak, #6b7280);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: default;
+}
 .mm-op {
   color: var(--adm-primary);
   font-weight: 600;

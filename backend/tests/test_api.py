@@ -12,9 +12,19 @@ API路由单元测试
 - `/api/auth/login` 用 OAuth2PasswordRequestForm，须以表单而非 JSON 提交
 - `/` 已被 main.py 的 SPA fallback 接管，返回 index.html 而非 JSON
 """
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock
+
+# SPA 托管依赖前端构建产物；没 build 过的机器（干净 clone / 只跑后端）跳过而非误报红。
+_DIST_INDEX = Path(__file__).resolve().parents[2] / "dist" / "index.html"
+_NEEDS_DIST = pytest.mark.skipif(
+    not _DIST_INDEX.is_file(),
+    reason="需要先构建前端（npm run build）才有 dist/index.html",
+)
 
 class TestHealthEndpoint:
     def test_health_check(self, client):
@@ -25,6 +35,7 @@ class TestHealthEndpoint:
         assert data["status"] == "healthy"
         assert "service" in data
 
+    @_NEEDS_DIST
     def test_root_endpoint_serves_spa(self, client):
         # / 已被 main.py 的 SPA fallback 接管（设计规格 §4.3），
         # 返回前端 index.html 而非 JSON —— 旧断言期待 {"version": ...} 已过时
@@ -62,13 +73,9 @@ class TestMetricsEndpoint:
         assert "counters" in data
         assert "gauges" in data
 
-    @pytest.mark.xfail(
-        reason="真实缺陷：/metrics/endpoints 注册于 main.py SPA fallback 之后，"
-               "被 /{full_path:path} 抢先匹配，返回 HTML 而非 JSON。"
-               "须把该端点注册移到 fallback 之前，属产品代码修改，超出 P0.4 范围",
-        strict=True,
-    )
     def test_get_endpoint_metrics(self, client):
+        # 2026-11-29：原 strict xfail 记的缺陷（/metrics/endpoints 被 SPA 兜底抢先匹配）
+        # 已修 —— main.py 把 `/{full_path:path}` 挪到文件末尾注册，这里改回正常断言。
         response = client.get("/metrics/endpoints")
 
         assert response.status_code == 200

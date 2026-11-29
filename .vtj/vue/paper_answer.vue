@@ -289,6 +289,28 @@ export default defineComponent({
       this.state.paperId = parseInt(paperId);
       this.state.recordId = recordId ? parseInt(recordId) : null;
 
+      // 2026-11-27 修复（P0）：从资料页「进入考试」进来时 URL 只有 paper_id、没有 record_id。
+      // 之前只有注入层 `examResumeEntry.autoStartIfNeeded()` 会 POST /start 建记录，
+      // 但它拿到的 record_id **没有回写**给本页 → `state.recordId` 仍是 null →
+      // 交卷时请求打到 `/api/exams/null/submit`，后端 422、页面无提示（实测）。
+      // 这里在本页内自己补一次 start（后端对重复 start 是幂等的，会复用未完成记录）。
+      if (!this.state.recordId) {
+        try {
+          var startRes = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + paperId + '/start', {
+            method: 'POST',
+            headers: window.__VTJ_AUTH__.getJsonHeaders()
+          });
+          if (startRes.ok) {
+            var startData = await startRes.json();
+            var rid = (startData && (startData.record_id || (startData.data && startData.data.record_id))) || null;
+            if (rid) this.state.recordId = parseInt(rid);
+          }
+        } catch (e) {
+          // 开考被拒（时间窗/缺答案等）不阻断答题页展示；交卷前还会再兜一次
+          console.warn('[PaperAnswer] start 失败：', e);
+        }
+      }
+
       try {
         var res = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + paperId + '/questions', {
           headers: window.__VTJ_AUTH__.getJsonHeaders()
@@ -351,12 +373,23 @@ export default defineComponent({
     },
 
     // 选项解析（4种格式兼容）
+    // 2026-11-26：模板里已经用 `state.optionLabels[oidx]` 渲染了 "A."，
+    // 这里**必须只返回选项正文**，否则界面会显示成 "A. A. 宪法"（真实卷实测）。
+    // 兼容历史数据里选项正文自带 "A．/A、/A." 前缀的情况，一并剥掉。
+    _optionText(raw) {
+      var s = raw == null ? '' : String(raw);
+      // 去掉开头自带的选项序号：A. / A．/ A、/ A) / A：，最多剥一层
+      s = s.replace(/^\s*[A-Ha-h]\s*[.．、:：)）]\s*/, '');
+      return s.trim();
+    },
+
     parseOptions(raw) {
+      var self = this;
       if (!raw) return ['(暂无选项)'];
       if (Array.isArray(raw) && raw.length > 0) {
         return raw.map(function(o) {
-          if (typeof o === 'string') return o;
-          return (o.key || '') + '. ' + (o.value || o.text || '');
+          if (typeof o === 'string') return self._optionText(o);
+          return self._optionText(o.value || o.text || '');
         });
       }
       if (typeof raw === 'string') {
@@ -366,8 +399,8 @@ export default defineComponent({
         }
         if (Array.isArray(parsed)) {
           return parsed.map(function(o) {
-            if (typeof o === 'string') return o;
-            return (o.key || '') + '. ' + (o.value || o.text || '');
+            if (typeof o === 'string') return self._optionText(o);
+            return self._optionText(o.value || o.text || '');
           });
         }
       }
@@ -981,6 +1014,24 @@ export default defineComponent({
       try {
         var timeSpent = Math.max(0, this.state.totalDuration - this.state.timeLeft);
         this._submitting = true;
+        // 2026-11-27 兜底：极端情况下（直接带 paper_id 打开、start 又失败过）recordId 可能仍为空，
+        // 此时不要往 `/api/exams/null/submit` 发请求——那会静默 422，用户以为交卷了其实没有。
+        if (!this.state.recordId && this.state.paperId) {
+          var retryStart = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + this.state.paperId + '/start', {
+            method: 'POST',
+            headers: window.__VTJ_AUTH__.getJsonHeaders()
+          });
+          if (retryStart.ok) {
+            var rd = await retryStart.json();
+            var rid2 = (rd && (rd.record_id || (rd.data && rd.data.record_id))) || null;
+            if (rid2) this.state.recordId = parseInt(rid2);
+          }
+        }
+        if (!this.state.recordId) {
+          this._submitting = false;
+          window.alert('交卷失败：还没拿到本次作答记录（可能这套卷已关闭或缺少答案）。请返回资料页重新进入考试。');
+          return;
+        }
         var res = await window.__VTJ_AUTH__.apiFetch('/api/exams/' + this.state.recordId + '/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1070,9 +1121,11 @@ export default defineComponent({
       var right = d ? String(d.correct_answer || '').trim() : '';
       if (!right) return false;
       var letter = this.state.optionLabels[oidx];
-      // 多选题答案是 "A,C" 这种，用逗号/中文逗号切分后逐项比对
-      return right.replace(/，/g, ',').split(',').map(function (s) { return s.trim(); })
-        .indexOf(letter) >= 0;
+      // 2026-11-28 修（实测 2025 广东卷）：库里多选答案有 `ABCD`（无逗号）这种写法，
+      // 原来只按逗号切分 → 切出 `["ABCD"]`，单字母找不到 → 全对也不标绿。
+      // 现在统一抽出字母再判断：`AB` / `A,B` / `A、B` 三种写法都认。
+      var letters = right.toUpperCase().replace(/[^A-H]/g, '');
+      return letters.indexOf(letter) >= 0;
     },
 
     viewDetails() {

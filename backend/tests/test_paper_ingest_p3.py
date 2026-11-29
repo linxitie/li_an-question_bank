@@ -182,32 +182,61 @@ def _paper_docx(paragraphs=None):
     return _docx_bytes(paragraphs=paragraphs or PAPER_LINES)
 
 
+def _upload_pending(client, db_session, admin_headers,
+                    filename="2019年北京市公务员考试《公安专业科目》真题.docx"):
+    """上传但**不自动入库**（`auto_parse=0`），再手工导题，返回 (body, pending 草稿)。
+
+    2026-11-28「顺带导题」上线后，管理员上传默认会把草稿自动确认入库
+    （见 `_after_upload_import`）；要测「草稿 → 逐题确认」这条链路，
+    必须先显式 `auto_parse=0`，再走 `/admin/{material_id}/parse`（该端点只落 pending 草稿）。
+    """
+    body = _upload_paper(client, admin_headers, filename, _paper_docx(),
+                         auto_parse=0).json()
+    mid = body["material_id"]
+    parsed = client.post(f"/api/materials/admin/{mid}/parse", headers=admin_headers)
+    assert parsed.status_code == 200, parsed.text
+    draft = db_session.query(PaperParseDraft).filter(
+        PaperParseDraft.material_id == mid,
+        PaperParseDraft.status == "pending").one()
+    return body, draft
+
+
 class TestUploadParsePipeline:
-    def test_upload_parses_into_pending_draft(self, client, db_session, admin_headers):
+    def test_upload_auto_imports_questions_by_default(self, client, db_session,
+                                                      admin_headers):
+        """2026-11-28 用户决策：管理员上传试卷默认「解析 + 顺带导题」，草稿直接 confirmed。
+
+        本用例原来断言「上传只落 pending 草稿、题库 0 题」。顺带导题上线后该契约变了
+        （见 `_after_upload_import` / `_maybe_auto_confirm_draft`；
+        质量闸门：题量 ≥ 3 且每题都有题干才自动入库）。
+        """
         body = _upload_paper(client, admin_headers,
                              "2019年北京市公务员考试《公安专业科目》真题.docx",
                              _paper_docx()).json()
         assert body["parse"] is not None
-        assert body["parse"]["status"] == "pending"
         assert body["parse"]["item_count"] == 5
         assert body["paper"]["created"] is True        # P1 同时建卷
+        # 顺带导题：默认自动确认入库
+        auto = body["parse"]["auto_import"]
+        assert auto["confirmed"] is True and auto["created"] == 5
+        assert body["parse"]["status"] == "confirmed"
 
         draft = db_session.query(PaperParseDraft).filter(
             PaperParseDraft.material_id == body["material_id"]).one()
-        assert draft.status == "pending"
+        assert draft.status == "confirmed"
         assert draft.paper_id == body["paper"]["paper_id"]
         assert draft.expires_at is not None            # S3：30 天保留
-        # 草稿阶段**不能**写题库
-        assert db_session.query(QuestionBank).count() == 0
+        # 顺带导题后题库里确实多了这 5 题
+        assert db_session.query(QuestionBank).count() == 5
 
     def test_detail_returns_items_and_can_edit(self, client, db_session, admin_headers):
-        mid = _upload_paper(client, admin_headers,
-                            "2019年北京市公务员考试《公安专业科目》真题.docx",
-                            _paper_docx()).json()["material_id"]
+        body, draft = _upload_pending(client, db_session, admin_headers)
+        mid = body["material_id"]
         drafts = client.get("/api/materials/admin/parse-drafts?status=pending",
                             headers=admin_headers).json()
         assert drafts["total"] == 1
-        draft_id = drafts["items"][0]["draft_id"]
+        draft_id = draft.draft_id
+        assert drafts["items"][0]["draft_id"] == draft_id
 
         detail = client.get(f"/api/materials/admin/parse-drafts/{draft_id}",
                             headers=admin_headers).json()
@@ -232,11 +261,9 @@ class TestUploadParsePipeline:
 
     def test_confirm_creates_questions_relations_and_count(
             self, client, db_session, admin_headers, test_question_type):
-        body = _upload_paper(client, admin_headers,
-                             "2019年北京市公务员考试《公安专业科目》真题.docx",
-                             _paper_docx()).json()
+        body, draft = _upload_pending(client, db_session, admin_headers)
         paper_id = body["paper"]["paper_id"]
-        draft_id = body["parse"]["draft_id"]
+        draft_id = draft.draft_id
 
         resp = client.post(f"/api/materials/admin/parse-drafts/{draft_id}/confirm",
                            json={}, headers=admin_headers)
@@ -274,10 +301,8 @@ class TestUploadParsePipeline:
             PaperParseDraft.draft_id == draft_id).one())
 
     def test_confirm_twice_is_rejected(self, client, db_session, admin_headers):
-        body = _upload_paper(client, admin_headers,
-                             "2019年北京市公务员考试《公安专业科目》真题.docx",
-                             _paper_docx()).json()
-        draft_id = body["parse"]["draft_id"]
+        body, draft = _upload_pending(client, db_session, admin_headers)
+        draft_id = draft.draft_id
         assert client.post(f"/api/materials/admin/parse-drafts/{draft_id}/confirm",
                            json={}, headers=admin_headers).status_code == 200
         again = client.post(f"/api/materials/admin/parse-drafts/{draft_id}/confirm",
@@ -288,9 +313,7 @@ class TestUploadParsePipeline:
     def test_confirm_rejects_when_paper_has_questions(self, client, db_session,
                                                       admin_headers, test_question_type,
                                                       test_subject, test_admin):
-        body = _upload_paper(client, admin_headers,
-                             "2019年北京市公务员考试《公安专业科目》真题.docx",
-                             _paper_docx()).json()
+        body, draft = _upload_pending(client, db_session, admin_headers)
         paper_id = body["paper"]["paper_id"]
         # 造一道"卷里已有题"的真实数据（判据看关系表实数，不信 question_count 缓存）
         q = QuestionBank(subject_id=test_subject.subject_id,
@@ -305,14 +328,14 @@ class TestUploadParsePipeline:
         db_session.commit()
 
         resp = client.post(
-            f"/api/materials/admin/parse-drafts/{body['parse']['draft_id']}/confirm",
+            f"/api/materials/admin/parse-drafts/{draft.draft_id}/confirm",
             json={}, headers=admin_headers)
         assert resp.status_code == 409
         assert "已有 1 道题" in resp.json()["detail"]
 
         # replace=true：只删关系，题目本体保留（可能被错题本/其它卷引用），再重新挂
         again = client.post(
-            f"/api/materials/admin/parse-drafts/{body['parse']['draft_id']}/confirm",
+            f"/api/materials/admin/parse-drafts/{draft.draft_id}/confirm",
             json={"replace": True}, headers=admin_headers)
         assert again.status_code == 200, again.text
         assert again.json()["replaced"] == 1
@@ -321,24 +344,38 @@ class TestUploadParsePipeline:
 
     def test_discard_marks_draft_and_keeps_questions_empty(self, client, db_session,
                                                            admin_headers):
+        """显式 `auto_parse=0` 上传时不解析；再手工「导题」拿到 pending 草稿，丢弃后题库仍为 0。
+
+        顺带导题只作用于上传口：手动解析端点依旧只落 pending 草稿（见 `/admin/{id}/parse` 文档）。
+        """
         body = _upload_paper(client, admin_headers,
                              "2019年北京市公务员考试《公安专业科目》真题.docx",
-                             _paper_docx()).json()
-        draft_id = body["parse"]["draft_id"]
-        resp = client.delete(f"/api/materials/admin/parse-drafts/{draft_id}",
+                             _paper_docx(), auto_parse=0).json()
+        assert body["parse"] is None                   # auto_parse=0 → 上传不解析
+        mid = body["material_id"]
+        parsed = client.post(f"/api/materials/admin/{mid}/parse", headers=admin_headers)
+        assert parsed.status_code == 200, parsed.text
+        draft = db_session.query(PaperParseDraft).filter(
+            PaperParseDraft.material_id == mid,
+            PaperParseDraft.status == "pending").one()
+        resp = client.delete(f"/api/materials/admin/parse-drafts/{draft.draft_id}",
                              headers=admin_headers)
         assert resp.status_code == 200 and resp.json()["status"] == "discarded"
-        assert client.post(f"/api/materials/admin/parse-drafts/{draft_id}/confirm",
+        assert client.post(f"/api/materials/admin/parse-drafts/{draft.draft_id}/confirm",
                            json={}, headers=admin_headers).status_code == 400
         assert db_session.query(QuestionBank).count() == 0
 
     def test_admin_list_exposes_parse_draft(self, client, admin_headers):
+        """手动「导题」产生的 pending 草稿要能在管理端列表里看到（题数与状态）。"""
         body = _upload_paper(client, admin_headers,
                              "2019年北京市公务员考试《公安专业科目》真题.docx",
-                             _paper_docx()).json()
+                             _paper_docx(), auto_parse=0).json()
+        mid = body["material_id"]
+        assert client.post(f"/api/materials/admin/{mid}/parse",
+                           headers=admin_headers).status_code == 200
         rows = client.get("/api/materials/admin/list?type=paper&page_size=50",
                           headers=admin_headers).json()["items"]
-        row = next(r for r in rows if r["id"] == body["material_id"])
+        row = next(r for r in rows if r["id"] == mid)
         assert row["parse_draft"]["status"] == "pending"
         assert row["parse_draft"]["item_count"] == 5
 

@@ -167,8 +167,10 @@ class TestAnswerEndpoints:
         resp = _upload_answers(client, admin_headers, paper.paper_id,
                                ANSWER_PDF_TEXT.encode())
         draft_id = resp.json()["draft_id"]
+        # 2026-11-28：管理端默认硬门槛（缺题整批不写），本用例专门验证「部分写入」的落库效果，
+        # 因此显式 opt-out；硬门槛本身由 test_apply_default_is_hard_gate 覆盖。
         apply = client.post(f"/api/materials/admin/answers/drafts/{draft_id}/apply",
-                            json={}, headers=admin_headers)
+                            json={"require_full": False}, headers=admin_headers)
         assert apply.status_code == 200, apply.text
         assert apply.json()["filled"] == 4      # 1A / 2B / 3D / 5BC；4 与 6 只有推断建议
 
@@ -187,33 +189,62 @@ class TestAnswerEndpoints:
             PaperQuestionRelation.question_order == 1).one()
         assert "本题考查公安时政" in (q1.answer_analysis or "")
 
+    def test_apply_default_is_hard_gate(self, client, db_session, admin_headers,
+                                        test_subject, test_question_type, test_admin):
+        """2026-11-28 用户口径：**管理端默认硬门槛**——缺 1 题就整批不写。
+
+        没有显式 `require_full=false` 时，缺口命中必须：400 + 答案一条没落库 +
+        草稿仍是 `pending`（可以补完答案再重试），而不是"先写了再报错"。
+        """
+        from app.models.models import PaperAnswerDraft
+
+        paper = _make_paper(db_session, test_subject.subject_id,
+                            test_question_type.type_id, test_admin.user_id, count=3)
+        draft_id = _upload_answers(client, admin_headers, paper.paper_id,
+                                   "1 A\n2 B\n".encode()).json()["draft_id"]   # 缺第 3 题
+        resp = client.post(f"/api/materials/admin/answers/drafts/{draft_id}/apply",
+                           json={}, headers=admin_headers)
+        assert resp.status_code == 400, resp.text
+        detail = resp.json()["detail"]
+        assert "未写入" in detail and "3" in detail
+
+        db_session.expire_all()
+        assert [q.answer or "" for q in db_session.query(QuestionBank)] == ["", "", ""]
+        assert db_session.get(PaperAnswerDraft, draft_id).status == "pending"
+
     def test_apply_keeps_existing_by_default_and_overwrite_flag(
             self, client, db_session, admin_headers, test_subject,
             test_question_type, test_admin):
-        """Q1：已有答案不同 → 默认保留；`overwrite=true` 才改。"""
+        """Q1：已有答案不同 → 默认保留；`overwrite=true` 才改。
+
+        注意别喂「100% 与卷内冲突」的答案：那会先被 H4 防误传卷规则拦掉
+        （`conflict_ratio ≥ 50%` 直接判不符），根本走不到 kept/overwritten。
+        所以造 3 题、只让 1 题冲突（33% → 仅 W1 软提示，放行）。
+        """
         paper = _make_paper(db_session, test_subject.subject_id,
                             test_question_type.type_id, test_admin.user_id,
-                            count=2, with_answers=True)     # 库里已有 A
+                            count=3, with_answers=True)     # 库里已有 A、A、A
         draft_id = _upload_answers(client, admin_headers, paper.paper_id,
-                                   "1 D\n2 C\n".encode()).json()["draft_id"]
+                                   "1 A\n2 C\n3 A\n".encode()).json()["draft_id"]
 
         first = client.post(f"/api/materials/admin/answers/drafts/{draft_id}/apply",
-                            json={}, headers=admin_headers).json()
-        assert first["overwritten"] == 0
-        assert first["kept"] == 2
+                            json={"require_full": False}, headers=admin_headers).json()
+        assert first.get("overwritten") == 0, first
+        assert first["kept"] == 3        # 1/2/3 的答案与库里不同 → 全部保留旧值
         db_session.expire_all()
         assert db_session.query(QuestionBank).filter(
-            QuestionBank.answer == "A").count() == 2
+            QuestionBank.answer == "A").count() == 3
 
-        # 再解析一次 → overwrite
+        # 再解析一次 → overwrite（冲突 1 题 / 3 题 = 33%，仍可写入）
         draft2 = _upload_answers(client, admin_headers, paper.paper_id,
-                                 "1 D\n2 C\n".encode()).json()["draft_id"]
+                                 "1 A\n2 C\n3 A\n".encode()).json()["draft_id"]
         second = client.post(f"/api/materials/admin/answers/drafts/{draft2}/apply",
-                             json={"overwrite": True}, headers=admin_headers).json()
-        assert second["overwritten"] == 2
+                             json={"overwrite": True, "require_full": False},
+                             headers=admin_headers).json()
+        assert second["overwritten"] == 1
         db_session.expire_all()
         got = sorted(r.answer for r in db_session.query(QuestionBank).all())
-        assert got == ["C", "D"]
+        assert got == ["A", "A", "C"]
 
     def test_apply_twice_rejected(self, client, db_session, admin_headers,
                                   test_subject, test_question_type, test_admin):
@@ -246,7 +277,7 @@ class TestAnswerEndpoints:
                           json={"items": items}, headers=admin_headers)
         assert resp.status_code == 200, resp.text
         apply = client.post(f"/api/materials/admin/answers/drafts/{draft_id}/apply",
-                            json={}, headers=admin_headers).json()
+                            json={"require_full": False}, headers=admin_headers).json()
         assert apply["filled"] == 5
         db_session.expire_all()
         got = db_session.query(QuestionBank).join(

@@ -1,0 +1,43 @@
+/*
+ * 历年试卷页（.vtj/vue/student_papers.vue）：左上角的两个返回按钮
+ * 2026-11-27 用户要求 1：增加「返回备考资料」，并把两个返回按钮从右上角挪到左上角。
+ *
+ * 为什么样式写在这里：按钮是脚本注入进 `.page-header` 的，
+ * 而该页的样式是 scoped（会被编译成 `.btn-back[data-v-xxxx]`），
+ * 注入节点没有 data-v 属性 → 页面自带的 .btn-back 样式对它不生效。
+ * 所以这两个按钮的外观统一由本文件提供（与页面原样式保持一致）。
+ */
+
+/* 容器：页面标题上方左侧一行 */
+.student-papers .page-header > .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  flex-wrap: wrap;
+}
+
+/* 与页面原有 .btn-back 一致的次级按钮外观 */
+.student-papers .page-header > .header-actions .btn-back {
+  padding: 8px 18px;
+  background: #f0f0f0;
+  color: #666;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.2;
+  transition: background 0.15s, color 0.15s;
+}
+.student-papers .page-header > .header-actions .btn-back:hover {
+  background: #e4e4e4;
+}
+
+/* 「返回备考资料」用主题深蓝做主按钮，和「返回题库」区分开 */
+.student-papers .page-header > .header-actions .btn-back--materials {
+  background: #1a3c6d !important;
+  color: #fff !important;
+}
+.student-papers .page-header > .header-actions .btn-back--materials:hover {
+  background: #2a4f80 !important;
+}

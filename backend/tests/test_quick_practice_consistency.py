@@ -110,9 +110,17 @@ def test_by_sub_category_empty_returns_message(
     }
 
 
-def test_without_by_sub_category_keeps_knowledge_relation_path(
+def test_point_query_uses_primary_point_only(
     client, db_session, auth_headers, test_user, test_question_type
 ):
+    """P1-8 对齐后的口径（2026-11-29 合并后实测）：
+
+    按考点直练**只看** `question_bank.point_id`（唯一主考点），不再回退
+    `question_knowledge` 关系表 —— 旧实现走关系表反查与 sub-categories 的计数口径
+    不一致，会出现「列表显示 706 题、点进去 0 题」的错位（见 quick_practice.py
+    第 566–571 行的注释）。因此：只挂关系表、没写主考点的题不进考点练习；
+    把主考点补上之后即可练。
+    """
     point = KnowledgePoint(
         point_name="逻辑判断",
         subject_id=1,
@@ -135,12 +143,25 @@ def test_without_by_sub_category_keeps_knowledge_relation_path(
     ))
     db_session.commit()
 
+    # 只有关系表、没有主考点 → 考点直练取不到（这是设计，不是缺陷）
     response = client.get(
         f"/api/quick-practice/questions?knowledge_point_ids={point.point_id}&limit=10",
         headers=auth_headers,
     )
     assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["total"] == 0
+    assert data["items"] == []
+    assert data["message"] == "该考点下暂无题目"
 
+    # 补上主考点（point_id）后即可练，且返回客观题标记正确
+    question.point_id = point.point_id
+    db_session.commit()
+    response = client.get(
+        f"/api/quick-practice/questions?knowledge_point_ids={point.point_id}&limit=10",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200, response.text
     data = response.json()
     assert data["total"] == 1
     assert len(data["items"]) == 1

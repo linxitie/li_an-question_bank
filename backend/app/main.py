@@ -1293,26 +1293,8 @@ async def get_system_metrics_endpoint():
     return get_system_metrics()
 
 # ==================== 前端生产版本托管（SPA） ====================
-import os.path as _ospath
-_dist = _ospath.join(_ospath.dirname(_ospath.dirname(_ospath.dirname(_ospath.abspath(__file__)))), 'dist')
-if _ospath.exists(_dist):
-    # 托管 JS/CSS 等静态资源
-    _assets = _ospath.join(_dist, 'assets')
-    if _ospath.exists(_assets):
-        app.mount("/assets", StaticFiles(directory=_assets), name="spa_assets")
-
-    # SPA fallback：非 API 路径返回 index.html
-    from fastapi.responses import FileResponse as _FileResponse, JSONResponse as _JSONResponse
-    @app.get("/{full_path:path}")
-    async def spa_fallback(full_path: str):
-        """所有非 API 路径返回前端 index.html，由 Vue Router 接管路由。
-        /api/* 路径返回 404 JSON，避免前端解析 HTML 出错。"""
-        if full_path.startswith("api/"):
-            return _JSONResponse(status_code=404, content={"detail": "Not Found"})
-        file_path = _ospath.join(_dist, full_path)
-        if full_path and _ospath.isfile(file_path):
-            return _FileResponse(file_path)
-        return _FileResponse(_ospath.join(_dist, 'index.html'))
+# 说明：SPA 兜底 `/{full_path:path}` 必须注册在**所有路由之后**（见文件末尾），
+# 否则会先匹配 `/metrics/*` 之类的系统端点。
 
 @app.get("/metrics/endpoints", tags=["系统"])
 async def get_endpoint_metrics(
@@ -1362,8 +1344,85 @@ async def metrics_middleware(request: Request, call_next):
         response = await call_next(request)
         return response
 
+
+@app.middleware("http")
+async def student_upload_readonly_guard(request: Request, call_next):
+    """学生自己上传的试卷：管理端只读（用户口径，2026-11-28）。
+
+    要求原文：「要求管理员端不能设置学生自己上传的试卷的开始/结束时间，并且不能更改
+    任何信息，六个功能中只保留预览功能，即管理员端只能看到有学生上传了试卷并看内容，
+    不能进行其他任何操作。」
+
+    为什么放中间件：管理端能改一份卷的入口有 8+ 个（导题、补答案、改信息、考试开关、
+    考试定时、上架下架、删原件、删资料，另有解析草稿/答案草稿/上传答案三个间接入口），
+    逐个端点加守卫容易漏一个就破功。这里统一按路径拦写操作，GET（预览/列表）永远放行。
+    批量接口（`/admin/batch*`）在各自处理器里逐条过滤（见 materials.py）。
+    """
+    try:
+        # 快路径：只有"管理端改资料"的写请求才需要建会话查库
+        if (request.method.upper() in ("POST", "PUT", "PATCH", "DELETE")
+                and request.url.path.startswith("/api/materials/admin/")):
+            from .services.material_permissions import guard_path
+            from .core.database import SessionLocal
+
+            _db = SessionLocal()
+            try:
+                reason = guard_path(_db, request.method, request.url.path)
+            finally:
+                _db.close()
+        else:
+            reason = None
+    except Exception:          # 守卫本身出错不能把正常请求打死
+        reason = None
+    if reason:
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(status_code=403, content={
+            "success": False, "detail": reason,
+            "error": {"code": "FORBIDDEN", "message": reason, "details": {}},
+        })
+    return await call_next(request)
+
 def create_app() -> FastAPI:
     return app
+
+
+# ==================== 前端生产版本托管（SPA） ====================
+# 2026-11-29（合并后修）：这段必须放在**所有路由之后**注册。
+# 原来它写在 `/metrics/*` 之前，导致 SPA 的 `/{full_path:path}` 兜底先匹配，
+# 构建过前端后 `GET /metrics/endpoints` 会返回 index.html 而不是 JSON
+# （tests/test_api.py 里那条 strict xfail 记的就是这个真实缺陷）。
+import os.path as _ospath
+
+_dist = _ospath.join(
+    _ospath.dirname(_ospath.dirname(_ospath.dirname(_ospath.abspath(__file__)))), 'dist')
+if _ospath.exists(_dist):
+    # 托管 JS/CSS 等静态资源
+    _assets = _ospath.join(_dist, 'assets')
+    if _ospath.exists(_assets):
+        app.mount("/assets", StaticFiles(directory=_assets), name="spa_assets")
+
+    from fastapi.responses import FileResponse as _FileResponse, JSONResponse as _JSONResponse
+    _index_html = _ospath.join(_dist, 'index.html')
+
+    @app.get("/{full_path:path}")
+    async def spa_fallback(full_path: str):
+        """所有非 API 路径返回前端 index.html，由 Vue Router 接管路由。
+        /api/* 路径返回 404 JSON，避免前端解析 HTML 出错。"""
+        if full_path.startswith("api/"):
+            return _JSONResponse(status_code=404, content={"detail": "Not Found"})
+        # dist 目录在、index.html 缺失时 FileResponse 会抛 FileNotFoundError 变 500
+        # （本地"只跑后端没 build 前端"必然踩到）→ 明确回 404 + 提示。
+        if not _ospath.isfile(_index_html):
+            return _JSONResponse(
+                status_code=404,
+                content={"detail": "前端未构建：dist/index.html 不存在（先执行 npm run build）"},
+            )
+        file_path = _ospath.join(_dist, full_path)
+        if full_path and _ospath.isfile(file_path):
+            return _FileResponse(file_path)
+        return _FileResponse(_index_html)
+
 
 if __name__ == "__main__":
     import uvicorn

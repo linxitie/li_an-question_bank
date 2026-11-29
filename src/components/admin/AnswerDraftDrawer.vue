@@ -30,6 +30,9 @@
           >
             <b>把答案文件拖进来，或点这里选文件</b>
             <span>支持 PDF / docx / xlsx / 纯文本（一行一题：`1 A`）；也可以传空模板只补解析</span>
+            <!-- 2026-11-28 用户要求：上传提醒 —— Word 秒出，扫描版 PDF 要逐页 OCR
+                 2026-11-29：数值改为**实测**（隔离实例真实上传 20 页扫描件 → 草稿就绪 20.6s / 22.6s） -->
+            <span class="ad-tip">💡 优先用 <b>Word（.docx）</b>：几秒出结果；扫描版 PDF 要逐页 OCR，20 页约 20–30 秒</span>
             <input
               ref="fileInput"
               class="ad-file"
@@ -181,7 +184,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void;
-  (e: 'applied', payload: { paperId: number; filled: number }): void;
+  (e: 'applied', payload: { paperId: number; filled: number; missing?: number }): void;
 }>();
 
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -250,6 +253,12 @@ async function loadExisting(): Promise<void> {
   try {
     const data = await fetchLatestAnswerDraft(props.paperId);
     if (!data?.exists) return;
+    // A4（2026-11-24）：上一次被"传错卷"拦下的草稿，打开抽屉时也要把原因亮出来，
+    // 否则关掉抽屉再打开就"看起来什么都没发生过"，管理员会反复传同一份错答案。
+    if (data.status === 'failed' && /不符/.test(data.message || '')) {
+      error.value = data.message || '答案与试卷不符';
+      return;
+    }
     // P4：parsing 也要续上——扫描件 OCR 期间关掉抽屉再打开，应该还能看到进度
     if (data.status !== 'pending' && data.status !== 'parsing') return;
     setDraft(data);
@@ -410,13 +419,21 @@ async function apply(): Promise<void> {
   try {
     await saveAnswerDraftItems(draft.value.draft_id, items.value);
     const result = await applyAnswerDraft(draft.value.draft_id, { overwrite: overwrite.value });
-    ElMessage.success(
-      `已写入 ${result.filled} 题`
-      + (result.overwritten ? `、覆盖 ${result.overwritten} 题` : '')
-      + (result.analysis_only ? `、仅补解析 ${result.analysis_only} 题` : '')
-      + (result.kept ? `、保留原有 ${result.kept} 题` : '')
-    );
-    emit('applied', { paperId: draft.value.paper_id, filled: result.filled });
+    // D87：60%~99% 覆盖率能写入成功，但卷里还有题没答案时学生照样开不了考，必须显式提醒
+    const missing = Number(result.missing || 0);
+    if (missing > 0) {
+      ElMessage.warning(
+        result.note || `已写入 ${result.filled} 题，但这套卷还有 ${missing} 题没答案，学生暂时开不了考`
+      );
+    } else {
+      ElMessage.success(
+        `已写入 ${result.filled} 题`
+        + (result.overwritten ? `、覆盖 ${result.overwritten} 题` : '')
+        + (result.analysis_only ? `、仅补解析 ${result.analysis_only} 题` : '')
+        + (result.kept ? `、保留原有 ${result.kept} 题` : '')
+      );
+    }
+    emit('applied', { paperId: draft.value.paper_id, filled: result.filled, missing });
     draft.value = null;
     items.value = [];
   } catch (e) {
@@ -546,6 +563,17 @@ function close(): void {
 }
 .ad-drop b { font-size: 13.5px; color: var(--adm-primary, #4054e0); }
 .ad-drop.is-over { background: #eef3ff; border-color: var(--adm-primary, #4054e0); }
+/* 2026-11-28：上传提醒（Word 优先，扫描版 PDF 慢） */
+.ad-drop .ad-tip {
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fff7e8;
+  color: #b4620a;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.ad-drop .ad-tip b { font-size: 11.5px; color: #b4620a; }
 .ad-file { display: none; }
 .ad-hint { margin: 10px 0 0; font-size: 11.5px; color: var(--adm-text-sub); }
 .ad-error { margin: 10px 0 0; font-size: 12px; color: var(--adm-danger, #d9463b); }

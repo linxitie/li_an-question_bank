@@ -129,6 +129,33 @@ def _atomic_write(target: Path, src: Path) -> None:
     os.replace(tmp, target)
 
 
+def ensure_blob(data: bytes, file_name: str) -> tuple[str, str, int]:
+    """**只把字节落到内容寻址存储，不建库行**，返回 `(sha256, 相对路径, 字节数)`。
+
+    D85（2026-11-26）用途：解析建卷时资料还没建出来（`material_id` 未知），
+    但"确认建卷后要能预览原件"，所以解析阶段先把题本落盘、把相对路径记在
+    `material_parse_job.stored_path` 上；`/confirm` 建完资料再用
+    `save_from_path()`/`_upsert_row()` 挂成 `primary` 原件。
+    """
+    ext = _ext_of(file_name)
+    if ext not in ALLOWED_EXT_MIME:
+        raise ValueError("仅支持 docx/doc/xlsx/xls/pdf 原件")
+    if not data:
+        raise ValueError("空文件不能留档")
+    check_size(ext, len(data))
+
+    sha = sha256_of_bytes(data)
+    rel = storage_rel_path(sha, ext)
+    target = files_root() / rel
+    if not target.is_file():
+        files_root().mkdir(parents=True, exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + ".part")
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+    return sha, rel, len(data)
+
+
 def save_bytes(db: Session, material_id: int, data: bytes, file_name: str,
                role: str = "primary", source: str = "upload",
                uploader_id: Optional[int] = None) -> MaterialFile:

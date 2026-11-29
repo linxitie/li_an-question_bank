@@ -74,6 +74,16 @@ export interface LibraryMaterial {
   /** L2：讲义大纲（列表直接给，用于「N 章 · M 字」那行） */
   chapter_count?: number | null;
   word_count?: number | null;
+  /** 2026-11-25 专属资料库 */
+  visibility?: 'public' | 'private';
+  owner_id?: number | null;
+  /** D36：老师分享给「我」的试卷 → 可直接进考试（scope=shared 才有值） */
+  exam_paper_id?: number | null;
+  exam_open?: number;
+  exam_open_at?: string | null;
+  exam_close_at?: string | null;
+  publish_start_at?: string | null;
+  publish_end_at?: string | null;
 }
 
 /** 详情条目（在列表条目基础上多出正文与视频地址） */
@@ -81,6 +91,23 @@ export interface LibraryMaterialDetail extends LibraryMaterial {
   content: string;
   card_back: string;
   video_url: string;
+  /**
+   * 正文 HTML（2026-11-24，P1-A）：**服务端已 sanitize**，学生端在线查看用这个，
+   * 别再拿 `content` 直接 v-html。卡片类为 null。
+   */
+  content_html?: string | null;
+  /**
+   * 资料级元信息（2026-11-24，P1-A）：字数/章节/页数。
+   * 页数取 `doc_meta.pages`（pdf 真实页数 / docx LibreOffice 排版页数），取不到为 null。
+   */
+  doc?: {
+    word_count: number | null;
+    word_count_label: string;
+    chapter_count: number;
+    chapters: Array<{ level: number; title: string }>;
+    pages?: number | null;
+    pages_source?: string | null;
+  } | null;
   /** L2：原件清单（含 download_url），讲义/试卷抽屉的"下载原件"用 */
   files?: MaterialFileItem[];
   /** L2：讲义大纲快照（字数/章节数/章节列表），没抽到大纲时为 null */
@@ -97,6 +124,10 @@ export interface LibraryListQuery {
   type?: LibraryMaterialType;
   page?: number;
   pageSize?: number;
+  /** 检索词（2026-11-25）：标题 / 卡片正背面 / 分类，空格分词按 AND */
+  keyword?: string;
+  /** 2026-11-25 专属资料库：all(默认)/public/mine(我的私有)/shared(老师发布的) */
+  scope?: 'all' | 'public' | 'mine' | 'shared';
 }
 
 export interface LibraryListResult {
@@ -125,6 +156,8 @@ interface LibraryRequestConfig {
   method: 'GET' | 'POST';
   params?: Record<string, unknown>;
   data?: Record<string, unknown>;
+  /** 2026-11-24：慢接口（docx 解析可能要几秒）单独放宽超时；不传走 axios 默认 */
+  timeout?: number;
 }
 
 async function request<T>(config: LibraryRequestConfig): Promise<T> {
@@ -142,6 +175,8 @@ export function fetchLibraryList(
     params: {
       subject: query.subject,
       type: query.type || undefined,
+      keyword: query.keyword?.trim() || undefined,
+      scope: query.scope && query.scope !== 'all' ? query.scope : undefined,
       page: query.page ?? 1,
       page_size: query.pageSize ?? 20
     }
@@ -257,6 +292,18 @@ export interface MaterialFileItem {
   source: string;
   download_url: string;
   uploaded_at: string | null;
+  /**
+   * 可预览形态（2026-11-24，P1-b）：`docx` / `pdf` / `image` / `other`。
+   * 老接口没有这个字段，取值一律走 `materialPreviewKind()` 兜底。
+   */
+  preview_kind?: string;
+}
+
+/** 试卷题型分布的一行（2026-11-24，P1-b）：单选题 70 题共 70 分 */
+export interface MaterialPaperTypeRow {
+  type_label: string;
+  count: number;
+  score: number;
 }
 
 /**
@@ -288,6 +335,11 @@ export interface MaterialPaperMeta {
   exam?: LibraryExamState | null;
   /** P2：不能考时的一句话（后端已翻成人话；能考时为空串） */
   exam_hint?: string;
+  /**
+   * 题型分布（2026-11-24，P1-b）：按题型聚合的题量与分值，如
+   * `[{ type_label: '单选题', count: 70, score: 70 }]`。无关联卷/非试卷时为空数组。
+   */
+  type_breakdown?: MaterialPaperTypeRow[];
 }
 
 /**
@@ -431,7 +483,18 @@ export interface MaterialPreview {
   /** 讲义章节树（C1）；非讲义或未抽到大纲时为 [] */
   chapters: MaterialChapter[];
   /** 讲义规模（C1）：字数/章节数；非讲义时 word_count 为 null */
-  doc?: { word_count: number | null; word_count_label: string; chapter_count: number };
+  doc?: {
+    word_count: number | null;
+    word_count_label: string;
+    chapter_count: number;
+    /**
+     * 准确页数（2026-11-24，P1-b）：pdf 为文件真实页数、docx 为 LibreOffice 排版页数；
+     * 取不到为 null（前端显示「页数未记录」，**不估算**——Q7）。
+     */
+    pages?: number | null;
+    /** `pdf` / `libreoffice` / `word_meta`（最后一档已证伪，仅老数据可能出现） */
+    pages_source?: string | null;
+  };
   /** 原件清单（B1）：主文件在前、附件在后 */
   files: MaterialFileItem[];
   /** 试卷元数据（C2/C4）；非试卷类为 null */
@@ -543,6 +606,156 @@ export async function downloadMaterialFile(file: MaterialFileItem): Promise<void
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+}
+
+// ==================== 原件"系统内查看"（P1-a，2026-11-24）====================
+//
+// 需求：讲义/试卷的正文为空时，点预览要能**直接看原件**，且不能把 pdf/docx 甩给浏览器
+// 原生阅读器（用户裁定 Q8/Q9：一律系统内查看）。所以后端准备了三条只给"内容"的接口：
+//   · `/files/{id}/docx`        → docx 转好的 HTML（复用导入链路解析器 + 消毒）
+//   · `/files/{id}/pdf/page/{n}` → 单页 PNG（服务端 fitz 渲染）
+//   · 图片类 → 复用 `/download` 的鉴权取流
+// 这三条都要 token，`<img src>` 带不了自定义头，所以统一"先取 blob → ObjectURL"。
+
+/** 原件可预览形态；与后端 `doc_preview.preview_kind()` 同口径 */
+export type MaterialPreviewKind = 'docx' | 'pdf' | 'image' | 'other';
+
+/**
+ * 判定一份原件怎么预览。
+ *
+ * 优先用后端回显的 `preview_kind`（单一事实来源），老接口没有该字段时按扩展名兜底，
+ * 保证"后端加字段前/后"都不会崩。
+ */
+export function materialPreviewKind(f: MaterialFileItem): MaterialPreviewKind {
+  const k = (f.preview_kind || '').toLowerCase();
+  if (k === 'docx' || k === 'pdf' || k === 'image') return k;
+  const ext = (f.file_ext || '').toLowerCase().replace(/^\./, '');
+  if (ext === 'docx') return 'docx';
+  if (ext === 'pdf') return 'pdf';
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return 'image';
+  return 'other';
+}
+
+/** docx → HTML 的返回体（后端 `/files/{id}/docx`） */
+export interface MaterialDocPayload {
+  html: string;
+  word_count: number | null;
+  chapters: MaterialChapter[];
+  /** 2026-11-24 起恒为 null：docx 页数改由资料级 `doc.pages` 给（LibreOffice 真实排版） */
+  pages: number | null;
+  pages_source: string | null;
+}
+
+/** 取 docx 正文 HTML（服务端已 sanitize；不要在调用方再拼 HTML） */
+export function fetchMaterialDocxHtml(fileId: number): Promise<MaterialDocPayload> {
+  return request<MaterialDocPayload>({
+    url: `/api/materials/files/${fileId}/docx`,
+    method: 'GET',
+    timeout: 60000
+  });
+}
+
+/** PDF 单页图地址（要带 token，用 `fetchAuthedDataUrl()` 取；别直接用 `<img src>`） */
+export function materialPdfPageUrl(fileId: number, pageNo: number): string {
+  return `/api/materials/files/${fileId}/pdf/page/${pageNo}`;
+}
+
+/**
+ * 带鉴权把受保护资源取成 ObjectURL（下载等非渲染场景用）。
+ *
+ * 调用方负责在换页/关闭时 `URL.revokeObjectURL()`，否则每翻一页泄一个 blob。
+ * 出错时把服务端 JSON 里的 `detail` 原样抛出——最常见是 422「该 PDF 无法渲染」。
+ */
+export async function fetchAuthedObjectUrl(url: string, signal?: AbortSignal): Promise<string> {
+  const blob = await fetchAuthedBlob(url, signal);
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * 带鉴权取 `data:` URL（**渲染到 `<img>` 必须用这个**）。
+ *
+ * 为什么不用 blob URL：`index.html` 的 CSP 是 `img-src 'self' data:`，
+ * **不包含 blob:** —— 用 `blob:` 会被 CSP 拦掉，页面上表现为一个裂图（实测见
+ * `_run/shots/` 的验收记录）。改成 base64 的 data URL 既能过 CSP，也不用管撤销。
+ * 代价是体积涨约 1/3（一页 PNG 300KB → 400KB 字符串），单页渲染可以接受。
+ */
+export async function fetchAuthedDataUrl(url: string, signal?: AbortSignal): Promise<string> {
+  const blob = await fetchAuthedBlob(url, signal);
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取原件内容失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function fetchAuthedBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(url, {
+    headers: await authHeadersForDownload(),
+    cache: 'no-store',
+    signal
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      detail = body?.error?.message || body?.detail || detail;
+    } catch {
+      /* 非 JSON 错误体，保留状态码 */
+    }
+    throw new Error(detail);
+  }
+  return res.blob();
+}
+
+// ==================== 上传前临时预览（P1-d/P1-e，2026-11-24）====================
+//
+// 为什么不能用 `/files/{id}/docx`：文件还没入库，没有 file_id。
+// 后端为此开了 `POST /api/materials/admin/preview/tmp`：收 multipart，落临时目录，
+// 当场解析返回，**不写任何表**，1 小时后自动清理。
+
+/** 上传前临时预览的返回体（与正式预览契约同形，便于复用同一个渲染器） */
+export interface MaterialTmpPreview {
+  token: string;
+  file_name: string;
+  ext: string;
+  /** 字节 */
+  size: number;
+  /** `docx` / `pdf` */
+  kind: string;
+  pages: number | null;
+  pages_source: string | null;
+  page_count?: number | null;
+  page_url?: string;
+  /** 带 `{page_no}` 占位符的页图地址模板 */
+  page_url_tpl?: string;
+  expires_in?: number;
+  /** docx 才有 */
+  html?: string;
+  word_count?: number | null;
+  chapters?: MaterialChapter[];
+  /** 解析不了时后端给的人话（此时不该报错，只是没得看） */
+  notice?: string;
+}
+
+/** 上传前预览一个本地文件（docx/pdf，≤10MB） */
+export async function previewMaterialFileTmp(file: File): Promise<MaterialTmpPreview> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  const res = await libraryClient.request<MaterialTmpPreview>({
+    url: '/api/materials/admin/preview/tmp',
+    method: 'POST',
+    baseURL: '',
+    data: form,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000
+  });
+  return res.data;
+}
+
+/** 临时预览的 PDF 第 n 页地址（要带 token，用 `fetchAuthedDataUrl()` 取） */
+export function materialTmpPageUrl(token: string, pageNo: number): string {
+  return `/api/materials/admin/preview/tmp/${token}/pdf/page/${pageNo}`;
 }
 
 /**
@@ -677,6 +890,12 @@ export interface MaterialChapter {
   paper_code?: string | null;
   /** D10：没有编号时后端给的建议编号，供「建卷」弹窗预填（如 MAT-20261115-139） */
   paper_code_suggest?: string | null;
+  /**
+   * 2026-11-28 用户口径：是不是**学生自己上传**的资料。
+   * true → 管理端只保留「预览」：不渲染导题/补答案/改信息/上下架/删除/考试时间，
+   * 后端同样返回 403（列表字段 + 路由中间件双重保障）。
+   */
+  student_uploaded?: boolean;
 }
 
 /**
@@ -1171,6 +1390,9 @@ export interface AnswerApplyResult {
   skipped: number;
   analysis_only: number;
   kept_numbers: number[];
+  /** D87：写入后卷里仍有多少题没答案（>0 时学生仍开不了考），后端同时附 note 说明 */
+  missing?: number;
+  note?: string;
 }
 
 /** 写入答案（只动 answer / answer_analysis；不重算历史成绩） */
@@ -1195,4 +1417,191 @@ export async function discardAnswerDraft(draftId: number): Promise<{ ok: boolean
     baseURL: ''
   });
   return res.data;
+}
+
+
+/* ============================================================================
+ * 专属资料库（2026-11-25）
+ *   · uploadPrivateMaterial  学生/老师上传自己的私有资料（文章/讲义/试卷）
+ *   · publishMaterial        老师发布给自己的学生（全体/班级/指定学生）
+ *   · revokePublish / fetchMyPublishes
+ *   · fetchTeacherStudents   发布时选人用
+ * ========================================================================== */
+
+export interface PrivateUploadResult {
+  ok: boolean;
+  material_id: number;
+  title: string;
+  type: LibraryMaterialType;
+  visibility: string;
+  note?: string;
+  file?: { file_id: number; file_name: string; size_label?: string };
+  /** 试卷用途=exam 时的建卷结果；dropped = 因缺答案没收录的题数 */
+  paper?: {
+    paper_id?: number | null;
+    paper_code?: string | null;
+    question_count?: number;
+    parsed_total?: number;
+    dropped?: number;
+    error?: string;
+  } | null;
+}
+
+/** 上传一份私有资料：后端落到 `visibility=private`，只有自己能看到 */
+export async function uploadPrivateMaterial(params: {
+  file: File;
+  subject: LibrarySubject;
+  type: 'article' | 'lecture' | 'paper';
+  title?: string;
+  category?: string;
+  /** D34：试卷用途 —— exam=考试试卷（建卷可真考）/ material=资料试卷（只留档） */
+  paperKind?: 'exam' | 'material';
+  /** 需求2：考试试卷必须上传答案文件（docx/pdf），后端解析后直接建卷 */
+  answerFile?: File;
+}): Promise<PrivateUploadResult> {
+  const form = new FormData();
+  form.append('file', params.file, params.file.name);
+  form.append('subject', params.subject);
+  form.append('type', params.type);
+  if (params.title) form.append('title', params.title);
+  if (params.category) form.append('category', params.category);
+  if (params.paperKind) form.append('paper_kind', params.paperKind);
+  if (params.answerFile) form.append('answer_file', params.answerFile, params.answerFile.name);
+  const res = await libraryClient.request<PrivateUploadResult>({
+    url: '/api/materials/my/files',
+    method: 'POST',
+    // libraryClient 默认 baseURL=/api/v1，这里 URL 已含 /api/... → 必须清空，否则会拼成 /api/v1/api/...
+    baseURL: '',
+    data: form,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 180000
+  });
+  return res.data;
+}
+
+export interface MaterialPublishResult {
+  ok: boolean;
+  publish_id: number;
+  target_type: 'all' | 'class' | 'user';
+  target_id: number | null;
+}
+
+/** 老师发布资料：targetType=all 时 targetId 可空 */
+export function publishMaterial(params: {
+  materialId: number;
+  targetType: 'all' | 'class' | 'user';
+  targetId?: number | null;
+  note?: string;
+  /** D35：发布时设置开考/结束时间（写进可作答卷，覆盖上传时设置的窗口） */
+  startAt?: string;
+  endAt?: string;
+}): Promise<MaterialPublishResult> {
+  const form = new FormData();
+  form.append('target_type', params.targetType);
+  if (params.targetId != null) form.append('target_id', String(params.targetId));
+  if (params.note) form.append('note', params.note);
+  if (params.startAt) form.append('start_at', params.startAt);
+  if (params.endAt) form.append('end_at', params.endAt);
+  return libraryClient
+    .request<MaterialPublishResult>({
+      url: `/api/materials/${params.materialId}/publish`,
+      method: 'POST',
+      baseURL: '',
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    .then((r) => r.data);
+}
+
+export function revokePublish(publishId: number): Promise<void> {
+  return libraryClient
+    .request({ url: `/api/materials/publish/${publishId}`, method: 'DELETE', baseURL: '' })
+    .then(() => undefined);
+}
+
+export interface MyPublishItem {
+  publish_id: number;
+  material_id: number;
+  title: string;
+  type: LibraryMaterialType;
+  target_type: 'all' | 'class' | 'user';
+  target_id: number | null;
+  note: string | null;
+  created_at: string | null;
+  revoked: boolean;
+}
+
+export function fetchMyPublishes(): Promise<{ items: MyPublishItem[]; total: number }> {
+  return libraryClient
+    .request<{ items: MyPublishItem[]; total: number }>({ url: '/api/materials/my/publishes', method: 'GET', baseURL: '' })
+    .then((r) => r.data);
+}
+
+export interface TeacherStudentItem {
+  user_id: number;
+  username: string;
+  user_no: string | null;
+  nickname: string | null;
+  class_name: string | null;
+}
+
+/** 老师发布时选人：支持 keyword / classId 过滤 */
+export function fetchTeacherStudents(params?: {
+  keyword?: string;
+  classId?: number;
+  pageSize?: number;
+}): Promise<{ total: number; items: TeacherStudentItem[] }> {
+  return libraryClient
+    .request<{ total: number; items: TeacherStudentItem[] }>({
+      url: '/api/teacher/students',
+      method: 'GET',
+      baseURL: '',
+      params: {
+        keyword: params?.keyword || undefined,
+        class_id: params?.classId ?? undefined,
+        page_size: params?.pageSize ?? 200
+      }
+    })
+    .then((r) => r.data);
+}
+
+
+/** 学生/老师：把卡片 xlsx 直接提交到「我的专属资料」（后端 /my/upload） */
+export function uploadMyCardsXlsx(
+  file: File,
+  subject: LibrarySubject
+): Promise<{ created: number; skipped?: Array<{ row: number; reason: string }>; warnings?: Array<Record<string, unknown>> }> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  return libraryClient
+    .request({
+      url: '/api/materials/my/upload',
+      method: 'POST',
+      baseURL: '',
+      params: { subject },
+      data: form,
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000
+    })
+    .then((r) => r.data);
+}
+
+
+export interface TeacherClassItem {
+  class_id: number;
+  class_name: string;
+  student_count: number;
+  avg_score?: number;
+  create_time?: string | null;
+}
+
+/** 老师的班级列表（发布资料时选班） */
+export function fetchTeacherClasses(): Promise<{ total: number; items: TeacherClassItem[] }> {
+  return libraryClient
+    .request<{ total: number; items: TeacherClassItem[] }>({
+      url: '/api/teacher/classes',
+      method: 'GET',
+      baseURL: ''
+    })
+    .then((r) => r.data);
 }

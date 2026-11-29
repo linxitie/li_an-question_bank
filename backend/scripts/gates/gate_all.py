@@ -91,6 +91,28 @@ def main():
             for line in r.stdout.strip().split('\n')[-3:]:
                 print(f'       {line}')
 
+    # E2E（2026-11-27，T98）：默认**不跑**——它是 Playwright 真跑界面并写库，8–12 分钟。
+    # 只有显式 `--with-e2e` 才追加一层，避免 `--quick`/CI 被拖慢十几倍。
+    # 单独一层而不是塞进 L0–L7：L0–L7 是静态/契约门禁（秒级、不写库），混在一起会让
+    # "门禁挂了"分不清是契约问题还是界面问题。
+    if '--with-e2e' in sys.argv and not layer_filter:
+        t0 = time.time()
+        r = subprocess.run(
+            [sys.executable, os.path.join(BACKEND_ROOT, 'scripts', 'gates', 'gate_e2e.py')],
+            capture_output=True, text=True, encoding='utf-8', errors='replace',
+            cwd=BACKEND_ROOT, env=child_env,
+        )
+        elapsed = time.time() - t0
+        status = 'PASS' if r.returncode == 0 else 'FAIL'
+        results.append({'layer': 'E2E', 'status': status, 'elapsed_s': round(elapsed, 1)})
+        print(f'  {status}  E2E  ({elapsed:.1f}s)')
+        if r.stdout:
+            tail = [ln for ln in r.stdout.strip().split('\n') if ln.strip()]
+            for line in tail[-(4 if r.returncode == 0 else 12):]:
+                print(f'       {line}')
+    elif '--with-e2e' in sys.argv and layer_filter:
+        print('  SKIP  E2E  (--layer 只跑单层，E2E 需单独执行)')
+
     # --deploy：部署一致性（v9 M5）。不进默认门禁——开发态后端常常故意跑旧进程做对比，
     # 只有发版/合并前才要求「HEAD = 后端 revision = 前端构建戳」。
     if deploy:

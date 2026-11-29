@@ -45,6 +45,7 @@ export default defineComponent({
       { label: '题目管理', path: '/teacher/questions' },
       { label: '试卷管理', path: '/teacher/papers' },
       { label: '成绩管理', path: '/teacher/scores' },
+      { label: '我的资料', path: '/teacher/materials' },
     ];
 
     const currentPath = computed(() => route.path);

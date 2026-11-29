@@ -296,6 +296,31 @@ def init_scheduler():
         replace_existing=True,
     )
 
+    # 每日 03:00（北京时间）清回收站里超过 7 天的资料（D81，2026-11-26）。
+    # 之前只有"懒清理"——用户打开回收站时才顺带清，不进回收站就永远不清，
+    # 与"删除后保留 7 天、到期自动清理"的口径不符。
+    def _material_recycle_purge():
+        from ..api.v1.library.materials import _purge_expired_recycle_all
+        from ..core.database import SessionLocal
+
+        db = SessionLocal()
+        try:
+            n = _purge_expired_recycle_all(db)
+            logger.info(f"回收站到期清理完成：删除 {n} 条")
+        except Exception as exc:  # noqa: BLE001 - 定时任务失败不影响主流程
+            db.rollback()
+            logger.warning(f"回收站到期清理失败: {exc}")
+        finally:
+            db.close()
+
+    scheduler.add_job(
+        _material_recycle_purge,
+        trigger=CronTrigger(hour=3, minute=0, timezone=CST),
+        id="material_recycle_purge",
+        name="回收站到期清理（保留 7 天）",
+        replace_existing=True,
+    )
+
     # 每日 03:10（北京时间）金币到期清零（2026-11-04 M1）
     # 金币有效期 12 个月滚动清零：把 expire_at 已过的批次剩余额度扣掉并写 EXPIRE 流水。
     def _expire_coins():

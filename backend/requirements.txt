@@ -92,3 +92,12 @@ bleach
 Pillow
 jieba==0.42.1  # P3b 论坛数据看板：帖子关键词分词（中文分词，无外网依赖）
 PyYAML>=6.0
+
+# T107（2026-11-27）扫描件 OCR：图片型 PDF 答案/题本离线识别
+#   实测：rapidocr-onnxruntime 1.2.3 + onnxruntime 1.32 有 cp314 轮子、模型随包不联网、
+#   中文准确、DPI150 下 5–6 s/页。pymupdf 负责把 PDF 逐页渲染成位图（已在用）。
+rapidocr-onnxruntime>=1.2.3
+# B 方案（2026-11-28 生产已切）：rapidocr 3.x + PP-OCRv6 tiny，20 页扫描件 137s → 40s（3.4×）。
+#   `rapidocr_worker.py` 的 V3Engine 走这个包；缺包时 make_engine() 自动回退到上面的 legacy 引擎
+#   （功能不坏但慢 3 倍），所以必须声明成依赖，否则新机器会静默降级。
+rapidocr>=3.10.0

@@ -778,7 +778,11 @@ def check_document_store() -> None:
 
     emit_refs = 0
     for rel_path in (
-        'app/api/v1/catalog/papers.py',
+        # 2026-11-27：试卷「更新/发布」实际生效的是 paper_generation.py
+        # （main.py 先 include 它；papers.py 里同名处理器被遮蔽，已在 D83 去重中删除）。
+        # 门禁必须查**活的**那一个 —— 之前查的是 papers.py，而它的 emit 在死代码里，
+        # 于是 L7-19 长期假通过、真正生效的发布路径一次都没发过文档快照。
+        'app/api/v1/catalog/paper_generation.py',
         'app/api/v1/catalog/question_import.py',
         'app/api/v1/library/materials.py',
         'app/api/v1/community/forum.py',

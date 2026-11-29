@@ -207,6 +207,13 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['student', 'teacher', 'admin'] }
   },
   {
+    // T64（2026-11-26）：学生「考试情况」看板（手写页，接 /api/exams/my-report）
+    path: '/student/exam-report',
+    name: 'StudentExamReport',
+    component: () => import('@/views/student/pc/exam_report.vue'),
+    meta: { roles: ['student', 'teacher', 'admin'], title: '考试情况' }
+  },
+  {
     // M3.5（2026-11-05）：我的知识图谱（手写页，不改 .vtj 模板）
     path: '/student/knowledge/graph',
     name: 'StudentKnowledgeGraph',
@@ -313,6 +320,19 @@ const routes: RouteRecordRaw[] = [
     path: '/teacher/classes',
     name: 'TeacherClasses',
     component: () => import('$vtj/vue/teacher_classes.vue'),
+    meta: { roles: ['teacher', 'admin'] }
+  },
+  {
+    // 2026-11-25（专属资料库）：老师「我的资料」+ 独立「发布资料」页（D30 决议）
+    path: '/teacher/materials',
+    name: 'TeacherMaterials',
+    component: () => import('@/views/teacher/pc/TeacherMaterials.vue'),
+    meta: { roles: ['teacher', 'admin'] }
+  },
+  {
+    path: '/teacher/publish',
+    name: 'TeacherPublish',
+    component: () => import('@/views/teacher/pc/TeacherPublish.vue'),
     meta: { roles: ['teacher', 'admin'] }
   },
   {

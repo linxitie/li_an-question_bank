@@ -32,10 +32,30 @@ def _blank_pdf(path, pages: int = 1) -> str:
 
 
 def _text_pdf(path) -> str:
+    """有真实文字层的 PDF：每页字符密度要过 40 字/页的扫描件阈值（D15 口径）。
+
+    原来只塞 `1 A  2 B`（8 字/页），按 D15 的密度判据会被判成扫描件——那不是判据错，
+    而是样本不像真实文字版答案（真实文字版每页几百字）。这里按真实形态造 60 行答案。
+    """
     import pymupdf
     doc = pymupdf.open()
     page = doc.new_page()
-    page.insert_text((72, 100), "1 A  2 B", fontsize=12)
+    y = 60
+    for i in range(1, 61):
+        page.insert_text((72, y), f"{i}. 正确答案是 A，本题考查公安机关执法监督。", fontsize=9)
+        y += 12
+    doc.save(str(path))
+    doc.close()
+    return str(path)
+
+
+def _watermark_pdf(path, pages: int = 2) -> str:
+    """只有水印文字层的扫描件（D15 的真实形态：每页 6 字左右）。"""
+    import pymupdf
+    doc = pymupdf.open()
+    for _ in range(pages):
+        page = doc.new_page()
+        page.insert_text((72, 100), "淘宝搜【和诗教育", fontsize=12)
     doc.save(str(path))
     doc.close()
     return str(path)
@@ -70,6 +90,8 @@ def _make_paper(db, subject_id, type_id, creator_id, *, code="P4-OCR-1", count=3
 def test_pdf_text_layer_empty_detects_scan(tmp_path):
     assert service.pdf_text_layer_empty(_blank_pdf(tmp_path / "scan.pdf", 2)) is True
     assert service.pdf_text_layer_empty(_text_pdf(tmp_path / "text.pdf")) is False
+    # D15（2026-11-28）：只有水印文字层的扫描件必须判成扫描件，否则会跳过 OCR 得到 0 条答案
+    assert service.pdf_text_layer_empty(_watermark_pdf(tmp_path / "wm.pdf")) is True
 
 
 def test_material_size_caps_by_ext():

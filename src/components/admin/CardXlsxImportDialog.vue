@@ -23,9 +23,22 @@
               <button class="adm-btn adm-btn--line" type="button" :disabled="busy" @click="fileInput?.click()">
                 {{ file ? '换一个文件' : '选择文件' }}
               </button>
+              <!-- 2026-11-25（用户需求②）：给一张只有表头的模板，省得每次自己造表头 -->
+              <button
+                class="adm-btn adm-btn--line cxu-tpl"
+                type="button"
+                :disabled="busy || tplBusy"
+                title="下载只有表头的 xlsx 模板（正面 / 背面 / 分类 / 考点 / 封面）"
+                @click="onDownloadTemplate"
+              >
+                {{ tplBusy ? '生成中…' : '下载模板' }}
+              </button>
               <span v-if="file" class="cxu-file-name">{{ file.name }} · {{ humanBytes(file.size) }}</span>
               <span v-else class="cxu-hint">还没选文件</span>
             </div>
+            <p class="cxu-tpl-hint">
+              模板只有表头（{{ CARD_TEMPLATE_HEADERS.join(' / ') }}）：填完内容直接选这个文件导入，表头会被自动认出来。
+            </p>
             <p v-if="error" class="cxu-error">{{ error }}</p>
           </div>
 
@@ -166,6 +179,7 @@ import {
   type MaterialImportConfirmResult
 } from '@/modules/library/api';
 import { errorMessage } from '@/utils/apiError';
+import { CARD_TEMPLATE_HEADERS, downloadCardTemplate } from '@/utils/cardXlsxTemplate';
 import {
   MAPPING_FIELDS,
   MAPPING_LABEL,
@@ -363,6 +377,21 @@ async function onPick(e: Event): Promise<void> {
   await upload(picked);
 }
 
+/** 下载只有表头的模板（需求②，2026-11-25）；`xlsx` 动态 import，不进主包 */
+const tplBusy = ref(false);
+async function onDownloadTemplate(): Promise<void> {
+  if (tplBusy.value) return;
+  tplBusy.value = true;
+  error.value = '';
+  try {
+    await downloadCardTemplate();
+  } catch (e) {
+    error.value = errorMessage(e, '模板生成失败，可稍后重试');
+  } finally {
+    tplBusy.value = false;
+  }
+}
+
 async function doConfirm(): Promise<void> {
   if (result.value) {
     reset();
@@ -497,6 +526,16 @@ watch(
 .cxu-hint {
   font-size: 12px;
   color: #8a9ab5;
+}
+/* 2026-11-25（需求②）：模板下载按钮 + 说明 */
+.cxu-tpl {
+  flex: none;
+}
+.cxu-tpl-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #8a9ab5;
+  line-height: 1.7;
 }
 .cxu-error {
   margin: 8px 0 0;

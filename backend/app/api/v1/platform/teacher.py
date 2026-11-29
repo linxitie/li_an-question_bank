@@ -2336,3 +2336,56 @@ async def get_knowledge_mastery(
         })
 
     return {"success": True, "total": len(items), "items": items}
+
+
+@router.get("/students", summary="学生清单(老师发布资料时选人)")
+async def list_students_for_publish(
+        keyword: str = Query("", max_length=50),
+        class_id: Optional[int] = Query(None),
+        page: int = Query(1, ge=1),
+        page_size: int = Query(200, ge=1, le=500),
+        current_user: SysUser = Depends(get_current_teacher),
+        db: Session = Depends(get_db)):
+    """老师可见的学生清单（2026-11-25，专属资料库方案）。
+
+    只返回 `user_type='student'`、未删除的账号；支持按用户名/学号/班级模糊搜，
+    以及按班级过滤。**不返回密码等敏感字段**，只给选人需要的几列。
+    """
+    from ....models.models import BanjiMember
+
+    q = db.query(SysUser).filter(SysUser.user_type == "student", SysUser.is_deleted == False)  # noqa: E712
+    kw = (keyword or "").strip()
+    if kw:
+        like = f"%{kw}%"
+        q = q.filter(
+            or_(SysUser.username.like(like),
+                SysUser.user_no.like(like),
+                SysUser.class_name.like(like))
+        )
+    if class_id:
+        cls = db.query(Banji).filter(Banji.class_id == class_id,
+                                     Banji.teacher_id == current_user.user_id).first()
+        if not cls:
+            raise HTTPException(404, "班级不存在或不是你的班")
+        member_ids = [uid for (uid,) in db.query(BanjiMember.user_id).filter(BanjiMember.class_id == class_id)]
+        conds = [SysUser.user_id.in_(member_ids or [-1])]
+        if cls.class_name:
+            conds.append(SysUser.class_name == cls.class_name)
+        q = q.filter(or_(*conds))
+
+    total = q.count()
+    rows = (q.order_by(SysUser.user_id.asc())
+            .offset((page - 1) * page_size).limit(page_size).all())
+    return {
+        "total": total,
+        "items": [
+            {
+                "user_id": u.user_id,
+                "username": u.username,
+                "user_no": u.user_no,
+                "nickname": u.nickname,
+                "class_name": u.class_name,
+            }
+            for u in rows
+        ],
+    }

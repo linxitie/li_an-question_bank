@@ -49,17 +49,32 @@ def test_page_route_count():
     #            使远端为 133，叠加本线 /mobile/paper-result 1 条 = 134。
     #            注：`/admin/papers` 页面路由在本线已按「试卷收敛 P4=A」改为 redirect（无 component），
     #            远端仍是页面版，合并取本线 redirect，故不是 135。两处门禁已同步为 134。
-    # 142 -> 146: 2026-11-17 合并两条工作线（实测 parse_route_records 计数）：
+    # 134 → 136：2026-11-16 三端登录 P2 新增教师设备端首页 2 条页面路由
+    #            （/tablet/teacher/home、/mobile/teacher/home —— 同一手写组件供两端复用，守 R12；
+    #             教师端其余功能页在 P3/P4 增。与 verify-modularization-constraints.mjs 的 136 同步）
+    # 136 → 138：2026-11-16 三端登录 P3 新增教师设备端「题目管理」2 条页面路由
+    #            （/tablet/teacher/questions、/mobile/teacher/questions —— 同一只读组件双端复用）
+    # 138 → 142：2026-11-16 三端登录 P4 新增教师设备端「试卷」「成绩概览」4 条页面路由
+    #            （/tablet|/mobile/teacher/papers、/tablet|/mobile/teacher/scores，均只读、组件双端复用）
+    # 142 → 145：2026-11-27 资料/考试四条需求收口 + T64 补齐漏记 3 条页面路由
+    #            （/student/exam-report 学生考试情况看板、/teacher/materials 教师端资料库、
+    #             /teacher/publish 教师端发布页）。前两次提交只加路由未同步两处门禁，
+    #             本次一并补齐（与 verify-modularization-constraints.mjs 的 145 同步）
+    # ------------------------------------------------------------------
+    # 142 -> 146（origin/main，2026-11-17 合并两条工作线，实测 parse_route_records 计数）：
     #   远端三端登录 P2/P3/P4 带来 8 条教师设备端只读页（/tablet|/mobile 的 teacher
     #   home / questions / papers / scores，组件双端复用，守 R12）→ 134 + 8 = 142；
     #   本线 v9 再补 4 条真实页面（/practice-center、/teacher/point-review、
     #   /teacher/content-repair、/inbox）→ 146。
-    # 146 -> 144（2026-11-28 v12.1 手机端重构）：
+    # 146 -> 144（v12.1 手机端重构）：
     #   /mobile/question-bank 改 redirect（-1 组件路由）、/mobile/calendar 删除（-1）、
     #   /mobile/paper-result 删除（-1，交卷改就地解析），新增 /mobile/tasks（+1）→ 144。
-    #   与 scripts/verify-modularization-constraints.mjs 的 144 同步，改一处必须改两处。
-    # 144 -> 145（2026-11-29 v13）：新增 /mobile/mixed 手写页（科目混合练习多选知识点）。
-    assert len(_pages()) == 145
+    # ------------------------------------------------------------------
+    # 2026-11-29 两条工作线合并（merge origin/main + v13）后实测为 148：
+    #   远端资料库线 147（底座 134 + 教师端 8 + v9 4 + 本线 3 − v12.1 2）
+    #   + v13 新增 /mobile/mixed 手写页 → 148。
+    #   与 scripts/verify-modularization-constraints.mjs 的 148 同步，改一处必须改两处。
+    assert len(_pages()) == 148
 
 
 def test_whitelist_has_no_roles():

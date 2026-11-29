@@ -1660,9 +1660,78 @@ class StudyMaterial(Base):
     placement = Column(String(10), index=True, nullable=True,
                        comment="投放位: exam=仅考试页/library=仅资料页/both=都投/NULL=按类型推断")
 
+    # 专属资料库（2026-11-25，方案 `专属资料库与老师开班发布_实施方案_v1.md`）
+    # 为什么要这一列：原来"可见性"只靠 status（上架=所有人可见），做不到"学生自己传的只给自己看"。
+    #   · public  = 公共资料（进入资料库/检索，所有学生可见）
+    #   · private = 私有资料（仅 owner 自己 + 管理员可见；可被老师发布分享给学生/班级）
+    # 默认 public 保证存量数据语义不变；历史学生卡片由迁移脚本改为 private。
+    visibility = Column(String(16), nullable=False, default="public", index=True,
+                        comment="可见性: public=公共/private=私有")
+    # 私有资料的归属人。冗余存一份（= creator_id）是为了让 (owner_id, visibility) 走索引，
+    # 列表里"我的专属资料"不用再 join 或扫 creator_id。
+    owner_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=True, index=True,
+                      comment="归属人(私有资料): 默认等于 creator_id")
+    # 需求3（2026-11-26）：删除进回收站，7 天后自动清理（status=-1 + deleted_at 非空）
+    deleted_at = Column(DateTime, nullable=True, comment="删除时间(回收站)；超过 7 天清理")
+
     __table_args__ = (
         Index("idx_subject_type", subject, type),
         Index("idx_status_sort", status, sort_order),
+        Index("idx_owner_visibility", owner_id, visibility),
+    )
+
+
+class MaterialPublish(Base):
+    """老师把资料发布给「全体 / 班级 / 指定学生」（2026-11-25，专属资料库方案）
+
+    为什么另起一张表而不是复用 `material_share`：
+      库里已有一套 `material_share`（B2 的"分享卡片 → 别人领取复制"机制：
+      `owner_id / scope(public|org) / status / adopted_count`），与本需求
+      "老师定向发布、学生直接可见（不复制）"是两种语义，混用会互相污染。
+      所以新表叫 `material_publish`，两者互不影响。
+
+      target_type=all    → 全体学生（target_id 为空）
+      target_type=class  → 指定班级（target_id=banji.class_id）
+      target_type=user   → 指定学生（target_id=sys_user.user_id）
+      撤销 = revoked_at 非空（保留痕迹可审计）。
+    """
+    __tablename__ = "material_publish"
+
+    publish_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    material_id = Column(Integer, ForeignKey("study_material.material_id"), nullable=False, index=True)
+    teacher_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, index=True)
+    target_type = Column(String(8), nullable=False, comment="all=全体 / class=班级 / user=学生")
+    target_id = Column(BigInteger, nullable=True, comment="class_id 或 user_id；all 时为空")
+    note = Column(String(200), comment="给同学留的一句话")
+    created_at = Column(DateTime, default=datetime.now)
+    revoked_at = Column(DateTime, nullable=True, comment="撤销时间，非空=已撤销")
+    # D35（2026-11-25）：发布时的作答时间窗（可空=不限）。老师可覆盖考试卷的开考/结束时间。
+    publish_start_at = Column(DateTime, nullable=True, comment="开考时间(可空=立即)")
+    publish_end_at = Column(DateTime, nullable=True, comment="结束时间(可空=不限)")
+
+    __table_args__ = (
+        Index("idx_publish_material", material_id, revoked_at),
+        Index("idx_publish_target", target_type, target_id),
+    )
+
+
+class BanjiMember(Base):
+    """班级成员（2026-11-25，新表）
+
+    为什么不再只靠 `sys_user.class_name` 字符串：
+      原来"谁在这个班"用 `SysUser.class_name == Banji.class_name` 匹配，班级一改名成员就全丢，
+      且一个学生无法同时属于多个班。新表按 (class_id, user_id) 存，读时优先本表、
+      回落老字符串（双写过渡，见实施方案 §6）。
+    """
+    __tablename__ = "banji_member"
+
+    member_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    class_id = Column(Integer, ForeignKey("banji.class_id"), nullable=False, index=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, index=True)
+    joined_at = Column(DateTime, default=datetime.now)
+
+    __table_args__ = (
+        Index("idx_member_class_user", class_id, user_id),
     )
 
 
@@ -3453,6 +3522,38 @@ class StudyPlanSnapshot(Base):
     __table_args__ = (
         Index("idx_snapshot_user_plan", user_id, plan_id, version),
     )
+
+
+class MaterialParseJob(Base):
+    """docx 试卷解析任务（T68 / B1，2026-11-26）
+
+    为什么要单独一张表：解析是"上传 → 解析 → 预览确认 → 入库"的多步流程，
+    草稿（draft_json）必须落库，否则刷新页面/换设备就要重传；
+    也便于失败重试与统计（多少题、多少题缺答案）。
+    """
+    __tablename__ = "material_parse_job"
+
+    job_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    uploader_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False, index=True)
+    subject = Column(String(20), nullable=False, comment="xingce/shenlun/gongzhuan")
+    material_id = Column(Integer, ForeignKey("study_material.material_id"), nullable=True,
+                         comment="确认后关联的资料")
+    paper_id = Column(BigInteger, nullable=True, comment="确认后建出的 exam_paper")
+    file_name = Column(String(255), comment="题本文件名")
+    answer_file_name = Column(String(255), comment="答案文件名（可选，配对上传）")
+    status = Column(String(16), default="parsing", comment="parsing/ready/confirmed/failed")
+    question_count = Column(Integer, default=0)
+    answer_count = Column(Integer, default=0)
+    draft_json = Column(Text, comment="解析出的题目草稿（JSON 数组）")
+    error = Column(String(500))
+    # D85（2026-11-26）：确认建卷后要把**原始题本**挂成资料原件，否则"解析建的卷"没有原件可预览，
+    # 与"上传建卷"产物不一致。解析时就把字节落到内容寻址存储，这里只记相对路径与校验值；
+    # 老任务这三列为空 → confirm 时跳过挂原件（不报错）。
+    stored_path = Column(String(255), comment="题本原件在 material_files 根下的相对路径")
+    file_sha256 = Column(String(64), comment="题本原件 sha256（内容寻址，重传去重也用它）")
+    file_size = Column(BigInteger, comment="题本原件的字节数")
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
 
 class ReviewSchedule(Base):

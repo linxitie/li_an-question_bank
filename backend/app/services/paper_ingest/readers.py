@@ -163,6 +163,49 @@ def read_docx(path: str) -> dict:
 
 
 # ----------------------------------------------------------------------- pdf
+def _pdf_text_lines(path: str, doc=None) -> List[str]:
+    """PDF 取文本行：**pdfplumber 优先**，PyMuPDF 兜底。
+
+    D7 统一（2026-11-28 实测结论）：两个库的**切题数一样**（2023/2024/2022 真卷
+    70/100/100 题，raw 与 filtered 都一致），但**阅读顺序不同**：
+      · PyMuPDF 把「1.」这类题号单独成块，常常排在题干段**之后**，学生端按
+        "题号行之后才是题干"取 stem，于是 63/70 题题干为空（实测）；
+      · pdfplumber 的 `extract_text()` 按视觉行聚合，题干在题号行前不缺，stem 全中。
+    答案侧两库条数完全相同（69/99/100），不受影响。
+
+    所以文本统一走 pdfplumber；PyMuPDF 仍然负责图片归属（`starts` 用 block bbox）
+    与扫描件 OCR（`read_pdf` 前面已判 `scanned`），两边不再是两套结果。
+    """
+    try:
+        import pdfplumber  # type: ignore
+
+        with pdfplumber.open(path) as pdf:
+            out: List[str] = []
+            for page in pdf.pages:
+                out.extend((page.extract_text() or "").splitlines())
+        if any(ln.strip() for ln in out):
+            return out
+    except Exception:                              # noqa: BLE001
+        pass
+
+    if doc is None:
+        try:
+            import pymupdf  # PyMuPDF
+        except ImportError:                        # pragma: no cover
+            return []
+        try:
+            doc = pymupdf.open(path)
+        except Exception:                          # noqa: BLE001
+            return []
+        try:
+            return [ln for pno in range(doc.page_count)
+                    for ln in (doc[pno].get_text() or "").splitlines()]
+        finally:
+            doc.close()
+    return [ln for pno in range(doc.page_count)
+            for ln in (doc[pno].get_text() or "").splitlines()]
+
+
 def read_pdf(path: str, progress=None) -> dict:
     """pdf → {lines, images, meta}。
 
@@ -202,8 +245,8 @@ def read_pdf(path: str, progress=None) -> dict:
                 no = qno_of(first.strip()) if first.strip() else None
                 if no is not None:
                     starts.append((pno, float(block["bbox"][1]), no))
-            lines.extend((page.get_text() or "").splitlines())
         starts.sort()
+        lines = _pdf_text_lines(path, doc)
 
         for pno in range(doc.page_count):
             page = doc[pno]
