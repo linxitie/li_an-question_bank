@@ -42,6 +42,10 @@ SUPPORTED_EXTS = ("pdf", "docx", "xlsx", "xls", "txt", "csv")
 TYPE_NAME = {1: "单选", 2: "多选"}
 #: 答案扫描件识别 dpi（D10，2026-11-28）：200dpi 会把被斜向水印压住的题号行/结论行整行漏掉
 ANSWER_OCR_DPI = 300
+#: 扫描件"每页文本"在 meta 里的私有键（2026-11-29 定点二值化用，不返回给前端）
+PAGE_TEXTS_KEY = "_ocr_page_texts"
+#: 题号行正则：`12.` / `12、` / `12．`（行首）——只用来在页内找"跳号边界"
+_Q_NO_LINE = re.compile(r"(?m)^\s*(\d{1,3})\s*[．.、]")
 
 # ==================== 「传错卷」一致性校验（A4，2026-11-24）====================
 #
@@ -320,12 +324,17 @@ def _read_scanned_pdf(abs_path: str, meta: Optional[dict], progress=None) -> str
 
     try:
         text, info = ocr_sidecar.read_pdf_text(
-            abs_path, dpi=ANSWER_OCR_DPI, progress=progress)
+            abs_path, dpi=ANSWER_OCR_DPI, progress=progress, keep_pages=True)
 
     except ocr_sidecar.OcrError as exc:
         raise AnswerIngestError(str(exc)) from exc
     if meta is not None:
+        # 2026-11-29 定点二值化：把"每页文本"留给后续 _fill_from_binarize 定位跳号页。
+        # 用下划线私有键，避免混进返回给前端的 `meta["ocr"]`。
+        page_texts = info.pop("page_texts", None)
         meta["ocr"] = info
+        if page_texts:
+            meta[PAGE_TEXTS_KEY] = page_texts
     if not (text or "").strip():
         raise AnswerIngestError("这份扫描件 OCR 跑完了但没识别出文字，"
                                 "多半是拍照/扫描太糊，建议换清晰的图片版或转成文字版 Word")
@@ -442,6 +451,28 @@ def _fill_from_block_extras(text: str, items: List[dict]) -> int:
     return added
 
 
+def _pages_of_missing(page_texts: List[str], missing: List[int],
+                     limit: int = 6) -> List[int]:
+    """缺失题号 → "它可能在哪一页"（1 基，去重升序，最多 `limit` 页）。
+
+    为什么要绕一层：题号行被水印整行吞掉时，那一页的**文本里根本没有 `3.`**，
+    所以只能靠邻居定位 —— 页里出现 `n-1` 或 `n+1` 的题号行就算候选；只认"邻居与 n
+    相差 ≤2"的页，避免把别的区间误当目标页。
+
+    缺号往往**横跨两页**（上一页末尾 / 下一页开头），所以候选页全收（不 break），
+    单页二值化只要 1–2 秒，多一页换"不漏"是值得的。找不到就返回空
+    （调用方退回"整份重跑"，宁可慢也不漏）。
+    """
+    picks: List[int] = []
+    for n in missing:
+        for idx, text in enumerate(page_texts):
+            nums = {int(x) for x in _Q_NO_LINE.findall(text or "")}
+            near = {v for v in nums if abs(v - n) <= 2}
+            if (n - 1) in near or (n + 1) in near:
+                picks.append(idx + 1)
+    return sorted(set(picks))[:limit]
+
+
 def _fill_from_binarize(abs_path: str, ext: str, items: List[dict],
                         ocr_meta: Optional[dict] = None,
                         expected: Optional[int] = None) -> int:
@@ -462,15 +493,29 @@ def _fill_from_binarize(abs_path: str, ext: str, items: List[dict],
     _has_empty = any(not (it.get("answer") or "").strip() for it in items)
     if not _has_empty and not (expected and _covered < int(expected)):
         return 0
+    # 2026-11-29 定点二值化：只在"缺号"所在的页上重跑，而不是整份 20 页再来一遍。
+    # 缺号来源 = 题号集合的空洞；页来源 = 主识别留下的"每页文本"（_read_scanned_pdf 存的）。
+    page_texts = (ocr_meta or {}).get(PAGE_TEXTS_KEY) or []
+    target_pages: Optional[List[int]] = None
+    if page_texts and expected:
+        missing = [n for n in range(1, int(expected) + 1)
+                   if n not in {int(it["no"]) for it in items if it.get("no") is not None}]
+        target_pages = _pages_of_missing(page_texts, missing) or None
     try:
         from .. import ocr_sidecar as _side
 
         sub_text, _sub_meta = _side.read_pdf_text(
-            abs_path, dpi=ANSWER_OCR_DPI, binarize=True)
+            abs_path, dpi=ANSWER_OCR_DPI, binarize=True, pages=target_pages)
         sub_items = _extract_items(sub_text, ext)
+        if target_pages:
+            logger.info("[answer_ingest] 定点二值化：只重识第 %s 页（缺号 %s）",
+                        target_pages, missing[:8])
     except Exception as exc:                       # noqa: BLE001 —— 补漏失败不影响主结果
         logger.warning("[answer_ingest] 去水印二次识别失败（不影响主结果）：%s", exc)
         return 0
+    finally:
+        if ocr_meta is not None:
+            ocr_meta.pop(PAGE_TEXTS_KEY, None)
     by_no = {int(it.get("no")): it for it in sub_items if it.get("no") is not None}
     filled = 0
     for it in items:

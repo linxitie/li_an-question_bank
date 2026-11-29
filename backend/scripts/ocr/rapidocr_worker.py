@@ -145,12 +145,29 @@ def ocr_page(engine, cv2, np, png: bytes, *, with_layout: bool = False,
 
 
 def ocr_document(engine, cv2, np, pymupdf, path: str, dpi: int, max_pages: int,
-                 with_layout: bool = False, binarize: bool = False) -> int:
+                 with_layout: bool = False, binarize: bool = False,
+                 page_threads: int = 1, engine_kind: str = "auto",
+                 model: str = "", pages=None) -> int:
     """识别一份 PDF 并逐事件输出。返回 0=有页成功 / 4=全失败 / 2=PDF 打不开。
 
     一次性模式与常驻模式**共用**这一段，保证两条路径行为一致（常驻只是模型不重复加载）。
     `with_layout=True` 时每页事件多带 `lines`（带坐标的框），供试卷拆题用水印/缩进判断。
+
+    `page_threads>1`（2026-11-29 提速）：**页级线程池**并行识别，每线程各自持有一个
+    `intra_op=1` 的引擎。实测（20 页扫描件，i7-14650HX 24 线程）：单线程 4 intra-op
+    32.4s → 8 页线程 18.8s，且答案覆盖完全一致。
+
+    `pages`（2026-11-29 定点补漏）：只识别指定页（**1 基**列表）；给空/None 就整份。
+    用途是"定点二值化"——主识别只缺 1 题时，只把那一题所在页去水印重识一遍，
+    而不是整份 20 页再跑一遍。
     """
+    only = [int(p) for p in (pages or []) if int(p) > 0]
+    if page_threads and page_threads > 1:
+        return _ocr_document_threaded(cv2, np, pymupdf, path, dpi, max_pages,
+                                      with_layout=with_layout, binarize=binarize,
+                                      page_threads=int(page_threads),
+                                      engine_kind=engine_kind, model=model,
+                                      pages=only or None)
     try:
         doc = pymupdf.open(path)
     except Exception as exc:                        # noqa: BLE001
@@ -159,13 +176,19 @@ def ocr_document(engine, cv2, np, pymupdf, path: str, dpi: int, max_pages: int,
         return 2
 
     total = int(doc.page_count)
-    will_do = min(total, max(1, max_pages))
+    if only:
+        page_indexes = [p - 1 for p in only if 1 <= p <= total]
+        will_do = len(page_indexes)
+    else:
+        page_indexes = list(range(min(total, max(1, max_pages))))
+        will_do = len(page_indexes)
     emit({"t": "meta", "pages": total, "will_do": will_do,
-          "dpi": dpi, "engine": "rapidocr", "layout": bool(with_layout)})
+          "dpi": dpi, "engine": "rapidocr", "layout": bool(with_layout),
+          "pages_filter": only or None})
 
     done = failed = 0
     t_all = time.time()
-    for i in range(will_do):
+    for i in page_indexes:
         t0 = time.time()
         try:
             png = render_png(doc[i], dpi)
@@ -187,6 +210,84 @@ def ocr_document(engine, cv2, np, pymupdf, path: str, dpi: int, max_pages: int,
           "secs": round(time.time() - t_all, 1),
           "truncated": will_do < total})
     doc.close()
+    return 0 if done else 4
+
+
+def _ocr_document_threaded(cv2, np, pymupdf, path: str, dpi: int, max_pages: int,
+                           *, with_layout: bool, binarize: bool,
+                           page_threads: int, engine_kind: str, model: str,
+                           pages=None) -> int:
+    """页级线程池版 `ocr_document`（结果仍按页序 emit，进度条不会乱序）。"""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    try:
+        doc = pymupdf.open(path)
+        total = int(doc.page_count)
+        doc.close()
+    except Exception as exc:                        # noqa: BLE001
+        sys.stderr.write(f"PDF 打不开：{exc}\n")
+        emit({"t": "error", "message": f"PDF 打不开：{exc}"[:300]})
+        return 2
+
+    only = [int(p) for p in (pages or []) if int(p) > 0]
+    if only:
+        page_indexes = [p - 1 for p in only if 1 <= p <= total]
+    else:
+        page_indexes = list(range(min(total, max(1, max_pages))))
+    will_do = len(page_indexes)
+    page_threads = max(1, min(int(page_threads), max(1, will_do)))
+    emit({"t": "meta", "pages": total, "will_do": will_do, "dpi": dpi,
+          "engine": "rapidocr", "layout": bool(with_layout),
+          "page_threads": page_threads, "pages_filter": only or None})
+
+    local = threading.local()
+
+    def _engine():
+        eng = getattr(local, "eng", None)
+        if eng is None:
+            # 每线程独立引擎 + intra_op=1：onnxruntime session 不跨线程共享更稳，
+            # 且实测与共享引擎同速（19.5s vs 19.6s / 20 页）。
+            eng = make_engine(engine_kind, model=model, threads=1)
+            local.eng = eng
+        return eng
+
+    def _one(i: int) -> dict:
+        t0 = time.time()
+        try:
+            # 每页单独开/关文档：PyMuPDF 的 Document 不保证跨线程安全，
+            # 开一次只花几毫秒，避免共享 doc 并发渲染偶发崩溃。
+            d = pymupdf.open(path)
+            try:
+                png = render_png(d[i], dpi)
+            finally:
+                d.close()
+            lines = ocr_page(_engine(), cv2, np, png, with_layout=with_layout,
+                             binarize=binarize)
+        except Exception as exc:                    # noqa: BLE001
+            return {"t": "page_error", "page": i + 1, "message": str(exc)[:300]}
+        text = "\n".join(it["text"] if isinstance(it, dict) else it for it in lines)
+        evt = {"t": "page", "page": i + 1, "chars": len(text),
+               "secs": round(time.time() - t0, 2), "text": text}
+        if with_layout:
+            evt["lines"] = lines
+        return evt
+
+    done = failed = 0
+    t_all = time.time()
+    with ThreadPoolExecutor(max_workers=page_threads) as pool:
+        futures = [pool.submit(_one, i) for i in page_indexes]
+        for fut in futures:            # 按提交顺序取结果 → 事件天然按页序
+            evt = fut.result()
+            if evt.get("t") == "page":
+                done += 1
+            else:
+                failed += 1
+            emit(evt)
+
+    emit({"t": "done", "pages_done": done, "pages_failed": failed,
+          "secs": round(time.time() - t_all, 1),
+          "truncated": (not only) and will_do < total})
     return 0 if done else 4
 
 
@@ -218,7 +319,8 @@ def crop_event(engine, cv2, np, pymupdf, path: str, page_no: int, rect, dpi: int
         doc.close()
 
 
-def serve(engine, cv2, np, pymupdf) -> int:
+def serve(engine, cv2, np, pymupdf, *, page_threads: int = 1,
+          engine_kind: str = "auto", model: str = "") -> int:
     """**常驻模式**（S-C）：加载一次模型，之后按行收命令、按事件回写。
 
     协议（stdin 一行一个 JSON）：
@@ -261,8 +363,26 @@ def serve(engine, cv2, np, pymupdf) -> int:
         ocr_document(engine, cv2, np, pymupdf, str(cmd.get("path") or ""),
                      int(cmd.get("dpi") or 200), int(cmd.get("max_pages") or 60),
                      with_layout=bool(cmd.get("with_layout")),
-                     binarize=bool(cmd.get("binarize")))
+                     binarize=bool(cmd.get("binarize")),
+                     page_threads=int(cmd.get("page_threads") or page_threads),
+                     engine_kind=engine_kind, model=model,
+                     pages=cmd.get("pages") or None)
     return 0
+
+
+def default_page_threads() -> int:
+    """页级线程数默认值：`OCR_PAGE_THREADS` 显式给了就用，否则 min(8, cpu//3)。
+
+    24 线程机器 → 8（实测最优）；8 核 → 2；4 核 → 1（退回串行路径）。
+    """
+    raw = (os.environ.get("OCR_PAGE_THREADS") or "").strip()
+    if raw:
+        try:
+            return max(1, int(raw))
+        except ValueError:
+            pass
+    cpu = os.cpu_count() or 4
+    return max(1, min(8, cpu // 3))
 
 
 def main() -> int:
@@ -279,13 +399,19 @@ def main() -> int:
                     help="裁剪矩形 x0,y0,x1,y1（单位 pt）；配合 --page 使用（T4）")
     ap.add_argument("--binarize", action="store_true",
                     help="先去水印再识别（二值化；D10，答案补漏用）")
+    ap.add_argument("--pages", default="",
+                    help="只识别这些页（1 基，逗号分隔）；给空=整份。定点二值化用")
     ap.add_argument("--engine", default=os.environ.get("OCR_ENGINE", "auto"),
                     help="auto | v3 | legacy（默认 auto：v3 优先、旧包回退）")
     ap.add_argument("--model", default=os.environ.get("OCR_MODEL", "tiny"),
                     help="v3 模型档位：tiny | small | medium | mobile（默认 tiny：A/B 实测覆盖率与 small 相同、快约 2.8 倍）")
     ap.add_argument("--threads", type=int, default=int(os.environ.get("OCR_THREADS", "4")),
-                    help="单进程 onnxruntime 线程数（实测 4 最优，开满反而慢）")
+                    help="单进程 onnxruntime 线程数（串行路径用；实测 4 最优）")
+    ap.add_argument("--page-threads", type=int, default=default_page_threads(),
+                    help="页级并行线程数（>1 时每线程一个 intra_op=1 的引擎；"
+                         "实测 8 线程把 20 页扫描件从 32s 降到 19s）")
     args = ap.parse_args()
+    page_threads = max(1, int(args.page_threads))
 
     try:
         import cv2
@@ -298,9 +424,11 @@ def main() -> int:
 
     # B 方案：默认走 rapidocr v3（PP-OCRv6），--engine legacy 可回退旧包
     engine = make_engine(args.engine, model=args.model, threads=args.threads)
-    sys.stderr.write(f"[ocr] engine={engine.name} threads={args.threads}\n")
+    sys.stderr.write(f"[ocr] engine={engine.name} threads={args.threads} "
+                     f"page_threads={page_threads}\n")
     if args.serve:
-        return serve(engine, cv2, np, pymupdf)
+        return serve(engine, cv2, np, pymupdf, page_threads=page_threads,
+                     engine_kind=args.engine, model=args.model)
     if args.page and args.clip:
         rect = [float(v) for v in re.split(r"[, ]+", args.clip.strip()) if v]
         if len(rect) != 4:
@@ -318,7 +446,10 @@ def main() -> int:
         return 2
     return ocr_document(engine, cv2, np, pymupdf, args.pdf, args.dpi, args.max_pages,
                         binarize=args.binarize,
-                        with_layout=bool(args.with_layout))
+                        with_layout=bool(args.with_layout),
+                        page_threads=page_threads,
+                        engine_kind=args.engine, model=args.model,
+                        pages=[int(v) for v in re.split(r"[, ]+", args.pages.strip()) if v] or None)
 
 
 if __name__ == "__main__":

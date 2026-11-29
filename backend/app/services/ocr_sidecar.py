@@ -84,6 +84,26 @@ _PROBE_CODE_LEGACY = "import cv2, rapidocr_onnxruntime"
 def _ocr_engine_kind() -> str:
     """`OCR_ENGINE`：auto（默认）/ v3 / legacy。"""
     return (os.environ.get("OCR_ENGINE") or "auto").strip().lower()
+
+
+def _page_threads() -> int:
+    """页级 OCR 并行线程数（2026-11-29 提速）。
+
+    `OCR_PAGE_THREADS` 显式给了就用；`0`/未设置 → 交给 worker 自己按核数决定
+    （min(8, cpu//3)：24 线程机器 8，8 核 2，4 核 1＝退回串行）。
+    实测 20 页扫描件：串行 32.4s → 8 线程 18.8s，答案覆盖一致。
+    """
+    raw = (os.environ.get("OCR_PAGE_THREADS") or "").strip()
+    try:
+        n = int(raw)
+    except ValueError:
+        return 0
+    return n if n > 0 else 0
+
+
+def _page_threads_args() -> List[str]:
+    n = _page_threads()
+    return ["--page-threads", str(n)] if n else []
 _PROBE_TIMEOUT = 120.0
 #: 进程内缓存：只探测一次（import cv2 + onnxruntime 要几秒）
 _resolved_python: Optional[str] = None
@@ -333,7 +353,7 @@ class _Daemon:
             else:
                 return
         self.close()
-        proc, q = _spawn(["--serve"])
+        proc, q = _spawn(["--serve"] + _page_threads_args())
         self.proc, self.q, self.errs = proc, q, []
         deadline = time.monotonic() + DAEMON_READY_TIMEOUT
         while True:
@@ -369,14 +389,17 @@ class _Daemon:
     def read(self, abs_path: str, *, dpi: int, max_pages: int,
              page_timeout: float, total_timeout: float,
              progress: Progress, with_layout: bool = False,
-             binarize: bool = False) -> Tuple[str, Dict]:
+             binarize: bool = False, pages: Optional[List[int]] = None,
+             keep_pages: bool = False) -> Tuple[str, Dict]:
         self._ensure()
         self.last_used = time.monotonic()
         assert self.proc is not None and self.q is not None
         cmd = json.dumps({"cmd": "ocr", "path": abs_path,
                           "dpi": int(dpi), "max_pages": int(max_pages),
                           "with_layout": bool(with_layout),
-                          "binarize": bool(binarize)},
+                          "binarize": bool(binarize),
+                          "pages": list(pages or []) or None,
+                          "page_threads": _page_threads() or None},
                          ensure_ascii=False)
         try:
             self.proc.stdin.write(cmd + "\n")      # type: ignore[union-attr]
@@ -392,9 +415,12 @@ class _Daemon:
             # 超时/崩溃后进程状态不可信，直接回收，下次调用自动重启
             self.close()
             raise
-        return _result(out["texts"], out["fails"], out["total"],
-                       out["page_secs"], out["truncated"], dpi,
-                       layouts=out.get("layouts") or None)
+        text, info = _result(out["texts"], out["fails"], out["total"],
+                             out["page_secs"], out["truncated"], dpi,
+                             layouts=out.get("layouts") or None)
+        if keep_pages:
+            info["page_texts"] = list(out["texts"])
+        return text, info
 
     def crop(self, abs_path: str, *, page: int, rect: List[float], dpi: int,
              timeout: float) -> List[Dict]:
@@ -469,11 +495,17 @@ def read_pdf_text(
         total_timeout: float = DEFAULT_TOTAL_TIMEOUT,
         progress: Progress = None,
         with_layout: bool = False,
-        binarize: bool = False) -> Tuple[str, Dict]:
+        binarize: bool = False,
+        pages: Optional[List[int]] = None,
+        keep_pages: bool = False) -> Tuple[str, Dict]:
     """扫描版 PDF → 文本（按页拼接）+ 识别元信息。
 
     `with_layout=True`（T1，2026-11-14）：`meta["layout"]` 里带**每页的带坐标框**
     （text/x/y/w/h/score），供试卷拆题判水印与选项缩进；默认关，文章/答案链路零影响。
+
+    `pages`（2026-11-29 定点补漏）：只识别指定页（1 基）；None=整份。
+    `keep_pages=True`：把**每页文本**放进 `meta["page_texts"]`（按页序），
+    供上层定位"题号跳号"的页，从而只对那一页做二值化重识。
 
     失败一律抛 `OcrError`，消息里带**页号与原因**。模式由 `OCR_MODE` 决定：
     `daemon`（默认，复用常驻进程）/ `oneshot`（每份新进程）。
@@ -483,22 +515,27 @@ def read_pdf_text(
         raise OcrError(reason)
     if not os.path.isfile(abs_path):
         raise OcrError(f"待识别的文件不见了：{abs_path}")
+    only = [int(p) for p in (pages or []) if int(p) > 0] or None
 
     if ocr_mode() == "daemon":
         with _DAEMON_LOCK:
-            return _get_daemon().read(
+            text, info = _get_daemon().read(
                 abs_path, dpi=dpi, max_pages=max_pages,
                 page_timeout=page_timeout, total_timeout=total_timeout,
-                progress=progress, with_layout=with_layout, binarize=binarize)
+                progress=progress, with_layout=with_layout, binarize=binarize,
+                pages=only, keep_pages=keep_pages)
+            return text, info
 
     extra = [abs_path, "--dpi", str(int(dpi)), "--max-pages", str(int(max_pages)),
              "--engine", _ocr_engine_kind(),
              "--model", (os.environ.get("OCR_MODEL") or "tiny"),
-             "--threads", str(int(os.environ.get("OCR_THREADS") or 4))]
+             "--threads", str(int(os.environ.get("OCR_THREADS") or 4))] + _page_threads_args()
     if with_layout:
         extra.append("--with-layout")
     if binarize:
         extra.append("--binarize")
+    if only:
+        extra += ["--pages", ",".join(str(p) for p in only)]
     proc, q = _spawn(extra)
     errs: List[str] = []
     try:
@@ -511,9 +548,12 @@ def read_pdf_text(
     finally:
         if proc.poll() is None:
             _kill(proc)
-    return _result(out["texts"], out["fails"], out["total"],
-                   out["page_secs"], out["truncated"], dpi,
-                   layouts=out.get("layouts") or None)
+    text, info = _result(out["texts"], out["fails"], out["total"],
+                         out["page_secs"], out["truncated"], dpi,
+                         layouts=out.get("layouts") or None)
+    if keep_pages:
+        info["page_texts"] = list(out["texts"])
+    return text, info
 
 
 def read_region_text(
