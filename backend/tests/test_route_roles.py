@@ -58,7 +58,8 @@ def test_page_route_count():
     #   /mobile/question-bank 改 redirect（-1 组件路由）、/mobile/calendar 删除（-1）、
     #   /mobile/paper-result 删除（-1，交卷改就地解析），新增 /mobile/tasks（+1）→ 144。
     #   与 scripts/verify-modularization-constraints.mjs 的 144 同步，改一处必须改两处。
-    assert len(_pages()) == 144
+    # 144 -> 145（2026-11-29 v13）：新增 /mobile/mixed 手写页（科目混合练习多选知识点）。
+    assert len(_pages()) == 145
 
 
 def test_whitelist_has_no_roles():

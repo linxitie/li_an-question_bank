@@ -64,7 +64,8 @@ const VTJ_LOCKED_VERSIONS = {
 // 146 -> 144（2026-11-28 v12.1）：/mobile/question-bank 改 redirect（-1）、
 //   /mobile/calendar 删除（-1）、/mobile/paper-result 删除（-1）、新增 /mobile/tasks（+1）。
 //   与 backend/tests/test_route_roles.py 的 144 同步，改一处必须改两处。
-const EXPECTED_DYNAMIC_IMPORTS = 144;
+// 144 -> 145（2026-11-29 v13）：新增 /mobile/mixed 手写页（科目混合练习多选知识点）。
+const EXPECTED_DYNAMIC_IMPORTS = 145;
 
 const violations = [];
 

@@ -952,6 +952,13 @@ const routes: RouteRecordRaw[] = [
     meta: { platform: 'mobile', roles: ['student'] }
   },
   {
+    // v13：科目混合练习改为手写页，可多选知识点，固定 20 题
+    path: '/mobile/mixed',
+    name: 'MobileMixed',
+    component: () => import('@/views/student/mobile/mobile_mixed.vue'),
+    meta: { platform: 'mobile', roles: ['student'] }
+  },
+  {
     path: '/mobile/forum',
     name: 'MobileForum',
     component: () => import('$vtj/vue/mobile_forum.vue'),

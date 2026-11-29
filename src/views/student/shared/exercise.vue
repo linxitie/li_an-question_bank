@@ -66,7 +66,11 @@
         <div class="ex-result-item"><span>正确率</span><b>{{ state.accuracy }}%</b></div>
         <div class="ex-result-item"><span>正确 / 错误</span><b class="ok">{{ state.correctCount }}</b> / <b class="fail">{{ state.wrongCount }}</b></div>
         <div class="ex-result-item"><span>用时</span><b>{{ formattedTime }}</b></div>
-        <button class="btn-ex-outline" @click="backToBank">返回题库</button>
+        <div class="ex-result-actions">
+          <button class="btn-ex-outline" @click="continuePractice">继续练习</button>
+          <button class="btn-ex-primary" @click="nextSet">下一套（优先未做）</button>
+          <button class="btn-ex-outline" @click="backToBank">返回题库</button>
+        </div>
       </div>
 
       <!-- 题目卡片 -->
@@ -231,7 +235,11 @@
           <span class="sheet-stat">收藏 <b>{{ favoritedCount }}</b></span>
           <span class="sheet-stat">标记 <b>{{ markedCount }}</b></span>
         </div>
-        <div class="sheet-legend" v-if="state.submitted">
+        <div class="sheet-legend" v-if="!state.submitted">
+          <span class="legend-item"><i class="legend-dot is-answered"></i>已答 {{ answeredCount }}</span>
+          <span class="legend-item"><i class="legend-dot is-blank"></i>未答 {{ unansweredCount }}</span>
+        </div>
+        <div class="sheet-legend" v-else>
           <span class="legend-item"><i class="legend-dot is-right"></i>正确 {{ correctCount }}</span>
           <span class="legend-item"><i class="legend-dot is-wrong"></i>错误 {{ wrongCount }}</span>
           <span class="legend-item"><i class="legend-dot is-blank"></i>未答 {{ unansweredCount }}</span>
@@ -359,6 +367,9 @@ export default defineComponent({
       resumedFromDraft: false,
       // 草稿自动保存定时器（10s），与计时器分开，避免互相 clear
       draftTimer: null,
+      // 套次与排除题：交卷后「继续练习/下一套」在同一范围重新抽题，不重复已做
+      round: 1,
+      excludeIds: [],
     });
 
     var markerTypes = [
@@ -826,6 +837,15 @@ export default defineComponent({
           self.state.loading = false;
           return;
         }
+        // 重新抽题（继续练习/下一套）时清掉上一轮交卷态，避免成绩条压在新题上
+        self.state.submitted = false;
+        self.state.score = 0;
+        self.state.accuracy = 0;
+        self.state.correctCount = 0;
+        self.state.wrongCount = 0;
+        self.state.resultDetails = [];
+        self.state.sheetOnlyWrong = false;
+        self.state.showAnswerSheet = false;
         var subject = self.$route.query.subject || 'xc';
         var kpId = self.$route.query.kpId || '';
         // scId=0 是「未分类」虚拟子科目，不能被 || '' 吞掉
@@ -874,6 +894,10 @@ export default defineComponent({
           }
         }
 
+        // 「下一套优先未做」：把要排除的题追加给后端；复习队列不排除，按到期集合原样出
+        if (!isReviewMode && self.state.excludeIds.length) {
+          url += (url.indexOf('?') >= 0 ? '&' : '?') + 'excludeIds=' + self.state.excludeIds.join(',');
+        }
         var fetchFn = self.getFetch();
         var res = await fetchFn(url, { headers: { 'Content-Type': 'application/json' } });
         if (!res.ok) return;
@@ -884,6 +908,7 @@ export default defineComponent({
           self.state.currentIndex = 0;
           self.state.userAnswers = {};
           self.state.questionActions = {};
+          if (self.state.timerInterval) clearInterval(self.state.timerInterval);
           self.state.timerInterval = setInterval(function() {
             self.state.seconds++;
           }, 1000);
@@ -894,12 +919,19 @@ export default defineComponent({
           self.state.currentIndex = 0;
           self.state.userAnswers = {};
           self.state.questionActions = {};
+          if (self.state.timerInterval) clearInterval(self.state.timerInterval);
           self.state.timerInterval = setInterval(function() {
             self.state.seconds++;
           }, 1000);
           self.loadQuestionActions();
         } else {
           self.state.questions = [];
+        }
+        // 从通知中心点具体某题进入时，定位到该题（不改变本轮题集）
+        var focusQid = parseInt(self.$route.query.focusQid || '0', 10);
+        if (focusQid && self.state.questions.length) {
+          var focusIdx = self.state.questions.findIndex(function(q) { return Number(q.question_id) === focusQid; });
+          if (focusIdx >= 0) self.state.currentIndex = focusIdx;
         }
       } catch (e) {
         console.warn('加载题目失败:', e);
@@ -1149,6 +1181,14 @@ export default defineComponent({
         // 练习蓝图的考点信息随交卷回传：「练习记录」按考点归类靠它。
         // 不回传时后端只能按题目主考点兜底（往往落到「其他（未细分）」）。
         var bp = self.blueprint();
+        // 记录展示统一为「科目 · 知识点/考点」：后端只存 scope_name 字符串，
+        // 不带科目时练习记录会退化成「政治理论」而看不出属于行测还是公专。
+        var subjectText = { xc: '行测', sl: '申论', ga: '公专', 1: '行测', 2: '申论', 3: '公专' }[routeSubject] || '练习';
+        var withSubject = function(label) {
+          var text = String(label || '').trim();
+          if (!text) return subjectText;
+          return text.indexOf(subjectText) === 0 ? text : subjectText + ' · ' + text;
+        };
         var scope = null;
         if (bp) {
           var pointIds = Array.isArray(bp.pointIds) ? bp.pointIds : [];
@@ -1157,14 +1197,14 @@ export default defineComponent({
             scope = {
               type: 'point',
               id: pointIds[0],
-              name: bp.label || '考点练习',
+              name: withSubject(bp.label || '考点练习'),
               sub_category_id: scIds[0] || null
             };
           } else if (scIds.length) {
             scope = {
               type: 'sub_category',
               id: scIds[0],
-              name: bp.label || '子科目练习',
+              name: withSubject(bp.label || '子科目练习'),
               sub_category_id: scIds[0]
             };
           }
@@ -1320,6 +1360,37 @@ export default defineComponent({
       this.$nextTick(function () {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
+    },
+    redrawSet(excludeIds) {
+      var self = this;
+      self.state.excludeIds = Array.isArray(excludeIds) ? excludeIds.filter(function(x) { return !!x; }) : [];
+      self.state.round += 1;
+      self.state.currentIndex = 0;
+      self.state.userAnswers = {};
+      self.state.questionActions = {};
+      self.state.seconds = 0;
+      self.state.showAnswerSheet = false;
+      self.state.sheetOnlyWrong = false;
+      if (self.state.timerInterval) clearInterval(self.state.timerInterval);
+      if (self.state.draftTimer) clearInterval(self.state.draftTimer);
+      self.state.timerInterval = null;
+      self.state.draftTimer = null;
+      self.clearDraft();
+      self.loadQuestions();
+    },
+    // 继续练习：同范围换一批新题，排除本轮全部题
+    continuePractice() {
+      this.redrawSet(this.state.questions.map(function(q) { return q.question_id; }));
+    },
+    // 下一套：优先未做，只排除本轮做对的题；错题允许重现，符合「错题要再见一次」
+    nextSet() {
+      var wrong = {};
+      (this.state.resultDetails || []).forEach(function(d) {
+        if (d && d.is_correct === false) wrong[d.question_id] = true;
+      });
+      this.redrawSet(this.state.questions
+        .filter(function(q) { return !wrong[q.question_id]; })
+        .map(function(q) { return q.question_id; }));
     },
     backToBank() {
       if (this.state.timerInterval) clearInterval(this.state.timerInterval);
@@ -1802,6 +1873,7 @@ export default defineComponent({
 .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .legend-dot.is-right { background: #2e9d57; }
 .legend-dot.is-wrong { background: #d64545; }
+.legend-dot.is-answered { background: #2563eb; }
 .legend-dot.is-blank { background: #d5dae4; }
 .sheet-filter {
   margin-left: auto;
@@ -1990,7 +2062,9 @@ export default defineComponent({
 .ex-result-item b { color: #1a2b5f; font-size: 18px; }
 .ex-result-item b.ok { color: #059669; }
 .ex-result-item b.fail { color: #dc2626; }
-.ex-result-bar .btn-ex-outline { margin-left: auto; }
+.ex-result-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ex-result-actions .btn-ex-outline,
+.ex-result-actions .btn-ex-primary { margin-left: 0; }
 /* 答案与解析面板：直接跟随当前题 */
 .ex-answer-panel {
   margin-top: 18px;
@@ -2026,6 +2100,9 @@ export default defineComponent({
   .ex-live-stats { width: 100%; margin-left: 0; text-align: center; }
   .ex-result-bar { margin: 0 12px 12px; gap: 8px 16px; }
   .ex-result-item b { font-size: 16px; }
+  .ex-result-actions { width: 100%; margin-left: 0; }
+  .ex-result-actions .btn-ex-outline,
+  .ex-result-actions .btn-ex-primary { flex: 1 1 0; justify-content: center; white-space: nowrap; }
 }
 
 /* ===== 手机端答题页（2026-11-14）：头部原为单行 justify-between，

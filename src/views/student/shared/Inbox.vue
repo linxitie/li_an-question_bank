@@ -8,13 +8,22 @@
           <h1>收件箱</h1>
           <p class="ib-sub">复习提醒、任务与系统通知都收在这里；未读会同步到右下角铃铛。</p>
         </div>
-        <button
-          v-if="unread > 0"
-          class="ib-ghost"
-          type="button"
-          :disabled="busy"
-          @click="markAll"
-        >全部已读</button>
+        <div class="ib-head-acts">
+          <button
+            v-if="unread > 0"
+            class="ib-ghost"
+            type="button"
+            :disabled="busy"
+            @click="markAll"
+          >全部已读</button>
+          <button
+            v-if="total > 0"
+            class="ib-ghost ib-danger"
+            type="button"
+            :disabled="busy"
+            @click="clearRead"
+          >清空已读</button>
+        </div>
       </div>
 
       <div class="ib-tabs" role="tablist">
@@ -76,6 +85,12 @@
             :disabled="busy"
             @click="markRead(it)"
           >标为已读</button>
+          <button
+            class="ib-ghost ib-danger"
+            type="button"
+            :disabled="busy"
+            @click="deleteOne(it)"
+          >删除</button>
         </div>
       </article>
     </section>
@@ -221,6 +236,40 @@ async function markAll() {
   }
 }
 
+async function deleteOne(it: Notice) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    const res = await authFetch('/api/notifications/' + it.notification_id, { method: 'DELETE' });
+    if (res && res.ok) {
+      items.value = items.value.filter((x) => x.notification_id !== it.notification_id);
+      total.value = Math.max(0, total.value - 1);
+      if (!it.is_read) unread.value = Math.max(0, unread.value - 1);
+    } else {
+      error.value = '删除失败，请稍后再试';
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function clearRead() {
+  if (busy.value) return;
+  if (!window.confirm('清空所有已读通知？未读消息会保留。')) return;
+  busy.value = true;
+  try {
+    const res = await authFetch('/api/notifications/read-all', { method: 'DELETE' });
+    if (res && res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const removed = Number(data.deleted || 0);
+      items.value = items.value.filter((x) => !x.is_read);
+      total.value = Math.max(0, total.value - removed);
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
 function openLink(it: Notice) {
   void markRead(it);
   const link = String(it.link || '');
@@ -256,6 +305,19 @@ onMounted(() => {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+
+.ib-head-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.ib-danger {
+  border-color: #f3c9c9;
+  color: #b42318;
 }
 
 .ib-back {

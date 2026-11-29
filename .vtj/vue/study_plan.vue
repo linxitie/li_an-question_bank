@@ -2015,4 +2015,48 @@
 .task-item { border-radius: 10px; background: #fff; border: 1px solid #eef1f7; box-shadow: none; }
 .task-item:hover { border-color: #dfe5f2; }
 @media (max-width: 900px) { .plan-main, .page-pad { padding-left: 16px; padding-right: 16px; } }
+
+/* ===== v13 手机端 IA 收口（R3：只改样式，不改模板） =====
+   目标：hero 不再像 PC 大横幅、阶段卡横滑、正文单列、底部给 tabbar 留位。 */
+@media (max-width: 700px) {
+  .plan-page { min-height: 100vh; padding-bottom: 76px; }
+  .hero { margin: 10px 10px 0; border-radius: 14px; }
+  .hero-content { padding: 14px; }
+  .hero-title { font-size: 19px; }
+  .hero-sub { font-size: 11.5px; margin-top: 2px; }
+  .hero-badge { font-size: 10px; padding: 1px 6px; }
+  .progress-ring-wrap { flex-direction: row; align-items: center; gap: 12px; }
+  .ring { width: 76px; height: 76px; flex: none; }
+  .ring-percent { font-size: 15px; color: #1a2b5f; }
+  .ring-label { font-size: 10px; color: #8a8faa; }
+  .ring-bg { stroke: #e6ecf5; }
+  .ring-fg { stroke: #22c55e; }
+  .hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: 1; min-width: 0; }
+  .stat-num { font-size: 15px; line-height: 1.2; }
+  .stat-label { font-size: 10px; }
+  .plan-body { padding: 10px 10px 16px; }
+  .plan-body > * { margin-bottom: 10px; }
+  .card, .panel, .section { border-radius: 12px; }
+  .section-title { font-size: 15px; }
+  .phase-grid {
+    display: flex; flex-direction: row; gap: 10px;
+    overflow-x: auto; scroll-snap-type: x mandatory;
+    padding-bottom: 6px; -webkit-overflow-scrolling: touch;
+  }
+  .phase-card {
+    flex: 0 0 82%; min-width: 82%; scroll-snap-align: start;
+    padding: 12px; border-radius: 12px;
+  }
+  .phase-name { font-size: 14px; }
+  .phase-focus { font-size: 11.5px; line-height: 1.6; }
+  .action-row { flex-direction: column; }
+  .action-row .action-btn, .action-row .btn-primary, .action-row .primary-btn { width: 100%; min-height: 44px; }
+  .week-dots { overflow-x: auto; padding-bottom: 4px; }
+  .week-dot { flex: 0 0 auto; width: 44px; height: 34px; }
+  .task-item { padding: 12px; }
+  .task-title { font-size: 14px; }
+  .task-meta { font-size: 11px; }
+  .form-card, .result-area { padding: 12px; }
+  .plan-radar { max-width: 100%; height: auto; }
+}
 </style>

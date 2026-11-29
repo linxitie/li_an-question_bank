@@ -104,6 +104,8 @@ export interface NewsFavoriteItem {
   category?: string;
   summary?: string;
   create_time?: string;
+  reading_seconds?: number;
+  note_count?: number;
   quote_id?: number;
   obsidian_source?: string;
 }
@@ -120,6 +122,8 @@ export interface QuestionFavoriteItem {
   subject_id: number | null;
   subject_name: string;
   subcategory: string;
+  reading_seconds?: number;
+  note_count?: number;
   create_time?: string;
 }
 

@@ -1,14 +1,14 @@
 {
  "meta": {
-  "generated_at": "2026-11-28 20:27:48",
+  "generated_at": "2026-11-29 15:49:33",
   "generated_by": "scripts/gates/gate_l1g_field_fingerprint.py --rebaseline",
-  "reason": "v11 B1 内容清洗：仅删固定句式导语（9 题），题量/字段不变；同步基线",
+  "reason": "v13 复习缺口补齐：5 道公专题按题干归入行测对应考点（1542/1813/2191/3110/3421），总题量 4326 不变，同步容量护栏",
   "scope": "现行题库全量逐字段指纹（subject_id/type_id/options/answer/answer_analysis）",
   "expected_total": 4326,
   "expected_counts": {
-   "1": 1097,
+   "1": 1102,
    "2": 56,
-   "3": 3173
+   "3": 3168
   },
   "legacy": {
    "expected_count": 2583,
@@ -4475,7 +4475,7 @@
   },
   {
    "question_id": 1542,
-   "sha256_16": "42b8910ad3994be4"
+   "sha256_16": "526c94c56bbaebf0"
   },
   {
    "question_id": 1543,
@@ -5375,7 +5375,7 @@
   },
   {
    "question_id": 1813,
-   "sha256_16": "d56bb01382c8b148"
+   "sha256_16": "1f38ce2f7abd6597"
   },
   {
    "question_id": 1814,
@@ -6791,7 +6791,7 @@
   },
   {
    "question_id": 2191,
-   "sha256_16": "93c0440f316ca790"
+   "sha256_16": "dbf814e68c5d3186"
   },
   {
    "question_id": 2192,
@@ -10351,7 +10351,7 @@
   },
   {
    "question_id": 3110,
-   "sha256_16": "b9e6ba9bf67544c5"
+   "sha256_16": "9ce18c870942a76a"
   },
   {
    "question_id": 3111,
@@ -11595,7 +11595,7 @@
   },
   {
    "question_id": 3421,
-   "sha256_16": "52a726504731c465"
+   "sha256_16": "388038b0cfdb046d"
   },
   {
    "question_id": 3422,

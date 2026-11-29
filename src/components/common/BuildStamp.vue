@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 
 interface AppBuild {
@@ -53,9 +53,15 @@ const isMismatch = computed(() => {
 });
 
 // 答题页底部有「上一题 / 下一题 / 交卷」满宽操作条，角标会压住按钮；
-// 但版本真的不一致时必须继续显示（这是排查线索，不能因为页面类型被藏掉）
+// 手机端右下角同时有番茄钟/通知铃铛，角标会叠在它们上面，因此手机端整体隐藏。
+// 排查版本仍可通过桌面端角标、/health 与收件箱「关于」页。
 const isAnswering = computed(() => route.path.indexOf('/exercise') === 0);
-const showStamp = computed(() => !isAnswering.value || isMismatch.value);
+const isMobile = ref(false);
+const mobileQuery = typeof window !== 'undefined' && window.matchMedia
+  ? window.matchMedia('(max-width: 700px)')
+  : null;
+const syncMobile = () => { isMobile.value = !!mobileQuery?.matches; };
+const showStamp = computed(() => !isAnswering.value && !isMobile.value);
 
 const tip = computed(() => {
   const lines = [
@@ -79,11 +85,17 @@ async function copyInfo() {
 }
 
 onMounted(() => {
+  syncMobile();
+  mobileQuery?.addEventListener?.('change', syncMobile);
   read();
   timer = window.setInterval(read, 800);
   window.setTimeout(() => {
     if (timer) window.clearInterval(timer);
   }, 30000);
+});
+
+onBeforeUnmount(() => {
+  mobileQuery?.removeEventListener?.('change', syncMobile);
 });
 
 onUnmounted(() => {

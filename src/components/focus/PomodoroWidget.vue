@@ -1,14 +1,14 @@
 <template>
-  <div class="pomo" :class="{ 'pomo--open': open, 'pomo--running': state.running }">
-    <!-- 收起态：圆形气泡 -->
-    <button v-if="!open" class="pomo__bubble" @click="open = true; refreshOnOpen()" :title="'番茄钟 ' + display">
+  <div ref="rootEl" class="pomo" :class="{ 'pomo--open': open, 'pomo--running': state.running }">
+    <!-- 收起态：圆形气泡（手机端可拖动） -->
+    <button v-if="!open" class="pomo__bubble" @click="onBubbleClick" @pointerdown="onDragStart" :title="'番茄钟 ' + display">
       <span class="pomo__bubble-icon">🍅</span>
       <span class="pomo__bubble-time">{{ display }}</span>
     </button>
 
     <!-- 展开态：小窗 -->
     <div v-else class="pomo__panel">
-      <div class="pomo__head">
+      <div class="pomo__head" @pointerdown="onDragStart">
         <span class="pomo__mode">{{ state.mode === 'focus' ? '专注中' : '休息中' }}</span>
         <button class="pomo__close" @click="open = false">×</button>
       </div>
@@ -58,6 +58,11 @@ const BREAK_MIN = 5
 
 const open = ref(false)
 const immersive = ref(false)
+const rootEl = ref(null)
+const POS_KEY = 'li_an_pomo_pos_v1'
+let dragMoved = false
+let dragStart = { x: 0, y: 0, left: 0, top: 0 }
+let dragBound = false
 const state = reactive({
   mode: 'focus',       // focus | break
   running: false,
@@ -229,6 +234,78 @@ function refreshOnOpen() {
   loadTodayMinutes()
 }
 
+function isMobileViewport() {
+  return window.matchMedia('(max-width: 700px)').matches
+}
+
+function clampPosition(left, top) {
+  const maxLeft = Math.max(8, window.innerWidth - (open.value ? 226 : 60) - 8)
+  const maxTop = Math.max(8, window.innerHeight - (open.value ? 300 : 60) - 8)
+  return { left: Math.min(Math.max(8, left), maxLeft), top: Math.min(Math.max(8, top), maxTop) }
+}
+
+function applySavedPosition() {
+  if (!isMobileViewport()) return
+  try {
+    const raw = localStorage.getItem(POS_KEY)
+    if (!raw) return
+    const p = JSON.parse(raw)
+    const next = clampPosition(Number(p.left) || 12, Number(p.top) || 12)
+    if (rootEl.value) {
+      rootEl.value.style.left = next.left + 'px'
+      rootEl.value.style.top = next.top + 'px'
+      rootEl.value.style.right = 'auto'
+      rootEl.value.style.bottom = 'auto'
+    }
+  } catch (e) { /* 位置损坏就用默认左上角 */ }
+}
+
+function onDragStart(e) {
+  if (!isMobileViewport() || !rootEl.value) return
+  dragMoved = false
+  const rect = rootEl.value.getBoundingClientRect()
+  dragStart = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top }
+  const move = (ev) => {
+    if (!rootEl.value) return
+    const dx = ev.clientX - dragStart.x
+    const dy = ev.clientY - dragStart.y
+    if (Math.abs(dx) + Math.abs(dy) > 5) dragMoved = true
+    const next = clampPosition(dragStart.left + dx, dragStart.top + dy)
+    rootEl.value.style.left = next.left + 'px'
+    rootEl.value.style.top = next.top + 'px'
+    rootEl.value.style.right = 'auto'
+    rootEl.value.style.bottom = 'auto'
+  }
+  const up = () => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    dragBound = false
+    if (rootEl.value && dragMoved) {
+      try {
+        localStorage.setItem(POS_KEY, JSON.stringify({
+          left: parseFloat(rootEl.value.style.left) || 12,
+          top: parseFloat(rootEl.value.style.top) || 12,
+        }))
+      } catch (e) { /* 忽略 */ }
+    }
+  }
+  if (!dragBound) {
+    dragBound = true
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+}
+
+function onBubbleClick() {
+  // 拖动结束后的 click 不应顺带展开面板
+  if (dragMoved) {
+    dragMoved = false
+    return
+  }
+  open.value = true
+  refreshOnOpen()
+}
+
 function openImmersive() {
   // 进入沉浸前暂停小窗计时，避免两处同时倒数
   if (state.running) toggle()
@@ -267,6 +344,7 @@ async function loadTodayMinutes() {
 
 onMounted(() => {
   restore()
+  applySavedPosition()
   let tries = 0
   const tick = setInterval(() => {
     tries += 1
@@ -279,7 +357,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 </script>
 
 <style scoped>
-.pomo { position: fixed; right: 24px; bottom: 24px; z-index: 900; }
+.pomo { position: fixed; right: 24px; bottom: 24px; z-index: 300; }
 
 .pomo__bubble {
   display: flex; align-items: center; gap: 8px;
@@ -321,14 +399,9 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 .pomo__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 11px; color: #9ca3af; }
 .pomo__switch { border: none; background: none; color: #2563eb; font-size: 11px; cursor: pointer; }
 
-@media (max-width: 768px) {
-  /* 手机端：空闲时收成 44px 圆钮，避免压住正文；计时中才显示时间。 */
-  .pomo { right: 12px; bottom: 82px; }
-  .pomo:not(.pomo--running) .pomo__bubble { width: 44px; height: 44px; padding: 0; border-radius: 999px; justify-content: center; }
-  .pomo:not(.pomo--running) .pomo__bubble-time { display: none; }
-  .pomo:not(.pomo--running) { opacity: 0.72; }
-  .pomo:not(.pomo--running):hover, .pomo:not(.pomo--running):focus-within { opacity: 1; }
-  .pomo__panel { width: 210px; }
+@media (max-width: 1024px) {
+  /* 手机/平板隐藏番茄钟：浮层会压住底部按钮、答题卡格子和输入框，移动端以不遮挡为优先。 */
+  .pomo { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pomo__panel { animation: none; }

@@ -53,9 +53,18 @@
               'cell-wrong': examSubmitted && detailOf(q) && !detailOf(q).is_correct
             }"
             @click="jumpTo(i)"
-          >{{ i + 1 }}</button>
+          >
+            <span class="sheet-num">{{ i + 1 }}</span>
+            <span v-if="examSubmitted && detailOf(q) && detailOf(q).is_correct" class="sheet-mark">✓</span>
+            <span v-else-if="examSubmitted && detailOf(q) && !detailOf(q).is_correct" class="sheet-mark">✕</span>
+            <span v-else-if="!examSubmitted && isAnsweredAt(i)" class="sheet-dot"></span>
+            <span v-else class="sheet-dot is-empty"></span>
+          </button>
         </div>
-        <div class="sheet-legend">{{ examSubmitted ? '绿色=正确，红色=错误，红框=当前题' : '蓝色为当前题，绿色为已作答' }}</div>
+        <div class="sheet-legend">
+          <span v-if="examSubmitted">✓ 正确 · ✕ 错误 · · 未答 · 红框当前题</span>
+          <span v-else>· 已答 · 未答 · 红框当前题</span>
+        </div>
       </div>
     </div>
 
@@ -1020,18 +1029,28 @@ onUnmounted(() => {
   gap: 8px;
 }
 .sheet-cell {
-  height: 38px;
+  height: 46px;
   border: 1px solid #d8dfe8;
   border-radius: 8px;
   background: #fff;
   color: #1a2b5f;
   font-size: 14px;
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
 }
+.sheet-num { line-height: 1.1; }
+.sheet-mark { font-size: 11px; line-height: 1; font-weight: 700; }
+.sheet-dot { width: 4px; height: 4px; border-radius: 50%; background: #2563eb; }
+.sheet-dot.is-empty { background: #cbd5e1; }
 .sheet-cell.done {
-  background: #10b981;
-  border-color: #10b981;
-  color: #fff;
+  background: #eef4ff;
+  border-color: #c7dcff;
+  color: #1d4ed8;
 }
 .sheet-cell.current {
   outline: 2px solid #1a2b5f;

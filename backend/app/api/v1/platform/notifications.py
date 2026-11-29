@@ -99,3 +99,41 @@ async def mark_all_read(
     ).update({UserNotification.is_read: 1})
     db.commit()
     return {"success": True}
+
+@router.delete("/read-all", summary="清空已读通知")
+async def delete_all_read(
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """只删已读，保留未读；未读是用户还没处理的提醒，不能被批量误删。"""
+    deleted = (
+        db.query(UserNotification)
+        .filter(
+            UserNotification.user_id == current_user.user_id,
+            UserNotification.is_read == 1,
+        )
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return {"success": True, "deleted": int(deleted or 0)}
+
+
+@router.delete("/{notification_id}", summary="删除单条通知")
+async def delete_notification(
+    notification_id: int,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(UserNotification)
+        .filter(
+            UserNotification.notification_id == notification_id,
+            UserNotification.user_id == current_user.user_id,
+        )
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="通知不存在")
+    db.delete(row)
+    db.commit()
+    return {"success": True}

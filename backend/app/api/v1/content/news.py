@@ -14,6 +14,7 @@ from typing import List, Optional
 from datetime import datetime, date as date_cls
 
 from fastapi import APIRouter, Depends, Query, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -368,6 +369,60 @@ async def get_today_news(
 # ════════════════════════════════════════════════════════════
 
 
+class ReadingReport(BaseModel):
+    """前端一次上报的阅读秒数；单次上限 1 小时，防止误传天文数字。"""
+
+    seconds: int = Field(0, ge=0, le=3600, description="本次阅读秒数，0-3600")
+
+
+@router.post("/{news_id}/reading", summary="上报新闻阅读时长")
+async def report_reading(
+    news_id: int,
+    payload: ReadingReport,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """累加当前用户对某篇新闻的阅读时长，并同步到收藏卡快照。
+
+    前端在新闻详情页挂载时记开始时间、卸载时上报差值；单次最多累加
+    3600 秒。阅读记录不存在时补建，保证直接从收藏进入也能计时。
+    """
+    article = db.query(NewsArticle).filter(NewsArticle.news_id == news_id).first()
+    if not article:
+        raise HTTPException(status_code=404, detail="新闻不存在")
+
+    seconds = int(payload.seconds or 0)
+    record = (
+        db.query(NewsRead)
+        .filter(NewsRead.user_id == current_user.user_id, NewsRead.news_id == news_id)
+        .first()
+    )
+    if record is None:
+        record = NewsRead(user_id=current_user.user_id, news_id=news_id, reading_seconds=0)
+        db.add(record)
+        db.flush()
+
+    if seconds > 0:
+        record.reading_seconds = int(record.reading_seconds or 0) + seconds
+        # 收藏卡展示的是快照列，这里同步更新，避免列表页再回查源表。
+        db.query(NewsFavorite).filter(
+            NewsFavorite.user_id == current_user.user_id,
+            NewsFavorite.news_id == news_id,
+        ).update(
+            {NewsFavorite.reading_seconds: record.reading_seconds},
+            synchronize_session=False,
+        )
+        db.commit()
+        db.refresh(record)
+
+    return {
+        "success": True,
+        "news_id": news_id,
+        "added_seconds": seconds,
+        "reading_seconds": int(record.reading_seconds or 0),
+    }
+
+
 @router.post("/{news_id}/favorite", summary="收藏/取消收藏新闻")
 async def toggle_favorite(
     news_id: int, current_user: SysUser = Depends(get_current_user), db: Session = Depends(get_db)
@@ -403,6 +458,20 @@ async def get_favorites(
         .all()
     )
 
+    # 批量取笔记数与阅读时长，收藏卡直接展示，避免 N+1。
+    news_ids = [article.news_id for _, article in rows]
+    note_map = {}
+    read_map = {}
+    if news_ids:
+        note_map = dict(db.query(NewsNote.news_id, func.count(NewsNote.note_id)).filter(
+            NewsNote.user_id == current_user.user_id,
+            NewsNote.news_id.in_(news_ids),
+        ).group_by(NewsNote.news_id).all())
+        read_map = dict(db.query(NewsRead.news_id, NewsRead.reading_seconds).filter(
+            NewsRead.user_id == current_user.user_id,
+            NewsRead.news_id.in_(news_ids),
+        ).all())
+
     items = []
     for fav, article in rows:
         items.append(
@@ -417,6 +486,8 @@ async def get_favorites(
                 "publish_date": article.publish_date.isoformat() if article.publish_date else None,
                 "summary": article.summary,
                 "content": article.content or "",
+                "reading_seconds": max(int(fav.reading_seconds or 0), int(read_map.get(article.news_id) or 0)),
+                "note_count": max(int(fav.note_count or 0), int(note_map.get(article.news_id) or 0)),
             }
         )
 
