@@ -141,6 +141,33 @@
 上传提醒里「20 页约 20–30 秒」对两端都成立。回归：`gate_all --with-e2e` **11/11**、E2E **34/34**，
 answer/OCR 相关 pytest **30 passed**、parser **25 passed**，真实库零改动。
 
+### 2.5c 学生端也接上 300dpi + 定点补漏（2026-11-29）
+
+§2.5b 只统一了**速度**（都走 sidecar），但「300dpi + 二值化定点补漏」仍只在管理员答案草稿链路；
+学生上传/解析建卷/改答案还是 200dpi 一遍识别，被水印压住的题号行/结论行会整行丢。
+本次新增 `answer_ingest.parse_answer_file(abs_path, ext, *, expected, judge_out)` 作为**答案文件统一读法**：
+
+1. 文字版 PDF / docx / xlsx / txt → 原链路（`extract_lines_any` + `parse_answer_lines`），行为不变；
+2. **扫描件 PDF** → `ANSWER_OCR_DPI`（300）识别；
+3. 覆盖不足（题号数 < `expected`）时，用 §2.5 的 `_pages_of_missing()` 定位缺号页，**只对这些页**做二值化重识，
+   **只补缺号、绝不覆盖**已有答案；`judge_out` 同步补判断题题号。
+
+接入三个学生入口（与管理员补答案同口径）：
+- 学生上传考试卷+答案（`/my/files` → `_parse_exam_questions`）
+- 学生解析建卷（`/my/paper/parse` → `_parse_papers_into_draft`）
+- 学生改答案（`/my/paper/{material_id}/answers`）
+
+**实测**（隔离实例 8002 + 真实库副本 + 全新 OCR 缓存；答案均为 2025 广东 20 页扫描件）：
+
+| 入口 | 耗时 | 答案覆盖 |
+|---|---|---|
+| `parse_answer_file` 单测（expected=40） | 36.5s | **40/40**，`binarize_filled=4`、`binarize_pages=[1,4,5,6,19]` |
+| 学生解析建卷（2025 广东题本 PDF + 扫描答案） | **22.5s** | 40 题 / **40 有答案** / 缺号 [] |
+| 学生上传考试卷+答案（同组合） | **23.0s** | 40 题 / **0 空答案** / `exam_open=1` |
+| 学生改答案（同一份卷） | **21.5s** | `parsed=40, changed=0`（已完全一致） |
+
+回归：`gate_all --with-e2e` **11/11**、E2E **34/34**；answer/OCR/parser pytest **55 passed**；真实库零改动。
+
 ### 2.6 真实上传用时（上传提醒的数值来源）
 
 前两节是"识别耗时"，用户看到的是"上传 → 草稿就绪"。用**隔离实例**（8002 + 真实库副本 + 全新 OCR 缓存，不碰真库）走管理员补答案同一条接口实测：
