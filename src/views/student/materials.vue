@@ -97,10 +97,6 @@
           </div>
         </div>
       </div>
-      <div v-if="summary" class="mp-progress">
-        <span>进度 {{ summary.studied }} / {{ summary.total }}</span>
-        <div class="mp-bar"><i :style="{ width: summary.percentage + '%' }" /></div>
-      </div>
     </header>
 
     <!-- 骨架 -->
@@ -544,7 +540,6 @@ import {
   downloadMaterialFile,
   fetchLibraryDetail,
   fetchLibraryList,
-  fetchLibraryProgressSummary,
   reportLibraryProgress,
   type LibraryMaterial,
   type LibraryMaterialDetail,
@@ -676,8 +671,6 @@ function openCardDetail(it: LibraryMaterial) {
   if (!it?.id) return;
   router.push(`/materials/detail?subject=${subject.value}&id=${it.id}`);
 }
-const summary = ref<{ studied: number; total: number; percentage: number } | null>(null);
-
 const pageEmpty = computed(() => SECTIONS.every((s) => !(data[s.key] || []).length));
 
 function itemsOf(key: string): LibraryMaterial[] {
@@ -1057,7 +1050,6 @@ async function loadAll() {
     recent.value = pushRecentSearch(kw);
   }
   loading.value = false;
-  loadSummary();
 }
 
 watch(keyword, () => {
@@ -1075,19 +1067,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onSlashShortcut);
 });
 
-async function loadSummary() {
-  const token = (window as any).__VTJ_AUTH__;
-  if (!token?.isLoggedIn?.()) {
-    summary.value = null;
-    return;
-  }
-  try {
-    summary.value = await fetchLibraryProgressSummary(subject.value);
-  } catch (e) {
-    console.warn('[Materials] 进度加载失败:', e);
-    summary.value = null;
-  }
-}
+// 2026-11-29（用户需求）：右上角「进度 x/y」不随阅读卡片/讲义/考试增长，整块下线。
+// 原 loadSummary() + summary 状态 + fetchLibraryProgressSummary 一并移除，避免留下死代码。
 
 function switchSubject(key: LibrarySubject) {
   router.push(`/materials/${key}`);
@@ -1166,8 +1147,9 @@ async function markStudied() {
   try {
     await reportLibraryProgress({ materialId: reader.materialId, progressPercent: 100, completed: true });
     reader.marked = true;
-    ElMessage.success('已标记学完，学习进度 +1');
-    loadSummary();
+    // 2026-11-29：右上角「进度 x/y」已按用户要求下线（它不随阅读/考试变化），
+    // 这里只保留"已标记学完"这句事实反馈，并继续把进度上报给后端（数据仍要记）。
+    ElMessage.success('已标记学完');
   } catch (e: any) {
     ElMessage.error('标记失败：' + (e?.message || '网络异常'));
   }
@@ -1293,11 +1275,6 @@ onMounted(loadAll);
   background: var(--c);
   border-color: var(--c);
   color: #fff;
-}
-.mp-progress {
-  min-width: 180px;
-  font-size: 13px;
-  color: #5a6b85;
 }
 /* ───────── 检索框（2026-11-25，方案 B）───────── */
 .mp-search {
@@ -1437,20 +1414,6 @@ onMounted(loadAll);
   color: inherit;
   border-radius: 3px;
   padding: 0 1px;
-}
-.mp-bar {
-  height: 6px;
-  border-radius: 3px;
-  background: #e9edf6;
-  margin-top: 6px;
-  overflow: hidden;
-}
-.mp-bar i {
-  display: block;
-  height: 100%;
-  background: var(--c);
-  border-radius: 3px;
-  transition: width 0.3s;
 }
 /* ---------- 分区 ---------- */
 .mp-section {
@@ -2061,10 +2024,9 @@ onMounted(loadAll);
    这里只把「字体 / 中性色 / 圆角 / 阴影」对齐全局 token，避免各页各写一套灰。
    见 docs/superpowers/specs/页面主题统一_与首页一致_设计方案_v1.md */
 .mp { background: var(--app-bg); font-family: var(--app-font); color: var(--app-text); }
-.mp-sub, .mp-hint, .mp-card-meta, .mp-meta-line, .mp-file-line, .mp-progress { color: var(--app-text-sub); }
+.mp-sub, .mp-hint, .mp-card-meta, .mp-meta-line, .mp-file-line { color: var(--app-text-sub); }
 .mp-head { border-color: var(--app-line); border-radius: var(--app-r-card); }
 .mp-section, .mp-card { border-color: var(--app-line); border-radius: var(--app-r-card); box-shadow: var(--app-shadow-card); }
 .mp-tab { border-radius: var(--app-r-ctl); border-color: var(--app-line); }
 .mp-back { border-radius: var(--app-r-ctl); }
-.mp-bar { background: var(--app-line-soft); }
 </style>
