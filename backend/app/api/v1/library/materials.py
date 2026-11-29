@@ -5862,10 +5862,10 @@ def _parse_exam_questions(q_path, a_path):
     只读文件、不碰数据库 —— 上传前就能拿它做"答案是否全覆盖"的判定（D84-B），
     判定不过就 400，不会留下半条资料。
     """
+    from ....services import answer_ingest as _answers
     from ....services.ocr_service import extract_lines_hybrid
     from ....services.paper_docx_parser import (
         attach_judge_options,
-        parse_answer_lines,
         split_questions,
     )
 
@@ -5877,8 +5877,11 @@ def _parse_exam_questions(q_path, a_path):
                 "error": "题本里没识别到题目"}
     if a_path:
         judge_nums: set[int] = set()
-        a_lines, a_meta = extract_lines_hybrid(a_path, allow_ocr=True)
-        amap = parse_answer_lines(a_lines, judge_out=judge_nums)
+        # 2026-11-29：答案文件统一走 answer_ingest 的读法（扫描件 300dpi + 定点二值化补漏），
+        # 与「管理员补答案」同口径；文字版 PDF/Word 行为不变。
+        a_ext = _os.path.splitext(a_path)[1].lstrip(".").lower()
+        amap, a_meta = _answers.parse_answer_file(
+            a_path, a_ext, expected=len(questions), judge_out=judge_nums)
         for q in questions:
             if not q.get("answer") and q["index"] in amap:
                 q["answer"] = amap[q["index"]]
@@ -6054,16 +6057,20 @@ def _parse_papers_into_draft(q_path, ans_path=None, progress=None):
     与旧版的唯一差别：取文本从 `extract_lines_any()` 换成 `extract_lines_hybrid()` ——
     先走文字层（行为和以前完全一致），抽不到才 OCR。
     """
+    from ....services import answer_ingest as _answers
     from ....services.ocr_service import extract_lines_hybrid
-    from ....services.paper_docx_parser import attach_judge_options, parse_answer_lines, split_questions
+    from ....services.paper_docx_parser import attach_judge_options, split_questions
 
     q_lines, q_meta = extract_lines_hybrid(q_path, allow_ocr=True, progress=progress)
     questions, stats = split_questions(q_lines)
     stats["question_source"] = q_meta
     if ans_path:
         judge_nums: set[int] = set()
-        a_lines, a_meta = extract_lines_hybrid(ans_path, allow_ocr=True)
-        amap = parse_answer_lines(a_lines, judge_out=judge_nums)
+        # 2026-11-29（用户要求）：学生解析建卷的答案也走 300dpi + 定点二值化补漏
+        # （与管理员补答案同一口径），避免被水印压住的题号行整行丢。
+        a_ext = _os.path.splitext(str(ans_path))[1].lstrip(".").lower()
+        amap, a_meta = _answers.parse_answer_file(
+            str(ans_path), a_ext, expected=len(questions), judge_out=judge_nums)
         for q in questions:
             if not q.get("answer") and q["index"] in amap:
                 q["answer"] = amap[q["index"]]
@@ -6694,7 +6701,6 @@ async def my_reupload_answers(
     幂等：按题干文本判重，已存在的题绝不会重复添加。
     """
     from ....models.models import ExamPaper, QuestionBank, PaperQuestionRelation
-    from ....services.paper_docx_parser import extract_lines_any, parse_answer_lines
 
     m = db.query(StudyMaterial).filter(StudyMaterial.material_id == material_id).first()
     if not m or getattr(m, "owner_id", None) != current_user.user_id:
@@ -6718,7 +6724,15 @@ async def my_reupload_answers(
     with open(apath, "wb") as fh:
         fh.write(data)
 
-    amap = parse_answer_lines(extract_lines_any(apath))
+    # 2026-11-29（用户要求）：学生「改答案」也走 300dpi + 定点二值化补漏，
+    # expected 用卷内题数（缺号按卷面题号判断），与管理员补答案同口径。
+    from ....services import answer_ingest as _answers
+
+    _rows_total = db.query(PaperQuestionRelation).filter(
+        PaperQuestionRelation.paper_id == paper.paper_id).count()
+    amap, _a_meta = _answers.parse_answer_file(
+        apath, _os.path.splitext(name)[1].lstrip(".").lower(),
+        expected=_rows_total or None)
     if not amap:
         raise HTTPException(400, "答案文件里没解析出答案（支持：整段答案表 `1-5 ABCDA`、"
                                  "逐题 `答案：A`、解析体 `故正确答案为A`）")

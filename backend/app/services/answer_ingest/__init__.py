@@ -17,7 +17,8 @@ from .service import (MAX_CONFLICT_RATIO, MIN_COVER_RATIO, AnswerIngestError,
                       apply_draft, check_paper_match, cleanup_expired,
                       create_answer_draft, discard_draft, draft_brief,
                       draft_payload, fill_answer_draft, items_of, latest_of,
-                      paper_brief, paper_questions, parse_answers,
+                      paper_brief, paper_questions, parse_answer_file,
+                      parse_answers,
                       pdf_text_layer_empty, update_items)
 
 __all__ = [

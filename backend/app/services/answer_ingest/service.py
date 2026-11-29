@@ -23,7 +23,7 @@ import os
 import re
 import shutil
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -471,6 +471,83 @@ def _pages_of_missing(page_texts: List[str], missing: List[int],
             if (n - 1) in near or (n + 1) in near:
                 picks.append(idx + 1)
     return sorted(set(picks))[:limit]
+
+
+def parse_answer_file(abs_path: str, ext: str, *, expected: Optional[int] = None,
+                      judge_out: Optional[Set[int]] = None) -> Tuple[Dict[int, str], dict]:
+    """答案文件 → `{题号: 答案}`（学生端与管理员共用的一套读法）。
+
+    2026-11-29（用户要求"补齐学生端 300dpi + 二值化定点补漏"）：学生上传/解析建卷/改答案
+    原先只跑一遍 200dpi 识别，被水印压住的题号行/结论行会整行丢（与管理员补答案实测差
+    3–4 题）。现在统一成同一口径：
+
+    1. 文字版 PDF / docx / xlsx / txt：走原链路（`extract_lines_any` + `parse_answer_lines`），
+       行为与以前完全一致；
+    2. **扫描件 PDF**：`ANSWER_OCR_DPI`（300）识别；
+    3. 覆盖不足（题号数 < `expected`）时，只对"缺号所在页"做**二值化重识**（定点补漏），
+       **只补缺号、绝不覆盖**已有答案。
+
+    `judge_out`：判断题题号集合（出参，与 `parse_answer_lines` 同口径）。
+    返回 `(amap, meta)`；meta 里 `via=text|ocr`、`binarize_filled`、`binarize_pages` 等。
+    """
+    from ..paper_docx_parser import extract_lines_any, parse_answer_lines
+
+    ext = (ext or "").lower().lstrip(".")
+    judge = judge_out if judge_out is not None else set()
+
+    def _text_path(why: str) -> Tuple[Dict[int, str], dict]:
+        lines = extract_lines_any(abs_path)
+        amap = parse_answer_lines(lines, judge_out=judge)
+        return amap, {"via": "text", "lines": len(lines), "why": why}
+
+    if ext != "pdf":
+        return _text_path("non-pdf")
+    try:
+        if not pdf_text_layer_empty(abs_path):
+            return _text_path("text-layer")
+    except Exception:                              # noqa: BLE001 —— 判不出来就当文字版，保持旧行为
+        return _text_path("probe-failed")
+
+    # ---- 扫描件：300dpi + 定点二值化补漏 ----
+    from .. import ocr_sidecar
+
+    try:
+        text, info = ocr_sidecar.read_pdf_text(
+            abs_path, dpi=ANSWER_OCR_DPI, keep_pages=True)
+    except ocr_sidecar.OcrError:
+        raise
+    page_texts = info.pop("page_texts", None) or []
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    amap = parse_answer_lines(lines, judge_out=judge)
+    meta: dict = {"via": "ocr", "dpi": ANSWER_OCR_DPI,
+                  "pages": info.get("pages_done") or info.get("pages"),
+                  "secs": info.get("seconds"), "binarize_filled": 0,
+                  "binarize_pages": []}
+    if not expected or len(amap) >= int(expected) or not page_texts:
+        return amap, meta
+
+    missing = [n for n in range(1, int(expected) + 1) if n not in amap]
+    pages = _pages_of_missing(page_texts, missing)
+    try:
+        sub_text, _sub = ocr_sidecar.read_pdf_text(
+            abs_path, dpi=ANSWER_OCR_DPI, binarize=True, pages=pages or None)
+    except Exception as exc:                       # noqa: BLE001 —— 补漏失败不影响主结果
+        logger.warning("[answer_ingest] 学生端定点补漏失败（不影响主结果）：%s", exc)
+        return amap, meta
+    sub_lines = [ln.strip() for ln in (sub_text or "").splitlines() if ln.strip()]
+    sub_judge: Set[int] = set()
+    sub_map = parse_answer_lines(sub_lines, judge_out=sub_judge)
+    filled = 0
+    for no, ans in sub_map.items():
+        if no not in amap and (ans or "").strip():
+            amap[no] = ans
+            filled += 1
+    if filled:
+        judge |= sub_judge
+        logger.info("[answer_ingest] 学生端定点补漏补上 %s 题（页 %s）", filled, pages)
+    meta["binarize_filled"] = filled
+    meta["binarize_pages"] = pages
+    return amap, meta
 
 
 def _fill_from_binarize(abs_path: str, ext: str, items: List[dict],
