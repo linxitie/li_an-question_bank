@@ -34,6 +34,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 from pathlib import Path
@@ -184,20 +185,66 @@ def _sorted_page_lines(result) -> list[str]:
     return [re.sub(r"\s+", " ", t).strip() for _y, _x, t in items if t.strip()]
 
 
+def _sidecar_lines(p: Path, progress=None) -> tuple[list[str], dict] | None:
+    """**统一到最新 OCR 管线**（2026-11-29）：走 `ocr_sidecar`（rapidocr v3 tiny + 页级线程池）。
+
+    为什么改这里：学生上传/解析建卷、管理员导题都走 `extract_lines_hybrid` → 本文件；
+    而本文件原来用**旧的进程内 PP-OCRv3 + 串行 + 150dpi**，实测 20 页扫描答案要 125s，
+    与管理员补答案（sidecar 新管线，20–30s）差 4–5 倍。统一后所有入口同一套速度。
+
+    不可用 / 失败时返回 None，由调用方回退到原来的进程内引擎（行为不丢）。
+    """
+    try:
+        from . import ocr_sidecar
+
+        ok, _why = ocr_sidecar.available()
+        if not ok:
+            return None
+        dpi = int(os.environ.get("OCR_DPI", "200"))     # 200 与试卷 layout 链路同口径
+        text, info = ocr_sidecar.read_pdf_text(
+            str(p), dpi=dpi, max_pages=OCR_MAX_PAGES, progress=progress)
+        lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+        if not lines:
+            return None
+        meta = {
+            "engine": info.get("engine") or "rapidocr",
+            "dpi": dpi,
+            "pages": info.get("pages_done") or info.get("pages") or 0,
+            "elapsed": info.get("seconds"),
+            "cached": False,
+            "sidecar": True,
+        }
+        return lines, meta
+    except Exception as exc:                            # noqa: BLE001 —— 回退，不打断导入
+        sys.stderr.write(f"[ocr] sidecar 不可用，回退进程内引擎：{exc}\n")
+        return None
+
+
 def ocr_pdf_lines(path: str | Path, page_from: int = 1, page_to: int | None = None,
                   progress=None) -> tuple[list[str], dict]:
     """把 PDF 逐页 OCR 成文本行。返回 (lines, meta)。
 
     `progress(done, total)` 可选回调，用于把"OCR 12/48 页"回报到任务表。
+    2026-11-29：优先走 `ocr_sidecar`（最新管线，快 4–5 倍）；不可用时回退进程内引擎。
     """
     p = Path(path)
-    ok, why = engine_ready()
-    if not ok:
-        raise RuntimeError(f"OCR 不可用：{why}")
 
     cached = load_cache(p)
     if cached:
         return cached, {"engine": "cache", "pages": len(cached), "cached": True}
+
+    # 只做整份识别时用 sidecar（它按页并行，且没有 page_from 概念）；
+    # 分段识别（page_from>1）仍走进程内引擎，避免语义变化。
+    if int(page_from) <= 1 and not page_to:
+        fast = _sidecar_lines(p, progress=progress)
+        if fast is not None:
+            lines, meta = fast
+            save_cache(p, lines, meta)
+            return lines, meta
+
+    ok, why = engine_ready()
+    if not ok:
+        raise RuntimeError(f"OCR 不可用：{why}")
 
     import fitz  # PyMuPDF
 
