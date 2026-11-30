@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import html
 import json
 import re
 from typing import Any, Dict, Iterable, List, Optional
@@ -71,6 +72,110 @@ def _static_exists(url: str, question_id: Optional[int] = None) -> bool:
 _ANSWER_LETTER = re.compile(r"^\s*[A-Da-d](\s*[,，、]\s*[A-Da-d])*\s*$")
 
 
+_HTML_TAG = re.compile(r"<[^>]*>")
+_IMG_TAG = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
+_MARKER_TEXT = re.compile(r"\[IMAGE:[^\]]+\]", re.IGNORECASE)
+_WS = re.compile(r"\s+")
+
+
+def _plain_snippet(text: str, limit: int = 140) -> str:
+    """把题干压成纯文本摘要，避免列表把 <img> 标签当正文显示。
+
+    先 unescape 再剥标签，是为了兼容历史数据里被转义成
+    ``&lt;img ...&gt;`` 的存量文本；图片本身不丢，由 image_refs 单独展示。
+    """
+    out = html.unescape(str(text or ""))
+    out = _IMG_TAG.sub(" [图片] ", out)
+    out = _MARKER_TEXT.sub(" [图片] ", out)
+    out = _HTML_TAG.sub(" ", out)
+    out = _WS.sub(" ", out).strip()
+    if len(out) > limit:
+        out = out[:limit].rstrip() + "…"
+    return out
+
+
+def _collect_image_refs(
+    q,
+    marker_texts: List[tuple],
+    image_rows: Optional[List[str]],
+    cache: Dict[str, bool],
+) -> List[Dict[str, Any]]:
+    """合并 marker、存量 <img>、question_image 三类图片来源。
+
+    返回值是展示用元数据，不回传二进制。``source`` 区分来源，
+    ``label`` 让教师能看懂这张图属于题干、要求、选项还是关联记录。
+    """
+    qid = getattr(q, "question_id", None)
+    refs: List[Dict[str, Any]] = []
+    seen: Dict[str, Dict[str, Any]] = {}
+
+    def put(src: str, url: str, exists: bool, source: str, label: str) -> None:
+        src = str(src or "").strip()
+        if not src:
+            return
+        if src in seen:
+            # 同一路径同时来自题干与 question_image 时，以题干引用为准
+            if source == "html" and seen[src].get("source") != "html":
+                seen[src].update(url=url, exists=exists, source=source, label=label)
+            return
+        ref = {
+            "src": src,
+            "url": url or "",
+            "exists": bool(exists),
+            "source": source,
+            "label": label,
+        }
+        seen[src] = ref
+        refs.append(ref)
+
+    for text, label in marker_texts:
+        for full, hash_, seq, idx in image_markers.iter_markers(text or ""):
+            key = f"{hash_}_{seq}_{idx}"
+            cache_key = "marker:" + key
+            resolved = ""
+            if cache_key not in cache:
+                try:
+                    resolved = image_markers.resolve(
+                        hash_, seq, idx, question_id=qid
+                    ) or ""
+                except Exception:
+                    # 解析异常按“存在”处理，避免把系统错误误报成缺图
+                    cache[cache_key] = True
+                else:
+                    cache[cache_key] = bool(resolved)
+            elif cache[cache_key]:
+                try:
+                    resolved = image_markers.resolve(
+                        hash_, seq, idx, question_id=qid
+                    ) or ""
+                except Exception:
+                    resolved = ""
+            src = f"/static/questions/{key}.png"
+            put(src, resolved, bool(resolved), "marker", label)
+
+    for text, label in marker_texts:
+        for src in _IMG_SRC.findall(text or ""):
+            # data: URL 是内联图片，本身不是磁盘文件；既不算缺图，
+            # 也不塞进列表（base64 很长，会把接口响应撑大）。
+            if src.startswith("data:"):
+                continue
+            cache_key = "src:" + src
+            if cache_key not in cache:
+                cache[cache_key] = _static_exists(src, qid)
+            exists = cache[cache_key]
+            put(src, src if exists else "", exists, "html", label)
+
+    for path in image_rows or []:
+        src = str(path)
+        cache_key = "row:" + src
+        if cache_key not in cache:
+            cache[cache_key] = _static_exists(src, qid)
+        exists = cache[cache_key]
+        put(src, src if exists else "", exists, "question_image", "关联图")
+
+    return refs
+
+
 def parse_options(raw: Any) -> List[Dict[str, str]]:
     """options 列兼容 JSON 字符串 / list / dict 三种历史写法。"""
     data = raw
@@ -116,34 +221,11 @@ def check_question(q, group=None, image_cache: Optional[Dict[str, bool]] = None,
     requirements = str(getattr(q, "requirements", "") or "")
     group_id = getattr(q, "group_id", None)
 
-    # 1) 配图：marker 解析不到磁盘文件
-    marker_texts = [content, requirements] + _option_texts(options)
-    missing_images: List[str] = []
-    for full, hash_, seq, idx in image_markers.iter_markers(*marker_texts):
-        key = f"{hash_}_{seq}_{idx}"
-        if key not in cache:
-            try:
-                cache[key] = bool(
-                    image_markers.resolve(hash_, seq, idx,
-                                          question_id=getattr(q, "question_id", None))
-                )
-            except Exception:
-                cache[key] = True  # 解析异常不当缺口，避免误报
-        if not cache[key]:
-            missing_images.append(full)
-    # 1b) 存量 <img src> 与 question_image 表：marker 之外的两条图片来源
-    for src in _IMG_SRC.findall(content):
-        key = "src:" + src
-        if key not in cache:
-            cache[key] = _static_exists(src, getattr(q, "question_id", None))
-        if not cache[key]:
-            missing_images.append(f"<img {src}>")
-    for path in image_rows or []:
-        key = "row:" + str(path)
-        if key not in cache:
-            cache[key] = _static_exists(str(path), getattr(q, "question_id", None))
-        if not cache[key]:
-            missing_images.append(str(path))
+    # 1) 配图：marker / 存量 <img> / question_image 三类统一收口
+    marker_texts = [(content, "题干图"), (requirements, "要求图")]
+    marker_texts += [(text, "选项图") for text in _option_texts(options)]
+    image_refs = _collect_image_refs(q, marker_texts, image_rows, cache)
+    missing_images = [ref["src"] for ref in image_refs if not ref["exists"]]
 
     if missing_images:
         kinds.append("missing_image")
@@ -193,6 +275,7 @@ def check_question(q, group=None, image_cache: Optional[Dict[str, bool]] = None,
         "kinds": kinds,
         "details": details,
         "missing_images": missing_images,
+        "image_refs": image_refs,
     }
 
 
@@ -294,14 +377,15 @@ def scan_query(db, subject_id: Optional[int] = None, kind: Optional[str] = None,
         q = by_id.get(qid)
         if not q:
             continue
-        detail = detail_map.get(qid, {"kinds": [], "details": {}})
+        detail = detail_map.get(qid, {"kinds": [], "details": {}, "image_refs": []})
         questions.append({
             "question_id": qid,
             "subject_id": q.subject_id,
-            "snippet": (str(q.question_content or "")[:80]),
+            "snippet": _plain_snippet(str(q.question_content or "")),
             "year": q.year,
             "kinds": detail["kinds"],
             "details": detail["details"],
+            "image_refs": detail.get("image_refs", []),
             "quality_score": getattr(q, "quality_score", None),
         })
 

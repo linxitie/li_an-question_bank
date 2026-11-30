@@ -62,7 +62,9 @@ def cache_key(buf: bytes, scope: str = '') -> str:
     仍会命中 MinerU 的旧结果（反过来也一样），表现为"配置改了没生效"。
     """
     suffix = ('_' + scope) if scope else ''
-    return 'v3' + suffix + '_' + hashlib.md5(buf or b"").hexdigest()
+    # v5（2026-11-30）：PDF 图片占位符从“题号”改为“页号+页内序号”，且小图开始
+    # 做 OCR 文本替换。旧 v3 缓存里的 marker 指向旧命名/旧位置，必须整体失效。
+    return 'v5' + suffix + '_' + hashlib.md5(buf or b"").hexdigest()
 
 
 def _paths(key: str):

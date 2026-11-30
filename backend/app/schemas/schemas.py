@@ -1095,6 +1095,17 @@ class ParsedQuestion(BaseModel):
     subject_category: Optional[str] = Field(None, description="科目大类: 行测/申论/公专/其他")
     confidence: float = Field(1.0, description="匹配置信度 0-1，<0.5为低置信度需人工核对")
     validation_errors: List[str] = Field(default_factory=list, description="校验错误列表，空列表表示校验通过")
+    # 申论/复合题字段：预览契约必须镜像解析器块，否则前端会丢“题目要求/材料”。
+    format: str = Field('', description="题目格式：essay/choice/...；空字符串表示旧客户端未提供")
+    requirements: List[str] = Field(default_factory=list, description="申论题目要求清单")
+    material_text: str = Field('', description="复合题共享材料正文")
+    material_titles: List[str] = Field(default_factory=list, description="材料小标题")
+    blocked: bool = Field(False, description="解析是否存在阻断性缺陷")
+    block_reasons: List[str] = Field(default_factory=list, description="阻断原因")
+    score: Optional[int] = Field(None, description="分值")
+    group_id: Optional[int] = Field(None, description="复合题组号")
+    question_level: Optional[int] = Field(None, description="1=单题，2=子题")
+    sort_order: Optional[int] = Field(None, description="组内/卷内顺序")
 
 
 class ParseRequest(BaseModel):

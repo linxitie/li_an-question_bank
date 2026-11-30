@@ -4,7 +4,7 @@
       <div class="header-left">
         <XIcon :icon="UploadFilled" :size="22" color="#ffffff"></XIcon>
         <span class="header-title">题目导入</span>
-        <span class="header-sub">单题录入 / 批量解析 / 图片 OCR</span>
+        <span class="header-sub">批量解析 / 图片 OCR</span>
       </div>
       <div class="header-right">
         <button class="back-btn" @click="goHome">
@@ -49,104 +49,6 @@
             @click="activeTab = tab.key">
             <XIcon :icon="tab.icon" :size="16" :color="activeTab === tab.key ? '#c41e3a' : '#8a8faa'"></XIcon>
             <span>{{ tab.title }}</span>
-          </div>
-        </div>
-
-        <!-- 单题录入 -->
-        <div class="card-content" v-show="activeTab === 'single'">
-          <div class="form-row">
-            <div class="form-item">
-              <label>试卷名称</label>
-              <input v-model="state.form.paper_name" placeholder="如：2024 国考行测真题" />
-            </div>
-            <div class="form-item form-item-sm">
-              <label>考试年份</label>
-              <input v-model="state.form.year" type="number" placeholder="可空" />
-            </div>
-            <div class="form-item form-item-md">
-              <label>考试省份</label>
-              <select v-model="state.form.province">
-                <option value="">可空</option>
-                <option v-for="p in provinceList" :key="p" :value="p">{{ p }}</option>
-              </select>
-            </div>
-            <div class="form-item form-item-md">
-              <label>考试类型</label>
-              <select v-model="state.form.exam_type">
-                <option value="">可空</option>
-                <option v-for="t in examTypeList" :key="t" :value="t">{{ t }}</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-item">
-              <label>科目</label>
-              <select v-model="state.form.subject_category">
-                <option value="行测">行测</option>
-                <option value="申论">申论</option>
-                <option value="公专">公专</option>
-                <option value="其他">其他</option>
-              </select>
-            </div>
-            <div class="form-item">
-              <label>题型</label>
-              <select v-model="state.form.question_type_detail">
-                <option value="单选题">单选题</option>
-                <option value="多选题">多选题</option>
-                <option value="论述题">论述题</option>
-                <option value="写作题">写作题</option>
-              </select>
-            </div>
-            <div class="form-item form-item-sm">
-              <label>分值</label>
-              <input v-model="state.form.score" type="number" min="0" max="100" step="0.5" />
-            </div>
-            <div class="form-item form-item-sm">
-              <label>难度</label>
-              <select v-model="state.form.difficulty">
-                <option :value="1">简单</option>
-                <option :value="2">较易</option>
-                <option :value="3">中等</option>
-                <option :value="4">较难</option>
-                <option :value="5">困难</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-item">
-            <label>题干内容 <span class="required">*</span></label>
-            <RichTextEditor v-model="state.form.question_content" placeholder="输入题目内容（必填，支持加粗/图片/表格）" />
-          </div>
-          <div class="form-item">
-            <label>选项</label>
-            <div class="option-row" v-for="(opt, idx) in state.form.options" :key="idx">
-              <span class="option-key">{{ opt.key }}</span>
-              <input v-model="opt.value" :placeholder="'选项 ' + opt.key" />
-              <button class="btn-icon" @click="removeOption(idx)" v-show="state.form.options.length > 2">
-                <XIcon :icon="Delete" :size="14" color="#c41e3a"></XIcon>
-              </button>
-            </div>
-            <button class="btn-link" @click="addOption">+ 添加选项</button>
-          </div>
-          <div class="form-row">
-            <div class="form-item">
-              <label>答案 <span class="required" v-show="state.importMode === 'combined'">*</span></label>
-              <input v-model="state.form.answer" :placeholder="state.importMode === 'combined' ? '答案内容（必填）' : '答案内容（可空，后续补录）'" />
-            </div>
-            <div class="form-item">
-              <label>题目来源</label>
-              <input v-model="state.form.source" placeholder="如：2024国考真题" />
-            </div>
-          </div>
-          <div class="form-item">
-            <label>答案解析</label>
-            <RichTextEditor v-model="state.form.analysis" placeholder="答案解析（可空，支持加粗/图片/表格）" />
-          </div>
-          <div class="form-actions">
-            <button class="btn-secondary" @click="resetForm">重置</button>
-            <button class="btn-primary" @click="submitSingle" :disabled="state.loading">
-              <XIcon :icon="Check" :size="16" color="#ffffff"></XIcon>
-              <span>{{ state.loading ? '提交中...' : '提交入库' }}</span>
-            </button>
           </div>
         </div>
 
@@ -512,7 +414,7 @@
 import { defineComponent, reactive } from 'vue';
 import { XIcon } from '@vtj/ui';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { UploadFilled, ArrowLeft, Delete, Upload, Check, PictureFilled, List } from '@vtj/icons';
+import { UploadFilled, ArrowLeft, Upload, PictureFilled, List } from '@vtj/icons';
 import { useProvider } from '@vtj/renderer';
 import ManualMatchDialog from './manual_match_dialog.vue';
 import QuestionPreviewList from './question_preview_list.vue';
@@ -530,7 +432,7 @@ import { renderQuestionContent } from '@/utils/questionRender';
     const PDF_OCR_TIMEOUT_MS = 960000;
     const state = reactive({
         importMode: 'combined',
-        activeTab: 'single',
+        activeTab: 'batch',
         form: {
           paper_name: '',
           year: null,
@@ -602,11 +504,10 @@ import { renderQuestionContent } from '@/utils/questionRender';
       return {
         state, props, provider,
         PDF_OCR_TIMEOUT_MS,
-        UploadFilled, ArrowLeft, Delete, Upload, Check, PictureFilled, List,
+        UploadFilled, ArrowLeft, Upload, PictureFilled, List,
         // P0-3：模板中的 v-html 渲染入口（统一走 @/utils/questionRender）
         renderQuestionContent,
         cardTabs: [
-          { key: 'single', title: '单题录入', icon: UploadFilled },
           { key: 'batch', title: '批量导入', icon: Upload },
           { key: 'image', title: '图片导入', icon: PictureFilled }
         ]
@@ -614,7 +515,7 @@ import { renderQuestionContent } from '@/utils/questionRender';
     },
     data() {
       return {
-        activeTab: 'single',
+        activeTab: 'batch',
         provinceList: ['北京市','天津市','河北省','山西省','内蒙古自治区','辽宁省','吉林省','黑龙江省','上海市','江苏省','浙江省','安徽省','福建省','江西省','山东省','河南省','湖北省','湖南省','广东省','广西壮族自治区','海南省','重庆市','四川省','贵州省','云南省','西藏自治区','陕西省','甘肃省','青海省','宁夏回族自治区','新疆维吾尔自治区'],
         examTypeList: ['国考','省考','联考','模拟考试','事业单位','招警考试']
       };
@@ -688,12 +589,17 @@ import { renderQuestionContent } from '@/utils/questionRender';
           var keys = opts.map(function (o, idx) {
             return String((o && o.key) || String.fromCharCode(65 + idx)).toUpperCase();
           });
-          if (keys.length <= 1) msgs.push('选项少于 2 个');
-          if (new Set(keys).size !== keys.length) msgs.push('选项键重复');
-          opts.forEach(function (o, idx) {
-            var v = o && (o.value !== undefined ? o.value : o.text);
-            if (!String(v || '').trim()) msgs.push('选项 ' + keys[idx] + ' 为空');
-          });
+          // 申论/写作题没有选项，不能套选择题的“选项≥2”规则。
+          var isEssay = String(q.format || '') === 'essay' ||
+            ['论述题', '申论题', '写作题', '简答题'].indexOf(String(q.question_type || '')) >= 0;
+          if (!isEssay) {
+            if (keys.length <= 1) msgs.push('选项少于 2 个');
+            if (new Set(keys).size !== keys.length) msgs.push('选项键重复');
+            opts.forEach(function (o, idx) {
+              var v = o && (o.value !== undefined ? o.value : o.text);
+              if (!String(v || '').trim()) msgs.push('选项 ' + keys[idx] + ' 为空');
+            });
+          }
           var ans = String(q.answer || '').trim();
           if (!ans || ans === '待补充') msgs.push('答案为空');
           else if (keys.length) {
@@ -943,72 +849,6 @@ import { renderQuestionContent } from '@/utils/questionRender';
           this.state.progressPhaseLabel = label + '（已用 ' + (tip || '') + '）';
         }
       },
-      addOption() {
-        const keys = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-        const next = keys[this.state.form.options.length];
-        if (next) this.state.form.options.push({ key: next, value: '' });
-      },
-      removeOption(idx) {
-        this.state.form.options.splice(idx, 1);
-      },
-      resetForm() {
-        this.state.form = {
-          paper_name: '', year: null, province: '', exam_type: '',
-          subject_category: '公专', question_type_detail: '单选题',
-          question_content: '',
-          options: [{ key: 'A', value: '' }, { key: 'B', value: '' }, { key: 'C', value: '' }, { key: 'D', value: '' }],
-          answer: '', source: '', analysis: '', score: 1, difficulty: 3
-        };
-      },
-      async submitSingle() {
-        const mode = this.state.importMode;
-        if (!this.state.form.question_content) {
-          ElMessage.warning('题目内容为必填项');
-          return;
-        }
-        if (mode === 'combined' && !this.state.form.answer) {
-          ElMessage.warning('合并模式下答案为必填项');
-          return;
-        }
-        this.state.loading = true;
-        try {
-          const res = await this.fetchWithRetry('/api/questions/import/single', {
-            method: 'POST',
-            headers: this.getJsonHeaders(),
-            body: JSON.stringify({
-              paper_name: this.state.form.paper_name,
-              year: this.state.form.year,
-              province: this.state.form.province,
-              exam_type: this.state.form.exam_type,
-              subject_category: this.state.form.subject_category,
-              question_type_detail: this.state.form.question_type_detail,
-              question_content: this.state.form.question_content,
-              options: this.state.form.options,
-              answer: this.state.form.answer,
-              source: this.state.form.source,
-              answer_analysis: this.state.form.analysis,
-              score: this.state.form.score,
-              difficulty: this.state.form.difficulty,
-              import_mode: mode
-            })
-          });
-          const data = await res.json();
-          if (res.ok && data.import_status === 'SUCCESS') {
-            ElMessage.success('题目导入成功 (ID: ' + data.question_id + ')');
-            this.resetForm();
-            this.loadRecords();
-            // 通知题库首页刷新数据
-            this.notifyBankRefresh();
-          } else if (data.import_status === 'DUPLICATE') {
-            ElMessage.warning(data.message || '题目已存在');
-          } else {
-            ElMessage.warning(data.detail || data.message || '导入失败');
-          }
-        } catch (e) {
-          ElMessage.error(this.handleFetchError(e, '单题导入'));
-        }
-        this.state.loading = false;
-      },
       // ========== 后端文本提取辅助（用于分离导入的docx/pdf文件） ==========
       async _readDocViaBackend(file, callback) {
         var self = this;
@@ -1106,6 +946,8 @@ import { renderQuestionContent } from '@/utils/questionRender';
               return;
             }
             self.setProgress(0, 50);
+            // 让「导入体检」横幅也能读取 /upload 返回的 gates（与 /parse 同构）。
+            self.state.parseResult = data;
             // Excel/CSV 返回结构化 questions 数组
             if (data.questions && data.questions.length > 0) {
               self.state.batchPreviewData = data.questions;
@@ -1703,6 +1545,16 @@ import { renderQuestionContent } from '@/utils/questionRender';
               question_type_detail: q.question_type || '单选题',
               subject_category: q.subject_category || '公专',
               images: q.images || [],
+              // 分离导入也走 /parse 的 ParsedQuestion；这里必须把申论字段一并透传，
+              // 否则预览卡片拿不到 requirements、写作题会被前端当选择题。
+              format: q.format || '',
+              requirements: q.requirements || [],
+              material_text: q.material_text || '',
+              material_titles: q.material_titles || [],
+              blocked: q.blocked === true,
+              block_reasons: q.block_reasons || [],
+              question_level: q.question_level,
+              sort_order: q.sort_order,
               _imported: false,
               _is_duplicate: false,
               _similarity: 0,
@@ -3090,7 +2942,62 @@ converted.push({
           console.warn('[loadRecords]', e.message || e);
         }
       },
+      _bindGateBanner() {
+        if (this._gateClickBound) return;
+        this._gateClickBound = true;
+        // 模板不能直接加 @click（VTJ 页面 template 受保护），用事件委托把
+        // 「导入体检」每一行变成可点击定位；样式也由脚本注入，避免改模板。
+        if (!document.getElementById('gate-click-style')) {
+          var style = document.createElement('style');
+          style.id = 'gate-click-style';
+          style.textContent = '.gate-banner__row{cursor:pointer;border-radius:6px;transition:background .15s}' +
+            '.gate-banner__row:hover{background:rgba(180,83,9,.09)}' +
+            '.qcard-hit{outline:2px solid #e8a33d;outline-offset:2px;transition:outline .2s}' +
+            '.import-guide-link{display:inline-flex;align-items:center;justify-content:center;' +
+            'width:26px;height:26px;margin-right:10px;border:1px solid rgba(255,255,255,.45);' +
+            'border-radius:999px;color:#fff;font-size:15px;font-weight:700;line-height:1;' +
+            'text-decoration:none;background:rgba(255,255,255,.08)}' +
+            '.import-guide-link:hover{background:rgba(255,255,255,.18)}' +
+            '.import-guide-link:focus-visible{outline:2px solid #fff;outline-offset:2px}';
+          document.head.appendChild(style);
+        }
+        this._onGateClick = function (ev) {
+          var row = ev.target && ev.target.closest ? ev.target.closest('.gate-banner__row') : null;
+          if (!row) return;
+          var rows = Array.prototype.slice.call(document.querySelectorAll('.gate-banner__row'));
+          var pos = rows.indexOf(row);
+          var gates = (this.state.parseResult && this.state.parseResult.gates) || {};
+          var item = (gates.items || [])[pos];
+          if (!item) return;
+          var card = document.getElementById('qcard_' + item.index);
+          if (!card) {
+            ElMessage.info('第 ' + (item.number || (item.index + 1)) + ' 题不在当前预览中，请刷新预览后再定位');
+            return;
+          }
+          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          card.classList.add('qcard-hit');
+          setTimeout(function () { card.classList.remove('qcard-hit'); }, 1600);
+        }.bind(this);
+        document.addEventListener('click', this._onGateClick);
+      },
+      _injectGuideLink() {
+        if (document.getElementById('import-guide-link')) return;
+        var right = document.querySelector('.header-right');
+        if (!right) return;
+        var link = document.createElement('a');
+        link.id = 'import-guide-link';
+        link.className = 'import-guide-link';
+        link.href = '#/teacher/import-guide';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.title = '查看导入格式说明书（新窗口打开，不会丢失当前导入内容）';
+        link.setAttribute('aria-label', '查看导入格式说明书');
+        link.textContent = '?';
+        right.insertBefore(link, right.firstChild);
+      },
       mounted() {
+        this._bindGateBanner();
+        this._injectGuideLink();
         this.ensureLogin().then(function(ok) {
           if (ok) {
             this.loadRecords();
@@ -3098,6 +3005,12 @@ converted.push({
             ElMessage.warning('请先登录后再使用题目导入功能');
           }
         }.bind(this));
+      },
+      beforeUnmount() {
+        if (this._onGateClick) {
+          document.removeEventListener('click', this._onGateClick);
+          this._onGateClick = null;
+        }
       }
     }
   })

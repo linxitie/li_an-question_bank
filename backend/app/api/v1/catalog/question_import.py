@@ -1065,6 +1065,43 @@ def _format_numbering_gap(gap: Dict[str, Any]) -> str:
     )
 
 
+def _to_parsed_question(
+    block: Dict[str, Any],
+    subject_category: Optional[str],
+    validation_errors: Optional[List[str]] = None,
+) -> ParsedQuestion:
+    """把解析器块完整映射为预览契约。
+
+    旧实现只挑 8 个字段重建 ParsedQuestion，导致申论的 format/requirements/
+    material_text/blocked 在 /parse 预览阶段全部丢失；这里一次映射全部字段，
+    后续新增字段只需改这一处。
+    """
+    content = str(block.get("content") or block.get("question_content") or "")
+    analysis = str(block.get("analysis") or "")
+    return ParsedQuestion(
+        question_number=int(block.get("question_number") or 0),
+        question_content=content[:50000],
+        options=block.get("options") or [],
+        answer=block.get("answer") or "待补充",
+        analysis=analysis[:50000] or None,
+        images=_extract_image_refs_from_content(content),
+        question_type=block.get("question_type") or "单选题",
+        subject_category=subject_category,
+        confidence=float(block.get("confidence") or 1.0),
+        validation_errors=list(validation_errors or []),
+        format=str(block.get("format") or ""),
+        requirements=list(block.get("requirements") or []),
+        material_text=str(block.get("material_text") or ""),
+        material_titles=list(block.get("material_titles") or []),
+        blocked=bool(block.get("blocked")),
+        block_reasons=list(block.get("block_reasons") or []),
+        score=block.get("score"),
+        group_id=block.get("group_id"),
+        question_level=block.get("question_level"),
+        sort_order=block.get("sort_order"),
+    )
+
+
 def _build_preview_groups(preview_items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """把预览题目按「给定材料」聚合成题组，供前端渲染复合题总题干。
 
@@ -2011,6 +2048,14 @@ def _process_import_async(import_id: int, buf: bytes, filename: str, ext: str, f
                 'subcategory_suggestion': subcategory_suggestion,
                 'warnings': _material_warnings,
             }
+            # 预览即体检：让 /upload 的批量/图片导入也能看到与 /parse 同一套门禁，
+            # 不再只有分离导入有横幅。
+            try:
+                from ....services.question_ingest.gates import evaluate as _gate_eval
+                response_payload['gates'] = _gate_eval(preview_items)
+            except Exception as _gate_err:  # noqa: BLE001 — 门禁失败不阻断预览
+                logger.warning(f'[gates] 上传预览门禁计算失败: {_gate_err}')
+                response_payload['gates'] = None
             stored = {'items': preview_items, 'auto_detected_tags': auto_tags,
                       '_response': response_payload}
             record.total_questions = total
@@ -2160,6 +2205,15 @@ def _process_import_async(import_id: int, buf: bytes, filename: str, ext: str, f
                 # F-6：OCR 失败的具体原因（供前端可操作提示，替代笼统的"解析失败"）
                 'ocr_failure_reason': _pdf_reader._last_ocr_failure or None,
             }
+            # 批量/PDF 走 /upload 时同样返回门禁，前端「导入体检」横幅
+            # 不再只对分离导入（/parse）生效。
+            if not is_answer_doc:
+                try:
+                    from ....services.question_ingest.gates import evaluate as _gate_eval
+                    response_payload['gates'] = _gate_eval(preview_items)
+                except Exception as _gate_err:  # noqa: BLE001
+                    logger.warning(f'[gates] 上传预览门禁计算失败: {_gate_err}')
+                    response_payload['gates'] = None
             stored = {'items': preview_items, 'raw_text': text[:1000000],
                       'auto_detected_tags': auto_tags,
                       'groups': _build_preview_groups(preview_items),
@@ -4050,16 +4104,7 @@ async def unified_parse(
                 # 提取图片引用
                 images = _extract_image_refs_from_content(content)
 
-                questions.append(ParsedQuestion(
-                    question_number=q_num,
-                    question_content=content[:50000],
-                    options=options,
-                    answer=answer,
-                    analysis=analysis[:50000] if analysis else None,
-                    images=images,
-                    question_type=qtype,
-                    subject_category=auto_detected_subject,
-                ))
+                questions.append(_to_parsed_question(block, auto_detected_subject))
 
                 # F-8：收集组聚合所需的轻量字段（供 _build_preview_groups）
                 _group_items.append({
@@ -4139,16 +4184,8 @@ async def unified_parse(
                 # 提取图片引用
                 images = _extract_image_refs_from_content(content)
 
-                questions.append(ParsedQuestion(
-                    question_number=q_num,
-                    question_content=content[:50000],
-                    options=options,
-                    answer=answer,
-                    analysis=analysis[:50000] if analysis else None,
-                    images=images,
-                    question_type=qtype,
-                    subject_category=auto_detected_subject,
-                    validation_errors=_block_reasons,
+                questions.append(_to_parsed_question(
+                    block, auto_detected_subject, _block_reasons,
                 ))
 
                 # F-8：收集组聚合所需的轻量字段（供 _build_preview_groups）
@@ -4212,17 +4249,10 @@ async def unified_parse(
         # 重新转换为 ParsedQuestion（保留校验结果）
         validated_questions = []
         for q_data in questions:
-            validated_questions.append(ParsedQuestion(
-                question_number=q_data.get('question_number', 0),
-                question_content=q_data.get('question_content', ''),
-                options=q_data.get('options', []),
-                answer=q_data.get('answer'),
-                analysis=q_data.get('analysis'),
-                images=q_data.get('images', []),
-                question_type=q_data.get('question_type', '单选题'),
-                subject_category=q_data.get('subject_category'),
-                confidence=q_data.get('confidence', 1.0),
-                validation_errors=q_data.get('validation_errors', []),
+            validated_questions.append(_to_parsed_question(
+                q_data,
+                q_data.get('subject_category'),
+                q_data.get('validation_errors'),
             ))
         questions = validated_questions
 

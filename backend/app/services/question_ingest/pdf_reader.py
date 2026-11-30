@@ -30,6 +30,7 @@ from ..mineru_service import (
 )
 from ..text_parser import normalize_ocr_markdown
 from .pdf_underline import mark_page_blanks
+from . import ocr_inline
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +202,9 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
         # OCR 文本先归一化再入缓存，保证切题与材料标记和文本层 PDF 同构。
         if engine == 'mineru':
             text = normalize_ocr_markdown(text)
+        # 小图（数字/公式/符号）优先转文字；高置信纯文字才替换，公式/低置信保留原图。
+        # 必须在写缓存前做：v5 缓存保存的是“替换后文本”，后续命中不再重复 OCR。
+        text = ocr_inline.replace_small_image_markers(text)
         text_cache.put(buf, text, {'engine': engine}, scope=_cache_scope)
         global _last_extract_engine
         _last_extract_engine = engine
@@ -225,7 +229,6 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                 logger.warning(f"[pdf-images] 无法创建暂存目录，跳过图片提取: {e}")
                 stage_dir = ''
             img_seq: Dict[int, int] = {}
-            cur_qn = 0   # 跨页延续的当前题号（图片可能落在题干跨页的续页上）
 
             for page_no, page in enumerate(pdf.pages, 1):
                 # 表格只探测一次：既用于「原位插入表格行」，也用于排除表格网格线
@@ -235,8 +238,16 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                 except Exception:
                     tables = []
                 # --- 取带坐标的行：既能按垂直位置定位题号，也便于按行索引插入占位符
+                # return_chars=True 提供行内每个字符的 x0/x1，用于把图片插到
+                # 图片真实所在的字符位置，而不是一律追加行尾（旧实现导致公式图
+                # 挂到上一行末尾）。
                 try:
-                    tlines = page.extract_text_lines() or []
+                    tlines = page.extract_text_lines(return_chars=True) or []
+                except TypeError:
+                    try:
+                        tlines = page.extract_text_lines() or []
+                    except Exception:
+                        tlines = []
                 except Exception:
                     tlines = []
                 if tlines:
@@ -254,51 +265,36 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                     page_lines = (page.extract_text() or '').split('\n')
                     line_tops = [0.0] * len(page_lines)
 
-                # --- 逐行建立「该行属于哪道题」映射 ---
-                # 必须对每一页都执行（而非只在有图的页里做）：题号可能出现在
-                # 没有图片的页上，而下一��的图片却属于那道跨页的题。
-                # 实测漏修此点会丢掉第 6 页的两张图（其题号 40 在第 5 页）。
-                carry_in_qn = cur_qn
-                qn_at: Dict[int, int] = {}
-                run_qn = carry_in_qn
-                for i, lp in enumerate(page_lines):
-                    m = _PDF_QN_LINE.match(lp)
-                    if m:
-                        run_qn = int(m.group(1))
-                    qn_at[i] = run_qn
-                cur_qn = run_qn      # 供下一页延续
-
-                # --- 图片 → 占位符 ---
-                # 归属题号 = 图片上方最近一行的所属题号。
-                # 关键：占位符绝不能挂在页眉/水印/页脚行上——那些行会被
-                # ContentCleaner 判为噪声整行删除，占位符随之消失导致图片静默丢失。
+                # --- 图片 → 占位符（按行内 x 坐标插入，不追加行尾）---
+                # 旧实现按图片 top 找“上方最近行”，一律追加行尾；实测 p7 公式图
+                # bbox=(30,528,232,553) 实际属于 top=534 的“平方米…”行首，
+                # 却被挂到上一行末尾，导致图片张冠李戴。
+                insertions: Dict[int, list] = {}
                 for im in (getattr(page, 'images', None) or []):
                     if not stage_dir:
                         break
                     try:
                         top = float(im.get('top', 0.0) or 0.0)
+                        bottom = float(im.get('bottom', top) or top)
+                        x0 = float(im.get('x0', 0.0) or 0.0)
                     except Exception:
-                        top = 0.0
-                    anchor = -1
-                    qn = 0
-                    for i, lt in enumerate(line_tops):
-                        if lt <= top:
-                            anchor = i
-                            qn = qn_at.get(i, 0)
-                    if qn <= 0:
-                        # ★ J-2-3 修复：图片上方无题号 → 材料块图片（资料分析
-                        #   「材料在前、题目在后」版式），归属后继第一个题号；
-                        #   前瞻无后继题号时才回落 carry_in_qn（跨页延续）。
-                        next_qn = None
-                        for lp in page_lines[anchor + 1:]:
-                            m = _PDF_QN_LINE.match(lp.strip())
-                            if m:
-                                next_qn = int(m.group(1))
-                                break
-                        qn = next_qn if next_qn is not None else (carry_in_qn or cur_qn)
-                    if anchor < 0 or qn <= 0:
                         continue
-                    # 上方最近一行是噪声行（页眉/水印/页脚）时，改挂到首个非噪声行
+
+                    # 找垂直重叠最大的行；无重叠时退化为最近行。
+                    anchor = -1
+                    best_overlap = -1.0
+                    for i, line in enumerate(tlines):
+                        ltop = float(line.get('top', 0.0) or 0.0)
+                        lbottom = float(line.get('bottom', ltop) or ltop)
+                        overlap = min(bottom, lbottom) - max(top, ltop)
+                        if overlap > best_overlap:
+                            best_overlap = overlap
+                            anchor = i
+                    if anchor < 0:
+                        continue
+
+                    # 占位符绝不能挂在页眉/水印/页脚行上——那些行会被
+                    # ContentCleaner 判为噪声整行删除，占位符随之消失导致图片静默丢失。
                     if _PDF_NOISE_LINE.match(page_lines[anchor].strip()):
                         for i, lp in enumerate(page_lines):
                             s = lp.strip()
@@ -306,19 +302,45 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                                 continue
                             anchor = i
                             break
+
                     blob = _pdf_image_to_png(im)
                     if not blob:
                         continue
-                    seq = img_seq.get(qn, 0)
-                    img_seq[qn] = seq + 1
-                    key = f'{session_hex}_{qn}_{seq}'
+                    seq = img_seq.get(page_no, 0)
+                    img_seq[page_no] = seq + 1
+                    key = f'{session_hex}_{page_no}_{seq}'
                     try:
                         with open(os.path.join(stage_dir, f'{key}.png'), 'wb') as fh:
                             fh.write(blob)
                     except Exception as e:
                         logger.warning(f"[pdf-images] 暂存 {key} 失败: {e}")
                         continue
-                    page_lines[anchor] = page_lines[anchor] + f' [IMAGE:{key}]'
+
+                    # 行内插入下标：第一个 x0 不小于图片 x0 的字符之前。
+                    chars = tlines[anchor].get('chars') or []
+                    char_idx = 0
+                    for j, ch in enumerate(chars):
+                        try:
+                            if float(ch.get('x0', 0.0) or 0.0) >= x0 - 0.5:
+                                char_idx = j
+                                break
+                        except Exception:
+                            continue
+                        char_idx = j + 1
+                    raw_line = str(tlines[anchor].get('text') or '')
+                    current = page_lines[anchor]
+                    pos = current.find(raw_line) if raw_line else -1
+                    insert_at = (pos + char_idx) if pos >= 0 else len(current)
+                    insert_at = max(0, min(insert_at, len(current)))
+                    insertions.setdefault(anchor, []).append(
+                        (insert_at, f'[IMAGE:{key}]'))
+
+                # 同一行多图按位置倒序插入，避免前面的插入改变后面的下标。
+                for anchor, items in insertions.items():
+                    line = page_lines[anchor]
+                    for pos, marker in sorted(items, key=lambda x: x[0], reverse=True):
+                        line = line[:pos] + marker + line[pos:]
+                    page_lines[anchor] = line
 
                 # 去重基准必须用 extract_text() 的原始结果：extract_text_lines()
                 # 的行拼接与之存在细微空白差异，若拿它做 page_norm 会让下方的

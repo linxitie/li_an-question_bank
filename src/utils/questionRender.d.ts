@@ -30,6 +30,9 @@ export function renderQuestionSummary(content: unknown): string;
 /** HTML 清洗 */
 export function sanitizeHtml(html: string): string;
 
+/** 图片地址归一化：相对路径转为后端静态资源地址，空值返回空串 */
+export function normalizeImageUrl(raw: unknown): string;
+
 declare const _default: {
   renderQuestionContent: (
     content: unknown,
@@ -37,6 +40,7 @@ declare const _default: {
   ) => string;
   renderQuestionSummary: (content: unknown) => string;
   sanitizeHtml: (html: string) => string;
+  normalizeImageUrl: (raw: unknown) => string;
 };
 
 export default _default;

@@ -97,7 +97,37 @@
               </span>
             </div>
 
-            <p class="cr-snippet">{{ it.snippet || '（题干为空）' }}</p>
+            <p class="cr-snippet">{{ snippetText(it) }}</p>
+
+            <div v-if="visibleImages(it).length" class="cr-media" aria-label="题目图片">
+              <template v-for="(img, i) in visibleImages(it)" :key="String(img.src || i)">
+                <a
+                  v-if="img.exists && imageUrl(img)"
+                  class="cr-thumb"
+                  :href="imageUrl(img)"
+                  target="_blank"
+                  rel="noopener"
+                  :title="imageLabel(img) + '：' + imageName(img.src)"
+                >
+                  <img :src="imageUrl(img)" :alt="imageLabel(img)" loading="lazy" />
+                  <span class="cr-thumb-label">{{ imageLabel(img) }}</span>
+                </a>
+                <div
+                  v-else
+                  class="cr-thumb cr-thumb-missing"
+                  :title="imageLabel(img) + '：' + imageName(img.src)"
+                >
+                  <span class="cr-missing-tag">{{ img.source === 'question_image' ? '关联记录缺失' : '缺图' }}</span>
+                  <span class="cr-file">{{ imageName(img.src) }}</span>
+                </div>
+              </template>
+              <span v-if="moreImageCount(it) > 0" class="cr-more">
+                还有 {{ moreImageCount(it) }} 张
+              </span>
+            </div>
+            <p v-else-if="hasImageGap(it)" class="cr-media-empty">
+              未解析到图片引用，请定位题目检查。
+            </p>
 
             <ul v-if="detailLines(it).length" class="cr-detail">
               <li v-for="(line, i) in detailLines(it)" :key="i">{{ line }}</li>
@@ -132,6 +162,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import TeacherNavHeader from '$vtj/vue/TeacherNavHeader.vue';
+import { normalizeImageUrl, renderQuestionSummary } from '@/utils/questionRender';
 
 const router = useRouter();
 const route = useRoute();
@@ -179,6 +210,41 @@ function detailLines(it: any): string[] {
     .map((k) => String(details[k] || '').trim())
     .filter((s) => s.length > 0)
     .slice(0, 3);
+}
+
+function imageRefs(it: any): any[] {
+  return Array.isArray(it && it.image_refs) ? it.image_refs : [];
+}
+
+function visibleImages(it: any): any[] {
+  return imageRefs(it).slice(0, 6);
+}
+
+function moreImageCount(it: any): number {
+  return Math.max(0, imageRefs(it).length - 6);
+}
+
+function imageUrl(img: any): string {
+  return normalizeImageUrl(String((img && (img.url || img.src)) || ''));
+}
+
+function imageName(src: unknown): string {
+  const text = String(src || '');
+  return text.split('/').pop() || '图片';
+}
+
+function imageLabel(img: any): string {
+  if (!img) return '图片';
+  if (img.source === 'question_image' && !img.exists) return '关联记录缺失';
+  return String(img.label || '图片');
+}
+
+function snippetText(it: any): string {
+  return renderQuestionSummary(String((it && it.snippet) || '')) || '（题干为空）';
+}
+
+function hasImageGap(it: any): boolean {
+  return Array.isArray(it && it.kinds) && it.kinds.includes('missing_image');
 }
 
 async function apiFetch(url: string, init?: RequestInit) {
@@ -491,6 +557,87 @@ onMounted(reload);
   font-size: 14px;
   line-height: 1.7;
   color: #25324a;
+}
+
+.cr-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+.cr-thumb {
+  position: relative;
+  display: flex;
+  width: 104px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid #e2e8f2;
+  border-radius: 8px;
+  background: #f8fafc;
+  text-decoration: none;
+}
+
+.cr-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+
+.cr-thumb-label {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(20, 38, 74, 0.78);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.cr-thumb-missing {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  border-style: dashed;
+  border-color: #f0a9a9;
+  background: #fff7f7;
+}
+
+.cr-missing-tag {
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cr-file {
+  max-width: 90px;
+  overflow: hidden;
+  color: #9a6a6a;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cr-thumb:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.cr-more {
+  align-self: center;
+  color: #6b7a92;
+  font-size: 12px;
+}
+
+.cr-media-empty {
+  margin: 8px 0 10px;
+  color: #b45309;
+  font-size: 12px;
 }
 
 .cr-detail {
