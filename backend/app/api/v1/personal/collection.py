@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 @router.get("", summary="获取收藏列表")
 async def get_collection(
-    collection_type: str = Query("all", description="类型: all/news/question"),
+    collection_type: str = Query("all", description="类型: all/news/question/exam/recruitment"),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     current_user: SysUser = Depends(get_current_user),
@@ -38,8 +38,7 @@ async def get_collection(
 
     if collection_type in ["all", "question"]:
         q = db.query(FavoriteQuestion).filter(FavoriteQuestion.user_id == current_user.user_id)
-        if collection_type == "question":
-            total = q.count()
+        total = q.count()  # question 与 all 都以题目收藏数为计数起点
         question_items = q.order_by(desc(FavoriteQuestion.create_time)).offset((page - 1) * page_size).limit(page_size).all()
         for fav in question_items:
             qu = fav.question
@@ -55,8 +54,55 @@ async def get_collection(
         if collection_type == "question":
             total = len(items)
 
-    if collection_type == "all":
-        total = db.query(FavoriteQuestion).filter(FavoriteQuestion.user_id == current_user.user_id).count()
+    if collection_type in ["all", "exam"]:
+        from ....models.models import ExamFavorite, ExamCalendar
+        q = db.query(ExamFavorite).filter(ExamFavorite.user_id == current_user.user_id)
+        exam_total = q.count()
+        exam_items = q.order_by(desc(ExamFavorite.create_time)).offset((page - 1) * page_size).limit(page_size).all()
+        for fav in exam_items:
+            exam = db.query(ExamCalendar).filter(ExamCalendar.event_id == fav.exam_id).first()
+            if not exam:
+                continue
+            items.append({
+                'fav_id': f"e_{fav.fav_id}",
+                'type': 'exam',
+                'id': exam.event_id,
+                'title': exam.title,
+                'province': exam.province or '',
+                'exam_type': exam.exam_type or '',
+                'exam_date': exam.exam_date.isoformat() if exam.exam_date else None,
+                'registration_end': exam.registration_end.isoformat() if exam.registration_end else '',
+                'create_time': fav.create_time.isoformat() if fav.create_time else None,
+            })
+        if collection_type == "exam":
+            total = exam_total
+        else:
+            total += exam_total
+
+    if collection_type in ["all", "recruitment"]:
+        from ....models.models import RecruitmentFavorite, RecruitmentInfo
+        q = db.query(RecruitmentFavorite).filter(RecruitmentFavorite.user_id == current_user.user_id)
+        recruitment_total = q.count()
+        recruitment_items = q.order_by(desc(RecruitmentFavorite.create_time)).offset((page - 1) * page_size).limit(page_size).all()
+        for fav in recruitment_items:
+            job = db.query(RecruitmentInfo).filter(RecruitmentInfo.recruitment_id == fav.job_id).first()
+            if not job:
+                continue
+            items.append({
+                'fav_id': f"r_{fav.fav_id}",
+                'type': 'recruitment',
+                'id': job.recruitment_id,
+                'title': job.title,
+                'category': job.category or '',
+                'region': job.region or '',
+                'source_name': job.source_name or job.organization or '',
+                'registration_end': job.registration_end or job.deadline or '',
+                'create_time': fav.create_time.isoformat() if fav.create_time else None,
+            })
+        if collection_type == "recruitment":
+            total = recruitment_total
+        else:
+            total += recruitment_total
 
     return {'total': total, 'page': page, 'page_size': page_size, 'items': items}
 
@@ -135,8 +181,60 @@ async def toggle_favorite(
         db.refresh(fav)
         return {"favorited": True, "message": "已收藏", "fav_id": f"n_{fav.fav_id}"}
 
+    elif fav_type == "exam":
+        from ....models.models import ExamFavorite, ExamCalendar
+        exam = db.query(ExamCalendar).filter(ExamCalendar.event_id == resource_id).first()
+        if not exam:
+            raise HTTPException(status_code=404, detail="考试不存在")
+
+        existing = db.query(ExamFavorite).filter(
+            ExamFavorite.user_id == current_user.user_id,
+            ExamFavorite.exam_id == resource_id
+        ).first()
+
+        if existing:
+            db.delete(existing)
+            commit_with_retry(db)
+            return {"favorited": False, "message": "已取消收藏"}
+
+        fav = ExamFavorite(
+            user_id=current_user.user_id,
+            exam_id=resource_id,
+            create_time=datetime.now()
+        )
+        db.add(fav)
+        commit_with_retry(db)
+        db.refresh(fav)
+        return {"favorited": True, "message": "已收藏", "fav_id": f"e_{fav.fav_id}"}
+
+    elif fav_type == "recruitment":
+        from ....models.models import RecruitmentFavorite, RecruitmentInfo
+        job = db.query(RecruitmentInfo).filter(RecruitmentInfo.recruitment_id == resource_id).first()
+        if not job:
+            raise HTTPException(status_code=404, detail="招考信息不存在")
+
+        existing = db.query(RecruitmentFavorite).filter(
+            RecruitmentFavorite.user_id == current_user.user_id,
+            RecruitmentFavorite.job_id == resource_id
+        ).first()
+
+        if existing:
+            db.delete(existing)
+            commit_with_retry(db)
+            return {"favorited": False, "message": "已取消收藏"}
+
+        fav = RecruitmentFavorite(
+            user_id=current_user.user_id,
+            job_id=resource_id,
+            create_time=datetime.now()
+        )
+        db.add(fav)
+        commit_with_retry(db)
+        db.refresh(fav)
+        return {"favorited": True, "message": "已收藏", "fav_id": f"r_{fav.fav_id}"}
+
     else:
-        raise HTTPException(status_code=400, detail="不支持的收藏类型，仅支持 question 和 news")
+        raise HTTPException(status_code=400, detail="不支持的收藏类型，仅支持 question、news、exam 和 recruitment")
 
 
 @router.delete("/{fav_id}", summary="删除收藏")
@@ -163,6 +261,18 @@ async def delete_favorite(
         fav = db.query(NewsFavorite).filter(
             NewsFavorite.fav_id == pk_id,
             NewsFavorite.user_id == current_user.user_id
+        ).first()
+    elif fav_type == "e":
+        from ....models.models import ExamFavorite
+        fav = db.query(ExamFavorite).filter(
+            ExamFavorite.fav_id == pk_id,
+            ExamFavorite.user_id == current_user.user_id
+        ).first()
+    elif fav_type == "r":
+        from ....models.models import RecruitmentFavorite
+        fav = db.query(RecruitmentFavorite).filter(
+            RecruitmentFavorite.fav_id == pk_id,
+            RecruitmentFavorite.user_id == current_user.user_id
         ).first()
     else:
         raise HTTPException(status_code=400, detail="不支持的收藏类型")
@@ -369,7 +479,7 @@ async def get_collection_stats(
     db: Session = Depends(get_db)
 ):
     """返回当前用户的收藏数量统计"""
-    from ....models.models import QuoteFavorite, NewsFavorite
+    from ....models.models import QuoteFavorite, NewsFavorite, ExamFavorite, RecruitmentFavorite
 
     question_count = db.query(FavoriteQuestion).filter(
         FavoriteQuestion.user_id == current_user.user_id
@@ -380,11 +490,19 @@ async def get_collection_stats(
     quote_count = db.query(QuoteFavorite).filter(
         QuoteFavorite.user_id == current_user.user_id
     ).count()
+    exam_count = db.query(ExamFavorite).filter(
+        ExamFavorite.user_id == current_user.user_id
+    ).count()
+    recruitment_count = db.query(RecruitmentFavorite).filter(
+        RecruitmentFavorite.user_id == current_user.user_id
+    ).count()
 
     return {
         'question_favorites': question_count,
         'news_favorites': news_count,
         'quote_favorites': quote_count,
+        'exam_favorites': exam_count,
+        'recruitment_favorites': recruitment_count,
         'news_quote_total': news_count + quote_count,
-        'total': question_count + news_count + quote_count
+        'total': question_count + news_count + quote_count + exam_count + recruitment_count
     }

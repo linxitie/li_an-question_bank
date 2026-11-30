@@ -39,6 +39,8 @@ export interface RecruitmentItem {
   contact_info: string;
   requirements: string;
   view_count: number;
+  /** 当前用户是否已收藏（未登录恒为 false，由后端列表端点注入） */
+  is_favorited?: boolean;
   publish_date: string;
   create_time: string | null;
 }

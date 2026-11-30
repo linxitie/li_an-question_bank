@@ -150,7 +150,8 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
   import GoalCard from './goal_card.vue';
   import QuoteBanner from './quote_banner.vue';
   import CountdownTimer from './countdown_timer.vue';
-  import ExamCalendar from './exam_calendar_block.vue';
+  // 考试日历改为手写组件（支持个人收藏/分类过滤/自适应填满），原 .vtj block 已与 DSL 脱节
+  import ExamCalendar from '@/views/student/shared/ExamCalendarFav.vue';
   import StudyMaterialsEntry from './study_materials.vue';
   import RecruitmentRadarEntry from '@/components/recruitment/RecruitmentRadarEntry.vue';
   import StudyPlanCard from '@/components/plan/StudyPlanCard.vue';

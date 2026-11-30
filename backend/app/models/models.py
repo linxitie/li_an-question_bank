@@ -1571,6 +1571,58 @@ class ExamCalendar(Base):
         Index("idx_province_examcalendar", province),
     )
 
+
+class ExamFavorite(Base):
+    """考试日历个人收藏表 — 用户关注的考试（供日历默认展示与截止提醒）"""
+    __tablename__ = "exam_favorite"
+    fav_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    exam_id = Column(Integer, ForeignKey("exam_calendar.event_id"), nullable=False)
+    create_time = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    exam = relationship("ExamCalendar")
+    __table_args__ = (
+        UniqueConstraint("user_id", "exam_id", name="uq_user_exam_fav"),
+        Index("idx_user_exam_fav", user_id),
+        Index("idx_exam_fav_exam", exam_id),
+    )
+
+
+class RecruitmentFavorite(Base):
+    """招考信息个人收藏表 — 用户在招考库/日历中星标的公告"""
+    __tablename__ = "recruitment_favorite"
+    fav_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    job_id = Column(Integer, ForeignKey("recruitment_info.recruitment_id"), nullable=False)
+    create_time = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    job = relationship("RecruitmentInfo")
+    __table_args__ = (
+        UniqueConstraint("user_id", "job_id", name="uq_user_recruitment_fav"),
+        Index("idx_user_recruitment_fav", user_id),
+        Index("idx_recruitment_fav_job", job_id),
+    )
+
+
+class ExamReminder(Base):
+    """考试日历截止提醒计划 — 由收藏 + 时间节点自动生成，派发到站内信"""
+    __tablename__ = "exam_reminder"
+    reminder_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    exam_id = Column(Integer, ForeignKey("exam_calendar.event_id"), nullable=False)
+    node_type = Column(String(30), nullable=False, default="registration_end")
+    remind_at = Column(DateTime, nullable=False)
+    sent_at = Column(DateTime)
+    channel = Column(String(20), default="notification")
+    status = Column(String(20), default="pending")
+    created_at = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    exam = relationship("ExamCalendar")
+    __table_args__ = (
+        UniqueConstraint("user_id", "exam_id", "node_type", "remind_at", name="uq_exam_reminder"),
+        Index("idx_exam_reminder_due", remind_at, status),
+    )
+
 # ------------------------------
 # 备考资料模型 v2.2（重建：subject 三科 / type 四类内容）
 # ------------------------------

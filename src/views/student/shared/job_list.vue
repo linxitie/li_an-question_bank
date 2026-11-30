@@ -53,9 +53,20 @@
               <span>{{ item.publish_time || item.publish_date || '发布时间未知' }}</span>
             </p>
           </div>
-          <span class="status-badge" :style="{ color: item.status_color, background: `${item.status_color}18` }">
-            {{ item.status_label || item.tag || '招考信息' }}
-          </span>
+          <div class="job-card__actions">
+            <button
+              type="button"
+              class="fav-btn"
+              :class="{ active: item.is_favorited }"
+              :aria-label="item.is_favorited ? '取消收藏' : '收藏该招考公告'"
+              :title="item.is_favorited ? '取消收藏' : '收藏该招考公告'"
+              @click.stop="toggleFavorite(item)">
+              {{ item.is_favorited ? '★' : '☆' }}
+            </button>
+            <span class="status-badge" :style="{ color: item.status_color, background: `${item.status_color}18` }">
+              {{ item.status_label || item.tag || '招考信息' }}
+            </span>
+          </div>
         </div>
         <div class="job-tags">
           <span>{{ item.category }}</span>
@@ -98,6 +109,38 @@ const loading = ref(false);
 const error = ref('');
 const items = ref<RecruitmentItem[]>([]);
 const expandedId = ref<number | null>(null);
+const isLoggedIn = ref(false);
+
+function auth(): any {
+  return (window as any).__VTJ_AUTH__;
+}
+
+function authHeaders(): Record<string, string> {
+  const a = auth();
+  return a && a.isLoggedIn && a.isLoggedIn() && a.getJsonHeaders
+    ? a.getJsonHeaders()
+    : {};
+}
+
+/** 收藏/取消收藏，成功后即时同步卡片状态（不重新拉全量，避免闪烁） */
+async function toggleFavorite(item: RecruitmentItem): Promise<void> {
+  if (!isLoggedIn.value) {
+    router.push({ path: '/login' });
+    return;
+  }
+  try {
+    const res = await fetch('/api/collection/favorite', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ type: 'recruitment', id: item.id }),
+    });
+    if (!res.ok) throw new Error('操作失败');
+    const data = await res.json();
+    item.is_favorited = !!data.favorited;
+  } catch (e) {
+    console.warn('[JobList] 收藏操作失败', e);
+  }
+}
 
 const regions = computed(() =>
   Array.from(new Set(items.value.map((item) => item.region).filter(Boolean)))
@@ -114,6 +157,8 @@ const filteredItems = computed(() => {
 });
 
 async function load(): Promise<void> {
+  const a = auth();
+  isLoggedIn.value = !!(a && a.isLoggedIn && a.isLoggedIn());
   loading.value = true;
   error.value = '';
   try {
@@ -145,8 +190,11 @@ onMounted(load);
 <style scoped>
 .job-list-page {
   box-sizing: border-box;
-  min-height: 100vh;
+  width: 100%;
+  min-width: 0;
   max-width: 1000px;
+  overflow-x: hidden;
+  min-height: 100vh;
   margin: 0 auto;
   padding: 30px 24px 70px;
   background: #f5f7fa;
@@ -203,6 +251,8 @@ onMounted(load);
 .region-chips button.active { border-color: #1a365d; background: #1a365d; color: #fff; }
 .job-list { display: grid; gap: 10px; margin-top: 16px; }
 .job-card {
+  min-width: 0;
+  overflow: hidden;
   padding: 16px 18px;
   border: 1px solid #e5ebf3;
   border-left: 4px solid #c41e3a;
@@ -212,16 +262,39 @@ onMounted(load);
   cursor: pointer;
 }
 .job-card:hover { box-shadow: 0 8px 22px rgba(16, 42, 71, 0.1); }
-.job-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.job-card h2 { margin: 0; color: #1a2b5f; font-size: 15px; line-height: 1.5; font-weight: 700; }
+.job-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.job-card__top > div:first-child { min-width: 0; flex: 1; }
+.job-card__actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.fav-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #e5ebf3;
+  border-radius: 8px;
+  background: #fff;
+  color: #94a3b8;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.18s, border-color 0.18s, background 0.18s;
+}
+.fav-btn:hover { color: #eab308; border-color: #eab308; }
+.fav-btn.active { color: #eab308; border-color: #fde68a; background: #fffbeb; }
+.job-card h2 { margin: 0; color: #1a2b5f; font-size: 15px; line-height: 1.5; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
 .job-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 5px 0 0; color: #8492a6; font-size: 11px; }
 .status-badge { flex: 0 0 auto; padding: 3px 8px; border-radius: 999px; font-size: 11px; white-space: nowrap; }
 .job-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-.job-tags span { padding: 2px 7px; border-radius: 999px; background: #eef3fb; color: #53657a; font-size: 11px; }
+.job-tags span { padding: 2px 7px; border-radius: 999px; background: #eef3fb; color: #53657a; font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
 .job-summary {
   display: -webkit-box;
+  width: 100%;
+  min-width: 0;
   margin: 9px 0 0;
   overflow: hidden;
+  /* 来源正文常含 &nbsp;/全角空格，单靠 line-clamp 不会断行，必须显式允许任意处折行 */
+  white-space: normal;
+  word-break: break-all;
+  overflow-wrap: anywhere;
   color: #68778c;
   font-size: 12px;
   line-height: 1.65;
@@ -235,13 +308,22 @@ onMounted(load);
   font-size: 13px;
   line-height: 1.8;
   white-space: pre-wrap;
+  word-break: break-all;
   overflow-wrap: anywhere;
 }
+.job-detail :deep(a),
+.job-detail :deep(p),
+.job-detail :deep(div) { max-width: 100%; overflow-wrap: anywhere; }
 .source-link { display: inline-block; margin-top: 12px; color: #1a365d; font-size: 12px; text-decoration: none; }
 .source-warning { margin: 12px 0 0; padding: 9px 10px; border-radius: 7px; background: #fff7e8; color: #9a6226; font-size: 12px; line-height: 1.6; }
 .state { padding: 55px 16px; color: #8492a6; text-align: center; font-size: 13px; }
 .state.error { color: #a33b2d; }
 .state button { margin-top: 10px; padding: 6px 13px; border: 1px solid #d9d3c8; border-radius: 8px; background: #fff; color: #2f5d50; cursor: pointer; }
+@media (max-width: 900px) {
+  .job-list-page { padding: 20px 16px 60px; }
+  .job-card { padding: 14px 15px; }
+  .job-card__top { gap: 8px; }
+}
 @media (max-width: 640px) {
   .job-list-page { padding: 16px 12px 52px; }
   .job-hero { padding: 16px; }

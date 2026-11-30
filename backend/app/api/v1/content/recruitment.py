@@ -116,6 +116,17 @@ async def get_recruitment(
     items = {}
     cats_to_query = [category] if category else CATEGORIES
 
+    # 当前用户的招考收藏集合（未登录时为空，不额外查库）
+    fav_ids: set[int] = set()
+    if current_user is not None:
+        from ....models.models import RecruitmentFavorite
+        fav_ids = {
+            row.job_id
+            for row in db.query(RecruitmentFavorite).filter(
+                RecruitmentFavorite.user_id == current_user.user_id
+            ).all()
+        }
+
     for cat in cats_to_query:
         # 真实发布日期优先。create_time 是爬取插入时间（同批次跨度仅微秒级），
         # 单独用它排序等于"插入顺序的逆序"，会把最旧内容排在最前。
@@ -160,6 +171,7 @@ async def get_recruitment(
                 "contact_info": r.contact_info or "",
                 "requirements": r.requirements or "",
                 "view_count": r.view_count or 0,
+                "is_favorited": r.recruitment_id in fav_ids,
                 "publish_date": r.publish_date or "",
                 "create_time": r.create_time.isoformat() if r.create_time else None,
                 # 内部排序键（响应输出前剔除）

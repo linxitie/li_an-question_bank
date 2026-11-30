@@ -11,6 +11,8 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
+from .exam_reminder_service import REMIND_HOUR
+
 logger = logging.getLogger(__name__)
 
 # 北京时间时区
@@ -229,6 +231,19 @@ def init_scheduler():
             db.close()
         _broadcast_sync("招考提醒")
 
+    def _exam_reminders_with_broadcast():
+        from ..core.database import SessionLocal
+        from .exam_reminder_service import run_exam_reminders
+
+        db = SessionLocal()
+        try:
+            report = run_exam_reminders(db)
+            logger.info("考试日历截止提醒: %s", report)
+        except Exception:
+            logger.exception("考试日历截止提醒失败")
+        finally:
+            db.close()
+
     def _exams_with_broadcast():
         scrape_all_exams()
         _broadcast_sync("考试日历更新")
@@ -272,6 +287,15 @@ def init_scheduler():
         id="dispatch_job_reminders",
         name="招考截止提醒派发",
         replace_existing=True,
+    )
+    scheduler.add_job(
+        _exam_reminders_with_broadcast,
+        trigger=CronTrigger(hour=REMIND_HOUR, minute=0, timezone=CST),
+        id="exam_deadline_reminders",
+        name="考试日历收藏截止提醒 08:00",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
     )
     scheduler.add_job(
         _exams_with_broadcast,
@@ -734,18 +758,28 @@ def init_scheduler():
 
     # 启动时立即执行一次（延迟 30 秒，等数据库就绪）
     def _initial_run():
-        try:
-            logger.info("执行首次全量爬取...")
-            # 新闻：v2 采集器统一走 collect_all_sources
-            _news_with_broadcast()
-            # 金句：新增每日来源采集（此前仅手动 CLI）
-            _quotes_with_broadcast()
-            # 招考：走官方来源采集器；旧的 rszk.net 爬虫已 404
-            _recruitment_with_broadcast()
-            scrape_all_exams()
-            logger.info("首次全量爬取完成")
-        except Exception as e:
-            logger.error(f"首次爬取失败（服务继续运行）: {e}")
+        # 按耗时从短到长串行执行：金句/招考/考试先跑完并入库，
+        # 新闻采集（v2 collect_all_sources 串行爬 50+ 源、单源超时 20s）放到最后，
+        # 避免它拖住其它数据更新。仍保持串行，防止与其它任务并发写库导致 locked。
+        # 每个子任务独立 try/except：单个失败不影响其余任务继续执行。
+        logger.info("执行首次全量爬取...")
+        steps = [
+            ("考试日历提醒", _exam_reminders_with_broadcast),
+            ("金句采集", _quotes_with_broadcast),
+            ("招考采集", _recruitment_with_broadcast),
+            ("考试日历", scrape_all_exams),
+            ("新闻采集", _news_with_broadcast),
+        ]
+        for name, step in steps:
+            try:
+                logger.info("首次全量爬取 - %s 开始", name)
+                step()
+                logger.info("首次全量爬取 - %s 完成", name)
+            except Exception:
+                logger.exception(
+                    "首次全量爬取 - %s 失败（服务继续运行，不影响其余任务）", name
+                )
+        logger.info("首次全量爬取完成")
 
     scheduler.add_job(
         _initial_run,
