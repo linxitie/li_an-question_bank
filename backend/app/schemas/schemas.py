@@ -3,7 +3,7 @@
 """
 from datetime import datetime
 from typing import Optional, List, Any, Dict, Literal
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 from enum import Enum
 
 
@@ -156,6 +156,33 @@ class UserResponse(BaseModel):
     status: int = 1
     total_coins: int = 0
     register_time: Optional[datetime] = None
+
+    # sys_user 的这些列允许 NULL；Pydantic v2 在属性为 None 时不会回退到默认值，
+    # 直接校验会抛 ValidationError，导致登录接口 500。这里统一把 NULL 归一为默认值。
+    @field_validator("gender", mode="before")
+    @classmethod
+    def _none_gender(cls, value: Optional[str]) -> str:
+        return "未知" if value is None else value
+
+    @field_validator("school", mode="before")
+    @classmethod
+    def _none_school(cls, value: Optional[str]) -> str:
+        return "" if value is None else value
+
+    @field_validator("role_level", mode="before")
+    @classmethod
+    def _none_role_level(cls, value: Optional[int]) -> int:
+        return 1 if value is None else value
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _none_status(cls, value: Optional[int]) -> int:
+        return 1 if value is None else value
+
+    @field_validator("total_coins", mode="before")
+    @classmethod
+    def _none_total_coins(cls, value: Optional[int]) -> int:
+        return 0 if value is None else value
     
 
 
@@ -168,9 +195,12 @@ class LoginRequest(BaseModel):
     password: str = Field(..., description="密码")
 
 class LoginResponse(BaseModel):
-    access_token: str
-    refresh_token: str = ""
-    token_type: str = "bearer"
+    access_token: str = Field(..., description="访问令牌（JWT）")
+    refresh_token: Optional[str] = Field(
+        None,
+        description="刷新令牌；短信登录不签发时为 null",
+    )
+    token_type: str = Field("bearer", description="令牌类型")
     user: UserResponse
 
 class TokenData(BaseModel):

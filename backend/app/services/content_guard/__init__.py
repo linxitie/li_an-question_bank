@@ -204,7 +204,15 @@ def seed_defaults(db: Session, actor: str = "system") -> dict:
     """幂等初始化；返回本次新增数量。已有人工改动不会被覆盖。"""
     policies = catalog.seed_policies(db)
     seeded = catalog.seed_terms(db, actor=actor)
-    created = policies or seeded["terms"] or seeded["variants"]
+    snapshot = {}
+    try:
+        # 便携词库：其他设备没有本机 SQLite 时，从仓库快照补齐。
+        from .snapshot import import_snapshot
+
+        snapshot = import_snapshot(db)
+    except Exception as exc:  # 快照失败不能阻断内置种子/启动
+        logger.warning("便携敏感词快照导入失败: %s", exc)
+    created = policies or seeded["terms"] or seeded["variants"] or snapshot.get("terms") or snapshot.get("variants")
     if created:
         # 只有真正新增内容才推进版本号，避免每次启动都制造一个空版本
         version = engine.bump_version(db)
@@ -215,7 +223,7 @@ def seed_defaults(db: Session, actor: str = "system") -> dict:
             actor_role="system",
             target_type="catalog",
             target_id="default",
-            after={"policies": policies, **seeded, "engine_version": version},
+            after={"policies": policies, **seeded, "snapshot": snapshot, "engine_version": version},
         )
     else:
         version = max(0, engine.read_version(db))
@@ -224,6 +232,7 @@ def seed_defaults(db: Session, actor: str = "system") -> dict:
         "policies": policies,
         "terms": seeded["terms"],
         "variants": seeded["variants"],
+        "snapshot": snapshot,
         "engine_version": version,
     }
 

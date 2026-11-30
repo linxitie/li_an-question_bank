@@ -38,15 +38,42 @@ def seeded(db_session):
     return report
 
 
+def test_portable_snapshot_import_is_idempotent(db_session):
+    from app.services.content_guard.snapshot import import_snapshot
+
+    first = import_snapshot(db_session)
+    db_session.commit()
+    assert first["enabled"] is True
+    assert first["terms"] > 0
+    assert first["variants"] > 0
+    assert db_session.query(CgTerm).filter(CgTerm.source == "import").count() > 0
+    assert db_session.query(CgVariant).filter(CgVariant.status == "active").count() > 0
+
+    again = import_snapshot(db_session)
+    db_session.commit()
+    assert again["terms"] == 0
+    assert again["variants"] == 0
+
+
 def test_seed_is_idempotent(seeded, db_session):
     assert seeded["policies"] > 0
     assert seeded["terms"] > 0
+    assert seeded["snapshot"]["enabled"] is True
+    assert seeded["snapshot"]["terms"] > 0
     first = db_session.query(CgTerm).count()
     again = seed_defaults(db_session)
     db_session.commit()
     assert again["terms"] == 0
     assert db_session.query(CgTerm).count() == first
     assert db_session.query(CgEdge).count() > 0
+
+
+def test_seed_snapshot_terms_are_detectable(seeded, db_session):
+    term = db_session.query(CgTerm).filter(CgTerm.source == "import", CgTerm.status == "active").first()
+    assert term is not None
+    result = guard_text(db_session, "这里有" + term.term, scene="test")
+    assert result["has_sensitive"] is True
+    assert term.term in result["words"]
 
 
 def test_engine_detects_three_levels(seeded, db_session):
@@ -372,18 +399,28 @@ def test_forum_post_blocked_word_is_masked_and_recorded(client, seeded, auth_hea
 
 def _add_terms(db, specs):
     for term, level, category, confidence in specs:
-        db.add(
-            CgTerm(
-                term=term,
-                normalized=term,
-                level=level,
-                category=category,
-                weight=0.9,
-                confidence=confidence,
-                status="active",
-                source="test",
+        row = db.query(CgTerm).filter(CgTerm.normalized == term).first()
+        if row is None:
+            db.add(
+                CgTerm(
+                    term=term,
+                    normalized=term,
+                    level=level,
+                    category=category,
+                    weight=0.9,
+                    confidence=confidence,
+                    status="active",
+                    source="test",
+                )
             )
-        )
+        else:
+            # 便携快照可能已经包含这些词；测试要验证的是当前词的判定行为，
+            # 因此把级别/置信度覆盖成本用例需要的值，避免 UNIQUE 冲突。
+            row.level = level
+            row.category = category
+            row.confidence = confidence
+            row.status = "active"
+            row.source = "test"
     db.commit()
     engine.reset_engine()
 

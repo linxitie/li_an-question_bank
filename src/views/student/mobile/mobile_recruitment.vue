@@ -53,13 +53,17 @@
             联系电话：{{ item.contact_info }}
           </div>
           <a
-            v-if="item.url"
-            :href="item.url"
+            v-if="item.source_url || item.url"
+            :href="item.source_url || item.url"
             target="_blank"
             rel="noopener"
             class="origin-link"
             >查看原文</a
           >
+          <div v-else class="source-invalid">
+            ⚠️ 原文链接已失效。来源官网：{{ item.source_name || item.organization || '未知' }}，
+            发布时间：{{ item.publish_time || item.publish_date || item.create_time || '未知' }}
+          </div>
         </div>
       </div>
       <div v-if="!currentItems.length && !loading" class="empty">
@@ -269,6 +273,19 @@ onBeforeUnmount(() => {
   line-height: 1.7;
   color: #1a2a3a;
   margin-bottom: 10px;
+}
+.detail-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.source-invalid {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  background: #fff7e8;
+  color: #9a6226;
+  font-size: 12px;
+  line-height: 1.6;
 }
 .contact {
   font-size: 13px;

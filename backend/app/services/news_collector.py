@@ -21,11 +21,31 @@ from sqlalchemy.orm import Session
 from ..core.news_sources import NEWS_SOURCES, SOURCE_BY_CODE, NewsSourceConfig
 from ..models.models import NewsArticle, NewsImage, NewsSource
 from .news_storage import NewsStorage, get_news_storage
+from .news_time import safe_publish_datetime
 
 logger = logging.getLogger(__name__)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
 _NAV_WORDS = ("登录", "注册", "首页", "更多", "English", "网站地图", "联系我们")
 _BAD_HOST_PREFIXES = ("en.", "mail.", "search.")
+_PUBLISH_META_KEYS = (
+    "article:published_time",
+    "og:published_time",
+    "publishdate",
+    "publish_date",
+    "pubdate",
+    "date",
+    "dcterms.date",
+)
+_PUBLISH_SELECTORS = (
+    "time[datetime]",
+    ".publish-time",
+    ".pubtime",
+    ".release-time",
+    ".article-time",
+    ".article-date",
+    ".publish-date",
+    "#pubtime",
+)
 _CONTENT_SELECTORS = (
     "article",
     ".article-content",
@@ -40,6 +60,11 @@ _CONTENT_SELECTORS = (
     ".detail",
 )
 _DATE_RE = re.compile(r"(20\d{2})[-年/.](\d{1,2})[-月/.](\d{1,2})")
+_DATETIME_RE = re.compile(
+    r"(20\d{2})[-年/.](\d{1,2})[-月/.](\d{1,2})\D+(\d{1,2}):(\d{2})"
+)
+_URL_DATE_RE = re.compile(r"(?:t|/)(20\d{2})(\d{2})(\d{2})(?:\D|$)")
+
 _NOISE_IMAGE_PARTS = (
     "/template/",
     "logo",
@@ -200,12 +225,13 @@ def parse_list_links(
 
 
 def _clean_title(value: str) -> str:
-    value = (value or "").strip()
+    value = BeautifulSoup(value or "", "html.parser").get_text(" ", strip=True)
+    value = re.sub(r"\[\[IMG:\d+\]\]", "", value).strip()
     value = re.sub(r"^(?:中国法学会|地方动态|要闻|新闻)\s*[-|｜:：]\s*", "", value)
     value = re.sub(r"\s+20\d{2}[-/年]\d{1,2}[-/月]\d{1,2}.*$", "", value)
     value = re.sub(r"\s+(?:来源|分享)[:：].*$", "", value)
     value = re.sub(r"\s*-\s*标准\s*\+\s*$", "", value)
-    return value.strip()
+    return re.sub(r"[ \t\u3000]+", " ", value).strip()
 
 
 _UNWANTED_CONTENT_SELECTORS = (
@@ -276,6 +302,8 @@ def _is_link_only(paragraph: str) -> bool:
     value = paragraph.strip()
     if not value:
         return True
+    if re.fullmatch(r"!\[[^\]]*\]\([^)]+\)", value):
+        return False
     if re.fullmatch(r"\[\[IMG:\d+\]\]", value):
         return False
     if value.count("http://") + value.count("https://") >= 2:
@@ -289,6 +317,8 @@ def _is_link_only(paragraph: str) -> bool:
 
 def clean_article_text(title: str, text: str) -> str:
     """把正文规范为 Markdown 段落，去标题重复、尾部版权/推荐和纯链接。"""
+    if "<" in (text or ""):
+        text = BeautifulSoup(text, "html.parser").get_text("\n", strip=True)
     raw = re.split(r"\r?\n+", text or "")
     title_key = re.sub(r"\s+", "", title or "")
     paragraphs: list[str] = []
@@ -363,6 +393,86 @@ def _content_paragraphs(node) -> list[str]:
     ]
 
 
+def _parse_publish_value(value: str | None) -> datetime | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    datetime_match = _DATETIME_RE.search(text)
+    if datetime_match:
+        try:
+            return datetime(*map(int, datetime_match.groups()))
+        except ValueError:
+            return None
+    match = _DATE_RE.search(text)
+    if not match:
+        return None
+    try:
+        return datetime(*map(int, match.groups()))
+    except ValueError:
+        return None
+
+
+def _json_publish_date(value) -> str | None:
+    if isinstance(value, dict):
+        for key in ("datePublished", "dateCreated", "uploadDate"):
+            if isinstance(value.get(key), str):
+                return value[key]
+        for child in value.values():
+            found = _json_publish_date(child)
+            if found:
+                return found
+    elif isinstance(value, list):
+        for child in value:
+            found = _json_publish_date(child)
+            if found:
+                return found
+    return None
+
+
+def _extract_published_at(soup: BeautifulSoup, url: str) -> datetime | None:
+    """只从发布元数据/时间节点/URL 路径提取，不扫描正文。"""
+    for meta in soup.find_all("meta"):
+        key = (
+            meta.get("property")
+            or meta.get("name")
+            or meta.get("itemprop")
+            or ""
+        ).strip().lower()
+        if key in _PUBLISH_META_KEYS:
+            parsed = _parse_publish_value(meta.get("content"))
+            if parsed:
+                return safe_publish_datetime(parsed, label=url)
+
+    for selector in _PUBLISH_SELECTORS:
+        for node in soup.select(selector):
+            value = node.get("datetime") or node.get_text(" ", strip=True)
+            parsed = _parse_publish_value(value)
+            if parsed:
+                return safe_publish_datetime(parsed, label=url)
+
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            parsed_json = json.loads(script.string or "")
+        except (TypeError, ValueError):
+            continue
+        parsed = _parse_publish_value(_json_publish_date(parsed_json))
+        if parsed:
+            return safe_publish_datetime(parsed, label=url)
+
+    # URL 路径只作为可信的发布路径提示，例如 t20261113。
+    path = urlparse(url).path
+    match = _URL_DATE_RE.search(path)
+    if not match:
+        match = re.search(r"/(20\d{2})/(\d{1,2})/(\d{1,2})/", path)
+    if match:
+        try:
+            parsed = datetime(*map(int, match.groups()))
+            return safe_publish_datetime(parsed, label=url)
+        except ValueError:
+            pass
+    return None
+
+
 def parse_article(html: str, url: str) -> ArticleData:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript"]):
@@ -415,13 +525,7 @@ def parse_article(html: str, url: str) -> ArticleData:
         body = clean_article_text(title, "\n".join(_content_paragraphs(content_node)))
     else:
         body = clean_article_text(title, body)
-    date_match = _DATE_RE.search(soup.get_text(" ", strip=True))
-    published_at = None
-    if date_match:
-        try:
-            published_at = datetime(*map(int, date_match.groups()))
-        except ValueError:
-            published_at = None
+    published_at = _extract_published_at(soup, url)
     images = []
     image_nodes = []
     seen_images = set()
@@ -450,8 +554,12 @@ def parse_article(html: str, url: str) -> ArticleData:
             break
     if content_node is not None and image_nodes:
         for img, order in image_nodes:
-            img.replace_with(f" [[IMG:{order}]] ")
-        body = clean_article_text(title, "\n".join(_content_paragraphs(content_node)))
+            alt = _clean_title(img.get("alt") or "新闻图片")
+            if not alt:
+                alt = "新闻图片"
+            img.replace_with(f"\n\n![{alt}]({images[order]})\n\n")
+        # 图片替换后必须从整个正文容器取文本，否则只取 <p> 会丢掉图片 Markdown。
+        body = clean_article_text(title, content_node.get_text("\n", strip=True))
     return ArticleData(
         url=url, title=title, content=body.strip(), published_at=published_at, images=images
     )
@@ -662,6 +770,7 @@ def collect_source(
                 if report["inserted"] >= limit:
                     break
                 continue
+            published_at = safe_publish_datetime(article.published_at, label=link)
             news = NewsArticle(
                 title=article.title[:500],
                 url=link[:1000],
@@ -669,13 +778,14 @@ def collect_source(
                 category=source.category,
                 category_code=source.category_code,
                 region_code=source.region_code,
-                publish_date=article.published_at or datetime.now(),
-                event_date=article.published_at.date() if article.published_at else None,
+                publish_date=published_at,
+                event_date=published_at.date(),
                 summary=article.content[:180],
                 content=article.content,
                 content_hash=digest,
-                review_status="pending",
-                status=0,
+                review_status="published",
+                summary_status="processing",
+                status=1,
             )
             db.add(news)
             db.flush()
@@ -689,6 +799,13 @@ def collect_source(
                 if rel:
                     db.add(NewsImage(news_id=news.news_id, image_path=rel, image_order=order))
                     report["images"] += 1
+                else:
+                    # 抓取失败/防盗链：删除对应 Markdown 图片，不留占位符。
+                    news.content = re.sub(
+                        r"!\[[^\]]*\]\(" + re.escape(image_url) + r"\)",
+                        "",
+                        news.content or "",
+                    )
             report["inserted"] += 1
             if report["inserted"] >= limit:
                 break

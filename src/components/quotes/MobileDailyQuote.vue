@@ -128,15 +128,32 @@ onMounted(() => {
 
 <style scoped>
 .mobile-quote-card {
+  position: relative;
   margin: 14px 16px 0;
-  padding: 18px;
-  border: 1px solid #ebeef5;
-  border-radius: 14px;
-  background: linear-gradient(145deg, #ffffff 0%, #fbfcff 100%);
-  box-shadow: 0 4px 16px rgba(16, 42, 71, 0.06);
+  padding: 18px 18px 16px;
+  overflow: hidden;
+  border: 1px solid #e5ebf3;
+  border-left: 4px solid #c41e3a;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #ffffff 0%, #f7faff 100%);
+  box-shadow: 0 6px 20px rgba(16, 42, 71, 0.06);
+}
+
+.mobile-quote-card::after {
+  content: '”';
+  position: absolute;
+  right: 16px;
+  bottom: -14px;
+  color: rgba(196, 30, 58, 0.08);
+  font-family: Georgia, serif;
+  font-size: 92px;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .mobile-quote-card__head {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -151,8 +168,8 @@ onMounted(() => {
 }
 
 .eyebrow {
-  color: #2f5d50;
-  font-size: 12px;
+  color: #1a365d;
+  font-size: 17px;
   font-weight: 700;
 }
 
@@ -187,25 +204,30 @@ onMounted(() => {
 }
 
 .refresh-btn {
-  padding: 4px 7px;
-  border: 1px solid #e3ded4;
+  padding: 4px 8px;
+  border: 1px solid #f0dfe3;
   border-radius: 999px;
-  background: #fff;
-  color: #8a928b;
+  background: #fff7f8;
+  color: #c41e3a;
   font-size: 11px;
 }
 
 .mobile-quote-card blockquote {
+  position: relative;
+  z-index: 1;
   margin: 16px 0 12px;
-  color: #1f2d3d;
+  color: #1a2b5f;
+  font-family: 'Noto Serif SC', 'STSong', 'Songti SC', serif;
   font-size: 17px;
   font-weight: 600;
-  line-height: 1.75;
+  line-height: 1.8;
 }
 
 .attribution {
+  position: relative;
+  z-index: 1;
   margin: 0;
-  color: #9aa3ad;
+  color: #8a94a6;
   font-size: 12px;
   text-align: right;
 }

@@ -6,6 +6,7 @@ GET /api/recruitment/{id} — 获取招考详情
 import logging
 import re
 from typing import Optional, List
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, Query, HTTPException, Response
 from sqlalchemy import or_
@@ -14,11 +15,33 @@ from sqlalchemy.orm import Session
 from ....core.database import get_db
 from ....core.security import get_optional_user
 from ....models.models import RecruitmentInfo, SysUser
+from ....services.recruitment_classifier import CATEGORIES
 
 router = APIRouter(prefix="/api/recruitment", tags=["招考信息"])
 logger = logging.getLogger(__name__)
 
-CATEGORIES = ["国考省考", "教师招聘", "事业单位", "国企招聘", "医疗卫生", "三支一扶"]
+DEAD_SOURCE_HOSTS = {"www.rszk.net", "rszk.net"}
+
+
+def _safe_source_url(value: str | None) -> str:
+    """只返回可用的绝对官网链接；历史聚合站死链不交给前端。"""
+    url = (value or "").strip()
+    if not url:
+        return ""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    if parsed.netloc.lower() in DEAD_SOURCE_HOSTS:
+        return ""
+    return url
+
+
+def _publish_time(rec: RecruitmentInfo) -> str:
+    return rec.publish_date or (
+        rec.create_time.isoformat() if rec.create_time else ""
+    )
+
+
 
 # 状态标签颜色映射（前端胶囊徽标用）
 STATUS_COLORS = {
@@ -93,11 +116,23 @@ async def get_recruitment(
     items = {}
     cats_to_query = [category] if category else CATEGORIES
 
+    # 当前用户的招考收藏集合（未登录时为空，不额外查库）
+    fav_ids: set[int] = set()
+    if current_user is not None:
+        from ....models.models import RecruitmentFavorite
+        fav_ids = {
+            row.job_id
+            for row in db.query(RecruitmentFavorite).filter(
+                RecruitmentFavorite.user_id == current_user.user_id
+            ).all()
+        }
+
     for cat in cats_to_query:
         # 真实发布日期优先。create_time 是爬取插入时间（同批次跨度仅微秒级），
         # 单独用它排序等于"插入顺序的逆序"，会把最旧内容排在最前。
         # 无发布日期的历史数据（回填前）统一沉底，不会污染顶部。
         records = db.query(RecruitmentInfo).filter(
+            RecruitmentInfo.parse_status == "published",
             RecruitmentInfo.status == 1,
             RecruitmentInfo.category == cat
         ).order_by(
@@ -110,10 +145,15 @@ async def get_recruitment(
         cat_items = []
         for r in records:
             label = _compute_status_label(r)
+            source_url = _safe_source_url(r.source_url or r.url)
             cat_items.append({
                 "id": r.recruitment_id,
                 "title": r.title,
-                "url": r.url or "",
+                "url": source_url,
+                "source_url": source_url,
+                "source_name": r.source_name or r.organization or "",
+                "publish_time": _publish_time(r),
+                "link_valid": bool(source_url),
                 "category": r.category,
                 "organization": r.organization or "",
                 "region": r.region or "",
@@ -131,6 +171,7 @@ async def get_recruitment(
                 "contact_info": r.contact_info or "",
                 "requirements": r.requirements or "",
                 "view_count": r.view_count or 0,
+                "is_favorited": r.recruitment_id in fav_ids,
                 "publish_date": r.publish_date or "",
                 "create_time": r.create_time.isoformat() if r.create_time else None,
                 # 内部排序键（响应输出前剔除）
@@ -169,7 +210,7 @@ async def get_recruitment(
             "last_updated": last_updated,
             "latest_publish_date": latest_pd,
             "total": sum(len(v) for v in items.values()),
-            "source": "rszk.net",
+            "source": "database",
             "sort_by": "publish_date",
         },
     }
@@ -192,12 +233,14 @@ async def get_recruitment_detail(
     """获取单条招考信息详情（含HTML正文、图片、考试方式、联系方式）"""
     rec = db.query(RecruitmentInfo).filter(
         RecruitmentInfo.recruitment_id == recruitment_id,
-        RecruitmentInfo.status == 1
+        RecruitmentInfo.status == 1,
+        RecruitmentInfo.parse_status == "published",
     ).first()
     if not rec:
         raise HTTPException(status_code=404, detail="招考信息不存在")
     rec.view_count = (rec.view_count or 0) + 1
     db.commit()
+    source_url = _safe_source_url(rec.source_url or rec.url)
     return {
         "id": rec.recruitment_id,
         "title": rec.title,
@@ -211,7 +254,11 @@ async def get_recruitment_detail(
         "registration_end": rec.registration_end or "",
         "exam_format": rec.exam_format or "",
         "contact_info": rec.contact_info or "",
-        "url": rec.url or "",
+        "url": source_url,
+        "source_url": source_url,
+        "source_name": rec.source_name or rec.organization or "",
+        "publish_time": _publish_time(rec),
+        "link_valid": bool(source_url),
         "tag": rec.tag or "",
         "status_label": _compute_status_label(rec),
         "status_color": _compute_status_color(_compute_status_label(rec)),

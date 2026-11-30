@@ -122,8 +122,9 @@ def test_collect_source_inserts_and_dedupes(tmp_path, db_session, monkeypatch):
     assert first["images"] == 1
     assert second["duplicates"] == 1
     article = db_session.query(NewsArticle).one()
-    assert article.review_status == "pending"
-    assert article.status == 0
+    assert article.review_status == "published"
+    assert article.summary_status == "processing"
+    assert article.status == 1
     assert db_session.query(NewsImage).count() == 1
 
 

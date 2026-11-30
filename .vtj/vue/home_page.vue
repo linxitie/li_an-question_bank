@@ -138,6 +138,7 @@
 import { sanitizeHtml } from '@/utils/questionRender';
 import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
   import { defineComponent, reactive, ref } from 'vue';
+  import { useRoute, useRouter } from 'vue-router';
   import { XIcon } from '@vtj/ui';
   import {
     Briefcase,
@@ -148,7 +149,8 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
   import GoalCard from './goal_card.vue';
   import QuoteBanner from './quote_banner.vue';
   import CountdownTimer from './countdown_timer.vue';
-  import ExamCalendar from './exam_calendar_block.vue';
+  // 考试日历改为手写组件（支持个人收藏/分类过滤/自适应填满），原 .vtj block 已与 DSL 脱节
+  import ExamCalendar from '@/views/student/shared/ExamCalendarFav.vue';
   import StudyMaterialsEntry from './study_materials.vue';
   import RecruitmentRadarEntry from '@/components/recruitment/RecruitmentRadarEntry.vue';
   import StudyPlanCard from '@/components/plan/StudyPlanCard.vue';
@@ -211,6 +213,8 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
     },
     setup(props) {
       const provider = useProvider({ id: 'home_page', version: '1785750000100' });
+      const router = useRouter();
+      const route = useRoute();
       const recruitListRefs = ref({} as Record<string, HTMLElement>);
       const checkinStore = useCheckinStore();
       const state = reactive({
@@ -222,15 +226,16 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
         // 后端元信息（本次更新时间 / 站点最新发布日期），P2 文案消费
         recruitMeta: null as RecruitMeta | null,
       });
-      return { state, props, provider, recruitListRefs, checkinStore, Briefcase, ArrowRight, sanitizeHtml };
+      return { state, props, provider, recruitListRefs, checkinStore, Briefcase, ArrowRight, sanitizeHtml, router, route };
     },
     methods: {
       scrollToTop(cardItem: RecruitCategory) {
-        // 点击箭头时，将对应卡片滚动到顶部
-        const el = this.recruitListRefs[cardItem.id];
-        if (el) {
-          el.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+        const base = String(this.route.path || '').startsWith('/mobile')
+          ? '/mobile/job/list'
+          : String(this.route.path || '').startsWith('/tablet')
+            ? '/tablet/job/list'
+            : '/job/list';
+        void this.router.push({ path: base, query: { category: cardItem.id } });
       },
       openRecruitDetail(recruit: RecruitItem) {
         this.state.selectedRecruit = recruit;
@@ -259,6 +264,19 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
             '/api/recruitment?limit=20&_ts=' + ((ctx && ctx.ts) || Date.now()), opts);
           const data = await res.json();
           if (res.ok && data.items) {
+            for (var catKey in data.items) {
+              var catRows = data.items[catKey] || [];
+              for (var rowIndex = 0; rowIndex < catRows.length; rowIndex++) {
+                var row = catRows[rowIndex];
+                if (!row.source_url && !row.url) {
+                  var warning = '⚠️ 原文链接已失效。来源官网：' +
+                    (row.source_name || row.organization || '未知') +
+                    '，发布时间：' + (row.publish_time || row.publish_date || '未知') + '。';
+                  row.content = warning + (row.content ? '\n\n' + row.content : '');
+                  row.content_html = '';
+                }
+              }
+            }
             this.state.recruitAllData = data.items;
             this.state.recruitMeta = data.meta || null;
             this.buildRecruitCards();
