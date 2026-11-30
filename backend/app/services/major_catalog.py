@@ -8,13 +8,22 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 _DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "major_catalog.json"
-with _DATA_PATH.open(encoding="utf-8") as _fp:
-    _DATA = json.load(_fp)
+# major_catalog.json 由用户本地专业总表生成，未纳入仓库/镜像；缺少时不能阻断
+# 整个 FastAPI 启动（招考专业匹配降级为空字典，其它功能正常）。
+try:
+    with _DATA_PATH.open(encoding="utf-8") as _fp:
+        _DATA = json.load(_fp)
+except (FileNotFoundError, json.JSONDecodeError) as exc:
+    logger.warning("专业目录数据不可用，招考专业匹配降级: %s", exc)
+    _DATA = {"category_to_code": {}, "code_to_categories": {}, "major_to_code": {}}
 
 CATEGORY_TO_CODE: dict[str, str] = _DATA["category_to_code"]
 CODE_TO_CATEGORIES: dict[str, list[str]] = _DATA["code_to_categories"]
