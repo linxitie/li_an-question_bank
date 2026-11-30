@@ -90,35 +90,30 @@ def verify_image_exists(rel_path: str) -> bool:
 
 def _find_image_in_subdir(question_id: int, marker: str = None) -> Optional[str]:
     """在 question_id 子目录中查找图片（第5层兜底）
-    如果提供 marker，优先匹配包含 marker 的文件；
-    否则返回该目录下第一个有效图片。
-    返回相对 URL 路径，如 /static/questions/123/img_docx_0_abc.png
+
+    严格模式：提供 marker 时，只返回文件名包含该 marker 的文件；
+    一个都不匹配就返回 None。绝不返回“目录里第一张图”——那会把
+    别的题的图片顶上来，正是用户反馈的“用其他图片糊弄”。
     """
     subdir = os.path.join(STATIC_IMG_ROOT, str(question_id))
     if not os.path.isdir(subdir):
         return None
 
-    candidates = []
     try:
-        for fname in os.listdir(subdir):
-            fpath = os.path.join(subdir, fname)
-            if os.path.isfile(fpath) and os.path.getsize(fpath) > 0:
-                if marker:
-                    # 尝试匹配 marker 相关的文件
-                    if marker in fname:
-                        candidates.insert(0, fname)  # 优先匹配
-                    else:
-                        candidates.append(fname)
-                else:
-                    candidates.append(fname)
+        files = [
+            fname for fname in os.listdir(subdir)
+            if os.path.isfile(os.path.join(subdir, fname))
+            and os.path.getsize(os.path.join(subdir, fname)) > 0
+        ]
     except OSError:
         return None
 
-    if not candidates:
+    if marker:
+        files = [fname for fname in files if marker in fname]
+    if not files:
         return None
 
-    # 取第一个候选
-    return f'/static/questions/{question_id}/{candidates[0]}'
+    return f'/static/questions/{question_id}/{sorted(files)[0]}'
 
 
 def _find_in_question_image_table(question_id: int, db) -> Optional[str]:
@@ -144,10 +139,10 @@ def _extract_marker_from_src(src: str) -> Optional[str]:
     """从 src 路径中提取图片 marker，用于匹配子目录磁盘文件名。
 
     兼容磁盘实际命名（img_docx_{idx}_{md5} / img_{idx}_{md5}）与
-    历史占位符扁平命名（uuid_qn_seq / qn_seq）：
+    现行占位符全名（8 位会话号_页码_序号）：
       - img_docx_0_5661de6d.png → 提取 md5 段 "5661de6d"（子目录文件名含此 md5）
       - abc12345_1_0.png        → 提取 "abc12345_1_0"
-      - 1_0.png                 → 提取 "1_0"
+    不再接受 "1_0" 这类只含题号/序号的简名：它会跨导入会话撞上别的图。
     """
     if not src:
         return None
@@ -161,14 +156,14 @@ def _extract_marker_from_src(src: str) -> Optional[str]:
     m = re.match(r'^img_\d+_([a-f0-9]{6,})$', name_without_ext, re.IGNORECASE)
     if m:
         return m.group(1)
-    # 2) 历史占位符扁平命名 uuid_qn_seq 或 qn_seq
-    m = re.match(r'^([a-f0-9]+_\d+_\d+|\d+_\d+)$', name_without_ext, re.IGNORECASE)
+    # 2) 现行占位符全名：8 位会话号_页码_序号
+    m = re.match(r'^([a-f0-9]{8}_\d+_\d+)$', name_without_ext, re.IGNORECASE)
     if m:
         return m.group(1)
     return None
 
 
-_PLACEHOLDER_RE = re.compile(r'\[IMAGE:([a-f0-9]+_\d+_\d+|\d+_\d+)\]', re.IGNORECASE)
+_PLACEHOLDER_RE = re.compile(r'\[IMAGE:([a-f0-9]{8}_\d+_\d+)\]', re.IGNORECASE)
 
 
 def resolve_image_marker(marker: str, question_id: int = None, db=None) -> Optional[str]:
@@ -184,13 +179,13 @@ def resolve_image_marker(marker: str, question_id: int = None, db=None) -> Optio
     option_utils.render_image_placeholder 虽会替换，但它只拼 URL 不校验文件，
     于是输出一个必然 404 的地址。两侧各缺一半，故在此补齐唯一的解析入口。
 
-    查找顺序（复用既有约定，不新增第三种命名）：
+    查找顺序（严格精确匹配，不做“猜图”）：
       1. ``{qid}/{marker}.png``      —— 题干侧现行子目录约定
-      2. ``{marker}.png``            —— docx 扁平暂存全名
-      3. ``{行号}_{序号}.png``        —— 历史扁平简名（去掉 uuid 段）
-      4. ``{qid}/`` 子目录内按 marker 子串匹配
-      5. question_image 表
-    全部失败返回 None，由调用方决定剔除占位符（宁可少图，不要裂图）。
+      2. ``{marker}.png``            —— docx/pdf 扁平暂存全名
+      3. ``{qid}/`` 子目录内文件名包含 marker
+    全部失败返回 None，由调用方决定剔除占位符（宁可少图，不要错图）。
+    绝不使用“去掉会话段后的简名”或“该题第一张图”兜底：前者会撞上
+    其他导入会话的同名文件，后者与 marker 无关，都会造成张冠李戴。
     """
     if not marker:
         return None
@@ -212,19 +207,10 @@ def resolve_image_marker(marker: str, question_id: int = None, db=None) -> Optio
     if hit:
         return hit
 
-    parts = marker.split('_')
-    if len(parts) == 3:
-        hit = _ok('_'.join(parts[1:]) + '.png')
-        if hit:
-            return hit
-
     if qid:
-        sub = _find_image_in_subdir(question_id, marker or '')
+        sub = _find_image_in_subdir(question_id, marker)
         if sub and verify_image_exists(sub):
             return sub
-
-    if qid and db is not None:
-        return _find_in_question_image_table(question_id, db)
 
     return None
 
@@ -279,22 +265,18 @@ def sanitize_content_images(content: str, question_id: int = None, db=None) -> s
         if verify_image_exists(src):
             return full_tag  # 保留原标签
 
-        # 2. 子目录路径兜底（第5层）
+        # 2. 子目录路径兜底（第5层）：必须能从 src 解析出 marker，
+        #    且只接受文件名含该 marker 的图片。无 marker 时不得取目录第一张。
         if question_id:
             marker = _extract_marker_from_src(src)
-            recovered = _find_image_in_subdir(question_id, marker)
-            if recovered:
-                logger.debug(f"[image_service] 第5层兜底成功: {src} -> {recovered}")
-                return full_tag.replace(src, recovered)
+            if marker:
+                recovered = _find_image_in_subdir(question_id, marker)
+                if recovered:
+                    logger.debug(f"[image_service] 第5层兜底成功: {src} -> {recovered}")
+                    return full_tag.replace(src, recovered)
 
-        # 3. QuestionImage 表兜底（第7层）
-        if question_id and db is not None:
-            recovered = _find_in_question_image_table(question_id, db)
-            if recovered:
-                logger.debug(f"[image_service] 第7层兜底成功: {src} -> {recovered}")
-                return full_tag.replace(src, recovered)
-
-        # 4. 全部失败 → 移除标签（<2% 极端情况）
+        # 3. 全部失败 → 移除标签。不再用 QuestionImage 表“该题第一张”兜底：
+        #    表里没有 marker 对应关系，取第一张就是错图。
         logger.warning(f"[image_service] 图片恢复失败，移除标签: src={src}, qid={question_id}")
         return ''
 

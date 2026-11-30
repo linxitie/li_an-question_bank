@@ -35,6 +35,8 @@ logger = logging.getLogger(__name__)
 OCR_PYTHON_ENV = "OCR_PYTHON"
 #: 默认 OCR 解释器（P0 装在这里；仓库外）
 DEFAULT_OCR_PYTHON = r"C:\ocr-env\Scripts\python.exe"
+#: 备用默认路径：换机/不同盘符时不必先配环境变量（2026-11-30 实测本机为 D:\ocr-env）
+ALT_OCR_PYTHON = r"D:\ocr-env\Scripts\python.exe"
 #: worker 脚本（仓库内，随代码走）
 WORKER_PATH = Path(__file__).resolve().parents[2] / "scripts" / "ocr" / "rapidocr_worker.py"
 
@@ -71,7 +73,14 @@ class OcrTimeout(OcrError):
 
 def configured_python() -> str:
     """配置里的 OCR 解释器（环境变量优先；不做任何探测，纯读配置）。"""
-    return (os.environ.get(OCR_PYTHON_ENV) or DEFAULT_OCR_PYTHON).strip()
+    explicit = (os.environ.get(OCR_PYTHON_ENV) or "").strip()
+    if explicit:
+        return explicit
+    if os.path.isfile(DEFAULT_OCR_PYTHON):
+        return DEFAULT_OCR_PYTHON
+    if os.path.isfile(ALT_OCR_PYTHON):
+        return ALT_OCR_PYTHON
+    return DEFAULT_OCR_PYTHON
 
 
 #: 探测解释器能否跑 worker：真导一次依赖（与 rapidocr_worker 的 import 一致）
@@ -335,6 +344,35 @@ def _await_crop(q: queue.Queue, *, proc: Optional[subprocess.Popen] = None,
         # ready / pong 等控制事件直接忽略
 
 
+def _await_images(q: queue.Queue, *, proc: Optional[subprocess.Popen] = None,
+                  timeout: float = 120.0) -> List[Dict]:
+    """读一条 `images` 事件（跳过 stderr 噪声与控制事件）。"""
+    deadline = time.monotonic() + max(1.0, float(timeout))
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise OcrTimeout(f"小图 OCR 超时（>{int(timeout)}s）")
+        try:
+            tag, line = q.get(timeout=max(0.1, min(5.0, remaining)))
+        except queue.Empty:
+            if proc is not None and proc.poll() is not None:
+                raise OcrError(f"OCR 进程已退出（exit {proc.returncode}），小图 OCR 没有结果")
+            continue
+        if line is None:
+            raise OcrError("OCR 进程意外退出，小图 OCR 没有结果")
+        if tag == "err":
+            continue
+        try:
+            evt = json.loads(line)
+        except ValueError:
+            continue
+        kind = evt.get("t")
+        if kind == "images":
+            return [it for it in (evt.get("results") or []) if isinstance(it, dict)]
+        if kind == "error":
+            raise OcrError(f"小图 OCR 失败：{(evt.get('message') or '')[:200]}")
+
+
 # --------------------------------------------------------------- 常驻 worker
 class _Daemon:
     """常驻 OCR worker：模型只加载一次，之后复用进程。"""
@@ -447,6 +485,29 @@ class _Daemon:
                 self.close()
             raise
 
+    def images(self, paths: List[str], *, timeout: float = 120.0) -> List[Dict]:
+        """批量识别小图（绝对路径）→ `[{path,text,scores}]`。"""
+        self._ensure()
+        self.last_used = time.monotonic()
+        assert self.proc is not None and self.q is not None
+        cmd = json.dumps({"cmd": "images", "paths": [str(p) for p in paths]},
+                         ensure_ascii=False)
+        try:
+            self.proc.stdin.write(cmd + "\n")      # type: ignore[union-attr]
+            self.proc.stdin.flush()                # type: ignore[union-attr]
+        except Exception as exc:                    # noqa: BLE001
+            self.close()
+            raise OcrError(f"OCR 常驻进程写命令失败：{exc}") from exc
+        try:
+            return _await_images(self.q, proc=self.proc, timeout=timeout)
+        except OcrTimeout:
+            self.close()
+            raise
+        except OcrError:
+            if self.proc.poll() is not None:
+                self.close()
+            raise
+
     def close(self) -> None:
         if self.proc is None:
             return
@@ -528,7 +589,7 @@ def read_pdf_text(
 
     extra = [abs_path, "--dpi", str(int(dpi)), "--max-pages", str(int(max_pages)),
              "--engine", _ocr_engine_kind(),
-             "--model", (os.environ.get("OCR_MODEL") or "tiny"),
+             "--model", (os.environ.get("OCR_MODEL") or "small"),
              "--threads", str(int(os.environ.get("OCR_THREADS") or 4))] + _page_threads_args()
     if with_layout:
         extra.append("--with-layout")
@@ -594,3 +655,20 @@ def read_region_text(
             proc.wait(timeout=5)
         except Exception:                          # noqa: BLE001
             _kill(proc)
+
+
+def read_images_text(paths: List[str], *, timeout: float = 120.0) -> List[Dict]:
+    """批量识别已落盘的小图（绝对路径）→ `[{path,text,scores}]`。
+
+    只给“图片转文字”用：主进程先按尺寸筛出小图，再把路径交给常驻 worker；
+    单图失败由 worker 记在该项 `error` 里，不抛整批错误。OCR 不可用时抛
+    `OcrError`，调用方保留原图占位符，绝不能静默写成空文本。
+    """
+    ok, reason = available()
+    if not ok:
+        raise OcrError(reason)
+    files = [os.path.abspath(p) for p in (paths or []) if p and os.path.isfile(p)]
+    if not files:
+        return []
+    with _DAEMON_LOCK:
+        return _get_daemon().images(files, timeout=timeout)

@@ -79,11 +79,10 @@ const VTJ_LOCKED_VERSIONS = {
 // 146 -> 144（v12.1）：/mobile/question-bank 改 redirect（-1）、
 //   /mobile/calendar 删除（-1）、/mobile/paper-result 删除（-1）、新增 /mobile/tasks（+1）。
 // ---------------------------------------------------------------------------
-// 2026-11-29 两条工作线合并（merge origin/main + v13）后实测为 **148**：
-//   远端资料库线 147（底座 134 + 教师端 8 + v9 4 + 本线 3 − v12.1 2）
-//   + v13 新增 /mobile/mixed 手写页 → 148。
-//   与 backend/tests/test_route_roles.py 的 148 同步，改一处必须改两处。
-const EXPECTED_DYNAMIC_IMPORTS = 148;
+// 2026-11-30 教师端题目管理合并：新增 /teacher/import-guide 真实页面
+//   （/teacher/questions 合并壳页 + review/repair 子路由，净增 1 条页面路由）→ 149。
+//   与 backend/tests/test_route_roles.py 的 149 同步，改一处必须改两处。
+const EXPECTED_DYNAMIC_IMPORTS = 149;
 
 const violations = [];
 

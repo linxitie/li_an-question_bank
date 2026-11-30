@@ -319,6 +319,30 @@ def crop_event(engine, cv2, np, pymupdf, path: str, page_no: int, rect, dpi: int
         doc.close()
 
 
+def images_event(engine, cv2, np, paths) -> dict:
+    """识别一批小图（PNG 路径）→ `{"t":"images","results":[...]}`。
+
+    为什么走常驻进程：一页行测答案可能有十几张公式图，逐张起进程会重复加载模型；
+    主进程只把 **已经落盘的小图路径** 发过来，worker 只读文件、不写盘。
+    单图失败只记在该图结果里，不能让整批 OCR 失败。
+    """
+    results = []
+    for path in paths:
+        try:
+            with open(path, "rb") as fh:
+                png = fh.read()
+            items = ocr_page(engine, cv2, np, png, with_layout=True)
+            results.append({
+                "path": path,
+                "text": "\\n".join(it["text"] for it in items),
+                "scores": [round(float(it["score"]), 4) for it in items],
+            })
+        except Exception as exc:                    # noqa: BLE001 — 单图失败不拖垮整批
+            results.append({"path": path, "text": "", "scores": [],
+                            "error": f"{type(exc).__name__}: {exc}"[:200]})
+    return {"t": "images", "results": results}
+
+
 def serve(engine, cv2, np, pymupdf, *, page_threads: int = 1,
           engine_kind: str = "auto", model: str = "") -> int:
     """**常驻模式**（S-C）：加载一次模型，之后按行收命令、按事件回写。
@@ -353,6 +377,15 @@ def serve(engine, cv2, np, pymupdf, *, page_threads: int = 1,
                                  [float(v) for v in (cmd.get("rect") or [])],
                                  int(cmd.get("dpi") or 300))
             except Exception as exc:                # noqa: BLE001 — 单条带失败不能带崩常驻进程
+                emit({"t": "error", "message": str(exc)[:300]})
+            else:
+                emit(evt)
+            continue
+        if action == "images":
+            try:
+                evt = images_event(engine, cv2, np,
+                                   [str(p) for p in (cmd.get("paths") or [])])
+            except Exception as exc:                # noqa: BLE001
                 emit({"t": "error", "message": str(exc)[:300]})
             else:
                 emit(evt)
@@ -403,8 +436,8 @@ def main() -> int:
                     help="只识别这些页（1 基，逗号分隔）；给空=整份。定点二值化用")
     ap.add_argument("--engine", default=os.environ.get("OCR_ENGINE", "auto"),
                     help="auto | v3 | legacy（默认 auto：v3 优先、旧包回退）")
-    ap.add_argument("--model", default=os.environ.get("OCR_MODEL", "tiny"),
-                    help="v3 模型档位：tiny | small | medium | mobile（默认 tiny：A/B 实测覆盖率与 small 相同、快约 2.8 倍）")
+    ap.add_argument("--model", default=os.environ.get("OCR_MODEL", "small"),
+                    help="v3 模型档位：tiny | small | medium | mobile（默认 small：与随包模型匹配）")
     ap.add_argument("--threads", type=int, default=int(os.environ.get("OCR_THREADS", "4")),
                     help="单进程 onnxruntime 线程数（串行路径用；实测 4 最优）")
     ap.add_argument("--page-threads", type=int, default=default_page_threads(),
@@ -417,7 +450,6 @@ def main() -> int:
         import cv2
         import numpy as np
         import pymupdf
-        from rapidocr_onnxruntime import RapidOCR
     except Exception as exc:                        # noqa: BLE001
         sys.stderr.write(f"OCR 环境不完整：{exc}\n")
         return 3

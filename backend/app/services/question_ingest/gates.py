@@ -27,6 +27,7 @@ PLACEHOLDER_RE = re.compile(r"^\s*[（(]?\s*(待补充|略|暂无|无)\s*[）)]?
 BLANK_MENTION_RE = re.compile(r"横线|划线|空白处|下划线")
 BLANK_PLACEHOLDER_RE = re.compile(r"_{2,}|＿{2,}|（\s*）|\(\s*\)")
 IMG_SRC_RE = re.compile(r"<img[^>]+src=[\"']([^\"']+)[\"']", re.I)
+IMG_MARKER_RE = re.compile(r"\[IMAGE:([0-9a-f]{8}_\d+_\d+)\]", re.I)
 
 _LABELS = {
     "OPT_EMPTY": "选项内容为空",
@@ -110,7 +111,11 @@ def evaluate(items: Iterable[dict], *, check_images: bool = True) -> dict:
             counts[code] = counts.get(code, 0) + 1
 
         pairs = _option_pairs(q.get("options"))
-        is_essay = q.get("format") == "essay" or qtype in ("论述题", "申论题", "写作题")
+        # format 是唯一权威；题型名仅做旧数据兜底。申论解析器历史上把题型
+        # 标成“简答题”，若只认“论述题/申论题/写作题”就会把申论误判为选择题。
+        is_essay = q.get("format") == "essay" or qtype in (
+            "论述题", "申论题", "写作题", "简答题",
+        )
         if not is_essay:
             keys = [k for k, _ in pairs]
             if len(pairs) <= 1:
@@ -148,6 +153,13 @@ def evaluate(items: Iterable[dict], *, check_images: bool = True) -> dict:
             for url in IMG_SRC_RE.findall(stem + analysis):
                 if not _image_exists(url):
                     add("IMG_MISSING_FILE", BLOCK, url.split("/")[-1])
+                    break
+            # 预览态还是裸占位符（尚未转 <img>）；这里直接核对暂存文件，
+            # 避免“图片丢失”拖到入库后才由前端裂图暴露。
+            for marker in IMG_MARKER_RE.findall(stem + analysis):
+                marker_file = _static_root() / "questions" / f"{marker}.png"
+                if not marker_file.exists():
+                    add("IMG_MISSING_FILE", BLOCK, f"{marker}.png")
                     break
 
         norm = re.sub(r"\s+", "", stem)[:120]

@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 # 下划线还原统一收口到 docx_underline（v8 M3）：本模块保留同名符号以兼容既有调用方
+from .docx_underline import BLANK, _run_is_underlined, paragraph_has_bottom_border
 from .docx_underline import cell_text as _cell_text_underline  # noqa: F401
 from .docx_underline import paragraph_text_with_underline as paragraph_text_with_underline  # noqa: F401,E402
 from .docx_underline import textbox_texts as _textbox_texts  # noqa: F401
@@ -211,71 +212,70 @@ def _extract_text_from_docx(buf: bytes) -> str:
                     rids.append(rId)
         return rids
 
+    # 图片 marker 以「段落号 + 段内序号」命名，不再依赖题号：
+    # 题号会被材料/答案里的“1. 2. 3.”误判，导致图片挂到别的题上。
+    img_seq = {}
+    para_seq = 0
+
+    def _save_image(rid: str, para_no: int) -> str:
+        seq = img_seq.get(para_no, 0)
+        img_seq[para_no] = seq + 1
+        key = f'{_session_id}_{para_no}_{seq}'
+        img_path = os.path.join(img_dir, f'{key}.png')
+        with open(img_path, 'wb') as f:
+            f.write(image_rel_map[rid])
+        return key
+
+    def _inline_paragraph(para, para_no: int) -> str:
+        """按 run 顺序还原文本，并把图片 marker 插在它所在的 run 位置。
+
+        旧实现把整段所有图片统一追加段尾，段内“文字-图片-文字”的相对
+        位置全部丢失；图片段还会被并到下一段，造成图片跨题错位。
+        """
+        runs = list(getattr(para, 'runs', []) or [])
+        if not runs:
+            return paragraph_text_with_underline(para)
+        buf = []
+        for run in runs:
+            text = run.text or ''
+            if not _run_is_underlined(run):
+                buf.append(text)
+            elif text.strip():
+                buf.append('<u>' + text + '</u>')
+            else:
+                buf.append(BLANK)
+            for rid in _extract_rids(run._r):
+                buf.append(f'[IMAGE:{_save_image(rid, para_no)}]')
+        out = ''.join(buf)
+        # 少数图片直接挂在 w:p 上而非 run 内，按出现次数补到段尾。
+        produced = out.count('[IMAGE:')
+        for rid in _extract_rids(para._p)[produced:]:
+            out += f'[IMAGE:{_save_image(rid, para_no)}]'
+        if out.strip():
+            return out
+        if paragraph_has_bottom_border(para):
+            return BLANK
+        return out
+
     # --- 扫描段落，构建输出 ---
     parts = []
-    current_qn = None
-    img_seq = {}
-    pending_imgs = []  # 缓冲首题之前或独立图片段的 rId
-
-    for para in paragraphs:
-        text = paragraph_text_with_underline(para)
-        stripped = text.strip()
-
-        # 检测题号（search 而非 match，支持段首或段中）
-        m = qn_re.search(stripped) if stripped else None
-        if m:
-            current_qn = int(m.group(1))
-
-        # 提取该段图片
-        rids = _extract_rids(para._p)
-
-        if rids:
-            if current_qn is not None:
-                # 有题号 → 图片归属于当前题号
-                for rId in rids:
-                    img_seq.setdefault(current_qn, 0)
-                    seq = img_seq[current_qn]
-                    img_path = os.path.join(img_dir, f'{_session_id}_{current_qn}_{seq}.png')
-                    with open(img_path, 'wb') as f:
-                        f.write(image_rel_map[rId])
-                    text += f' [IMAGE:{_session_id}_{current_qn}_{seq}]'
-                    img_seq[current_qn] += 1
-            else:
-                # 首题之前 → 缓冲
-                pending_imgs.extend(rids)
-
+    for para_no, para in enumerate(paragraphs, 1):
+        text = _inline_paragraph(para, para_no)
         if text.strip():
             parts.append(text.strip())
-
-    # 缓冲图片（首题之前）附加到第一个段落
-    if pending_imgs and parts:
-        first_qn = current_qn or 1
-        for rId in pending_imgs:
-            img_seq.setdefault(first_qn, 0)
-            seq = img_seq[first_qn]
-            img_path = os.path.join(img_dir, f'{_session_id}_{first_qn}_{seq}.png')
-            with open(img_path, 'wb') as f:
-                f.write(image_rel_map[rId])
-            parts[0] += f' [IMAGE:{_session_id}_{first_qn}_{seq}]'
-            img_seq[first_qn] += 1
 
     # --- 表格内容（文本+图片） ---
     for table in doc.tables:
         for row in table.rows:
             row_texts = []
             for cell in row.cells:
-                ct = _cell_text_underline(cell)
+                cell_texts = []
                 for cp in cell.paragraphs:
-                    for rId in _extract_rids(cp._p):
-                        if current_qn is not None:
-                            img_seq.setdefault(current_qn, 0)
-                            seq = img_seq[current_qn]
-                            img_path = os.path.join(img_dir, f'{_session_id}_{current_qn}_{seq}.png')
-                            with open(img_path, 'wb') as f:
-                                f.write(image_rel_map[rId])
-                            marker = f'[IMAGE:{_session_id}_{current_qn}_{seq}]'
-                            ct = f'{ct} {marker}'.strip() if ct else marker
-                            img_seq[current_qn] += 1
+                    para_seq += 1
+                    ct = _inline_paragraph(cp, para_seq)
+                    if ct.strip():
+                        cell_texts.append(ct.strip())
+                ct = '\n'.join(cell_texts)
                 if ct:
                     row_texts.append(ct)
             if row_texts:
@@ -289,4 +289,7 @@ def _extract_text_from_docx(buf: bytes) -> str:
     from .quality import strip_noise_lines
 
     cleaned = [strip_noise_lines(x) for x in parts]
-    return '\n'.join(x for x in cleaned if x.strip())
+    text = '\n'.join(x for x in cleaned if x.strip())
+    # 小图（数字/公式/符号）优先转文字：高置信纯文字才替换，公式/低置信保留原图。
+    from .ocr_inline import replace_small_image_markers
+    return replace_small_image_markers(text)

@@ -280,24 +280,41 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['teacher', 'admin'] }
   },
   {
+    // 题目管理合并工作台：题库 / 考点复核 / 内容修复 三个页签共用一条导航，
+    // 不再让两个低频入口长期占用顶部导航。
     path: '/teacher/questions',
     name: 'TeacherQuestions',
-    component: () => import('$vtj/vue/teacher_questions.vue'),
-    meta: { roles: ['teacher', 'admin'] }
+    component: () => import('@/views/teacher/pc/TeacherQuestionWorkspace.vue'),
+    meta: { roles: ['teacher', 'admin'] },
+    children: [
+      {
+        path: 'review',
+        name: 'TeacherPointReview',
+        component: () => import('@/views/teacher/pc/PointReview.vue'),
+        meta: { roles: ['teacher', 'admin'] }
+      },
+      {
+        path: 'repair',
+        name: 'TeacherContentRepair',
+        component: () => import('@/views/teacher/pc/ContentRepair.vue'),
+        meta: { roles: ['teacher', 'admin'] }
+      }
+    ]
   },
   {
-    // 考点复核（手写页）：低置信考点分配的人工确认/驳回，写回 point_assign_audit
+    // 兼容旧书签：原独立入口重定向到合并后的页签。
     path: '/teacher/point-review',
-    name: 'TeacherPointReview',
-    component: () => import('@/views/teacher/pc/PointReview.vue'),
-    meta: { roles: ['teacher', 'admin'] }
+    redirect: '/teacher/questions/review'
   },
   {
-    // 内容修复中心（手写页，v9 M7）：导入后自动体检出的缺口（缺图/缺横线/缺选项/缺答案/缺解析/缺材料），
-    // 按类分组、逐题定位，点「定位题目补录」跳到题目管理并用 ?question_id= 深链打开待修字段。
     path: '/teacher/content-repair',
-    name: 'TeacherContentRepair',
-    component: () => import('@/views/teacher/pc/ContentRepair.vue'),
+    redirect: '/teacher/questions/repair'
+  },
+  {
+    // 导入格式说明：教师端任何页面都可新窗口打开，不打断正在填写的导入表单。
+    path: '/teacher/import-guide',
+    name: 'TeacherImportGuide',
+    component: () => import('@/views/teacher/pc/ImportFormatGuide.vue'),
     meta: { roles: ['teacher', 'admin'] }
   },
   {
