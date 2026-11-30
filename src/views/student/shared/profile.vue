@@ -43,8 +43,9 @@
 
       </aside>
 
-      <!-- 右栏：成就 + 等级 + 设置 -->
+      <!-- 右栏：资格卡 + 成就 + 等级 + 设置 -->
       <aside class="right-col">
+        <EligibilityCard />
         <div class="card">
           <h3 class="card-title"><XIcon :icon="Trophy" :size="18" color="#f59e0b" /> 成就与激励</h3>
           <div class="ach-badges" v-if="earnedBadges.length">
@@ -322,7 +323,8 @@ import StudyPlanCard from '@/components/plan/StudyPlanCard.vue';
 import WeeklyReportCard from '@/components/growth/WeeklyReportCard.vue';
 import PlanDiffPanel from '@/components/plan/PlanDiffPanel.vue';
 import OnboardingChecklist from '@/components/onboarding/OnboardingChecklist.vue';
-
+import ProfileRadar from '@/components/profile/ProfileRadar.vue';
+import EligibilityCard from '@/components/recruitment/EligibilityCard.vue';
 // 学习分布（科目占比 + 对错比例）与错题知识点：数据来自 P2 新增的两个只读聚合端点
 import SubjectDistributionCard from '@/components/domain/SubjectDistributionCard.vue';
 import WrongPointStatsCard from '@/components/domain/WrongPointStatsCard.vue';

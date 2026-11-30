@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from ..core.database import SessionLocal
 from ..models.models import NewsArticle, NewsImage
 from .scraper_utils import safe_request, get_random_ua
+from .news_time import safe_publish_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -931,8 +932,8 @@ def scrape_cpd_news(db: Session) -> int:
             except Exception as e:
                 logger.warning(f"[cpd] 文章正文抓取异常 {article_url}: {type(e).__name__}: {e}")
 
-            # 解析发布日期（尝试从URL或内容推断）
-            publish_date = _parse_cpd_date(final_url)
+            # 解析发布日期（尝试从URL或内容推断）；未来时间由统一防线回退。
+            publish_date = safe_publish_datetime(_parse_cpd_date(final_url), label=final_url)
 
             article = NewsArticle(
                 title=title,

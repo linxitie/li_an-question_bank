@@ -117,7 +117,8 @@ onMounted(() => {
 
 <style scoped>
 .mobile-news-panel {
-  margin: 16px 16px 0;
+  min-width: 0;
+  margin: 18px 16px 0;
 }
 
 .mobile-news-panel__head {
@@ -135,28 +136,38 @@ onMounted(() => {
 
 .mobile-news-panel__head p {
   margin: 3px 0 0;
-  color: #9aa3ad;
+  color: #7d8ba0;
   font-size: 11px;
 }
 
 .more-link {
   padding-top: 3px;
-  color: #2f5d50;
+  color: #c41e3a;
   font-size: 12px;
   text-decoration: none;
 }
 
 .mobile-news-list {
   display: grid;
+  min-width: 0;
   gap: 9px;
 }
 
 .mobile-news-item {
+  min-width: 0;
   padding: 14px 15px;
-  border: 1px solid #ebeef5;
-  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #e5ebf3;
+  border-radius: 14px;
   background: #fff;
-  box-shadow: 0 2px 10px rgba(16, 42, 71, 0.04);
+  box-shadow: 0 4px 14px rgba(16, 42, 71, 0.05);
+  transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+
+.mobile-news-item:hover {
+  border-color: #cbd8e8;
+  box-shadow: 0 8px 22px rgba(16, 42, 71, 0.09);
+  transform: translateY(-1px);
 }
 
 .mobile-news-item__top {
@@ -167,11 +178,13 @@ onMounted(() => {
 
 .mobile-news-item h3 {
   flex: 1;
+  min-width: 0;
   margin: 0;
-  color: #1f2d3d;
+  color: #1a2b5f;
   font-size: 15px;
   font-weight: 700;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .favorite-btn {
@@ -181,7 +194,7 @@ onMounted(() => {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: transparent;
+  background: #f6f8fb;
   color: #b1bac3;
   font-size: 17px;
   line-height: 1;
@@ -195,25 +208,27 @@ onMounted(() => {
   display: -webkit-box;
   margin: 7px 0 0;
   overflow: hidden;
-  color: #7a8794;
+  color: #68778c;
   font-size: 12px;
   line-height: 1.6;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .mobile-news-item footer {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 7px 10px;
   margin-top: 8px;
-  color: #9aa3ad;
+  color: #8a96a8;
   font-size: 11px;
 }
 
 .mobile-news-item footer span:first-child {
   padding: 2px 7px;
   border-radius: 999px;
-  background: #eef3f8;
+  background: #edf3fb;
   color: #53657a;
 }
 

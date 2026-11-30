@@ -96,13 +96,9 @@ def _card(db: Session, news: NewsArticle) -> str:
         "",
         *(f"- {item}" for item in risks),
         "",
-        "## 人工审核",
+        "## 审核",
         "",
-        "- [ ] 通过",
-        "- [ ] 拒绝",
-        "- [ ] 退回修改",
-        "",
-        "- 备注：",
+        "> 审核请在管理员端审核中心完成；本卡片为只读投影。",
         "",
     ]
     if images:

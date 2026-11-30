@@ -40,11 +40,12 @@ def _compute_status(e):
     return "报名中"
 
 
-def _serialize_exam(e: ExamCalendarModel) -> dict:
+def _serialize_exam(e: ExamCalendarModel, favorited: bool = False) -> dict:
     """序列化考试信息"""
     status = _compute_status(e)
     return {
         "id": e.event_id,
+        "is_favorited": favorited,
         "title": e.title,
         "month": e.month,
         "day": e.day,
@@ -68,13 +69,34 @@ async def get_exams(
     limit: int = Query(20, ge=1, le=50, description="返回数量"),
     offset: int = Query(0, ge=0, description="偏移量（分页）"),
     province: Optional[str] = Query(None, description="筛选省份"),
+    favorites_only: bool = Query(False, description="仅返回当前用户已收藏的考试"),
     current_user: Optional[SysUser] = Depends(get_optional_user),
     db: Session = Depends(get_db)
 ):
-    """获取最新考试日历信息，支持按省份筛选和分页"""
+    """获取最新考试日历信息，支持按省份筛选和分页。
+
+    favorites_only=true 时只返回当前用户已收藏的考试；未登录时返回空列表。
+    每条记录附带 is_favorited 字段，供前端同步收藏状态。
+    """
+    from ....models.models import ExamFavorite
+
     query = db.query(ExamCalendarModel).filter(ExamCalendarModel.status == 1)
     if province:
         query = query.filter(ExamCalendarModel.province == province)
+
+    # 当前用户收藏的考试 ID 集合（供标记 + 过滤）
+    favorited_ids: set = set()
+    if current_user is not None:
+        favorited_ids = {
+            row[0] for row in db.query(ExamFavorite.exam_id).filter(
+                ExamFavorite.user_id == current_user.user_id
+            ).all()
+        }
+
+    if favorites_only:
+        if not favorited_ids:
+            return {"total": 0, "items": [], "has_more": False}
+        query = query.filter(ExamCalendarModel.event_id.in_(favorited_ids))
 
     # 获取总数
     total = query.count()
@@ -91,7 +113,7 @@ async def get_exams(
 
     return {
         "total": total,
-        "items": [_serialize_exam(e) for e in exams],
+        "items": [_serialize_exam(e, e.event_id in favorited_ids) for e in exams],
         "has_more": (offset + limit) < total
     }
 

@@ -1,8 +1,5 @@
-"""R2.3 新闻审核状态机与 Obsidian 回写测试。"""
-from pathlib import Path
-
+"""R2.3 新闻审核状态机测试。"""
 from app.models.models import NewsArticle, NewsReview
-from app.services.news_obsidian_sync import sync_news_review
 from app.services.news_review_service import NewsReviewError, review_news
 
 
@@ -33,23 +30,3 @@ def test_review_publish_and_reject_requires_reason(db_session):
         pass
     else:
         raise AssertionError("reject without reason should fail")
-
-
-def test_obsidian_news_checkbox_sync(tmp_path, db_session):
-    news = _news(db_session)
-    card = tmp_path / "00-收件箱" / "新闻" / "2026-11-01" / "news_000001.md"
-    card.parent.mkdir(parents=True)
-    card.write_text(
-        "---\nnews_id: %s\nstatus: pending\n---\n\n"
-        "- [x] 通过\n- [ ] 拒绝\n- [ ] 退回修改\n\n- 备注：人工确认\n"
-        % news.news_id,
-        encoding="utf-8",
-    )
-
-    report = sync_news_review(db_session, tmp_path)
-
-    assert report["processed"] == 1
-    db_session.refresh(news)
-    assert news.review_status == "published"
-    assert not card.exists()
-    assert list((tmp_path / "07-归档" / "新闻审核").glob("*.md"))

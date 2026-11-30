@@ -91,6 +91,20 @@
           </button>
         </div>
         <blockquote>{{ item.content }}</blockquote>
+        <div v-if="item.translation || item.explanation || item.exam_points?.length" class="quote-reading">
+          <div v-if="item.translation" class="quote-reading__row">
+            <span class="quote-reading__label">翻译</span>
+            <p>{{ item.translation }}</p>
+          </div>
+          <div v-if="item.explanation" class="quote-reading__row">
+            <span class="quote-reading__label">释义</span>
+            <p>{{ item.explanation }}</p>
+          </div>
+          <div v-if="item.exam_points?.length" class="quote-reading__points">
+            <span class="quote-reading__label">申论考点</span>
+            <span v-for="point in item.exam_points" :key="point" class="quote-point">{{ point }}</span>
+          </div>
+        </div>
         <footer class="quote-card__foot">
           <span class="author">{{ item.author || item.source || '佚名' }}</span>
           <span
@@ -126,6 +140,9 @@ interface QuoteItem {
   source: string;
   category: string;
   author: string;
+  translation?: string;
+  explanation?: string;
+  exam_points?: string[];
   favorited: boolean;
 }
 
@@ -549,5 +566,87 @@ onMounted(() => {
   .quote-card {
     padding: 17px;
   }
+}
+.quote-hero {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #1a365d 0%, #2a5298 100%);
+  box-shadow: 0 10px 28px rgba(16, 42, 71, 0.14);
+}
+.quote-hero h1,
+.quote-hero p,
+.quote-hero .ds-eyebrow,
+.quote-hero .back-btn {
+  color: #fff;
+}
+.quote-hero p {
+  color: rgba(255, 255, 255, 0.78);
+}
+.quote-hero .ds-button {
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.search-btn {
+  background: #1a365d;
+}
+.search-btn:hover {
+  background: #102a47;
+}
+.category-tab.active {
+  background: #1a365d;
+  box-shadow: 0 4px 12px rgba(26, 54, 93, 0.2);
+}
+.quote-card {
+  border-left: 4px solid #c41e3a;
+}
+.quote-card blockquote {
+  color: #1a2b5f;
+  font-family: 'Noto Serif SC', 'STSong', 'Songti SC', serif;
+  font-size: 18px;
+}
+.fav-btn.active {
+  color: #c41e3a;
+  background: #fff1f3;
+}
+.quote-reading {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f8f6f1;
+}
+.quote-reading__row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+}
+.quote-reading__label {
+  color: #8a928b;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.8;
+  white-space: nowrap;
+}
+.quote-reading__row p {
+  margin: 0;
+  color: #4e5a53;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.quote-reading__points {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.quote-point {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eaf2ee;
+  color: #2f5d50;
+  font-size: 11px;
 }
 </style>

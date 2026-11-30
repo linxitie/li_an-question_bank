@@ -224,7 +224,10 @@ export default defineComponent({
 <style lang="css" scoped>
 /* ========== 页面容器 ========== */
 .recruitment-page {
+  width: 100%;
+  min-width: 0;
   max-width: 1200px;
+  overflow-x: hidden;
   margin: 0 auto;
   padding: 20px 24px;
   box-sizing: border-box;
@@ -338,6 +341,8 @@ export default defineComponent({
   color: #1a2b5f;
   display: block;
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .recruitment-meta {
   display: flex;
@@ -432,16 +437,22 @@ export default defineComponent({
   line-height: 1.8;
   padding-top: 20px;
   color: #2c3e50;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .detail-content :deep(p) {
   margin-bottom: 16px;
 }
 .detail-content :deep(img) {
-  max-width: 100%;
+  max-width: 100% !important;
+  height: auto;
   border-radius: 8px;
   margin: 12px auto;
   display: block;
 }
+.detail-content :deep(table) { max-width: 100%; table-layout: fixed; }
+.detail-content :deep(td), .detail-content :deep(th) { overflow-wrap: anywhere; word-break: break-word; }
 
 /* 纯文本 fallback */
 .detail-content-plain {

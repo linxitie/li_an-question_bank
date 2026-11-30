@@ -1541,6 +1541,7 @@ class RecruitmentInfo(Base):
     tag_color = Column(String(20), comment="标签颜色")
     view_count = Column(Integer, default=0, comment="浏览量")
     url = Column(String(500), comment="原始链接")
+    source_url = Column(String(500), comment="官网原文链接（规范化）")
     source_key = Column(String(40), comment="来源代码")
     source_name = Column(String(100), comment="来源显示名")
     raw_hash = Column(String(64), comment="正文归一化哈希")
@@ -1591,6 +1592,58 @@ class ExamCalendar(Base):
     __table_args__ = (
         Index("idx_exam_date", exam_date),
         Index("idx_province_examcalendar", province),
+    )
+
+
+class ExamFavorite(Base):
+    """考试日历个人收藏表 — 用户关注的考试（供日历默认展示与截止提醒）"""
+    __tablename__ = "exam_favorite"
+    fav_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    exam_id = Column(Integer, ForeignKey("exam_calendar.event_id"), nullable=False)
+    create_time = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    exam = relationship("ExamCalendar")
+    __table_args__ = (
+        UniqueConstraint("user_id", "exam_id", name="uq_user_exam_fav"),
+        Index("idx_user_exam_fav", user_id),
+        Index("idx_exam_fav_exam", exam_id),
+    )
+
+
+class RecruitmentFavorite(Base):
+    """招考信息个人收藏表 — 用户在招考库/日历中星标的公告"""
+    __tablename__ = "recruitment_favorite"
+    fav_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    job_id = Column(Integer, ForeignKey("recruitment_info.recruitment_id"), nullable=False)
+    create_time = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    job = relationship("RecruitmentInfo")
+    __table_args__ = (
+        UniqueConstraint("user_id", "job_id", name="uq_user_recruitment_fav"),
+        Index("idx_user_recruitment_fav", user_id),
+        Index("idx_recruitment_fav_job", job_id),
+    )
+
+
+class ExamReminder(Base):
+    """考试日历截止提醒计划 — 由收藏 + 时间节点自动生成，派发到站内信"""
+    __tablename__ = "exam_reminder"
+    reminder_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    exam_id = Column(Integer, ForeignKey("exam_calendar.event_id"), nullable=False)
+    node_type = Column(String(30), nullable=False, default="registration_end")
+    remind_at = Column(DateTime, nullable=False)
+    sent_at = Column(DateTime)
+    channel = Column(String(20), default="notification")
+    status = Column(String(20), default="pending")
+    created_at = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    exam = relationship("ExamCalendar")
+    __table_args__ = (
+        UniqueConstraint("user_id", "exam_id", "node_type", "remind_at", name="uq_exam_reminder"),
+        Index("idx_exam_reminder_due", remind_at, status),
     )
 
 # ------------------------------
@@ -1929,6 +1982,10 @@ class NewsArticle(Base):
     source = Column(String(50), nullable=False, comment="来源: cpd/people")
     category = Column(String(50), comment="分类: 理论/党史/公安报")
     category_code = Column(String(50), index=True, comment="分类字典 code")
+    business_category = Column(String(50), index=True, comment="新闻2.0业务分类")
+    region = Column(String(50), index=True, comment="新闻2.0地域展示名")
+    region_level = Column(String(20), index=True, comment="地域层级: national/province/city")
+    read_count = Column(Integer, default=0, comment="新闻累计阅读次数")
     content_hash = Column(String(64), index=True, comment="正文归一化哈希")
     review_status = Column(String(20), default="published", index=True, comment="draft/pending/published/rejected/archived")
     event_date = Column(Date, index=True, comment="事件日期")
@@ -1942,6 +1999,14 @@ class NewsArticle(Base):
     ai_status = Column(String(20), default="pending", comment="pending/ok/fallback/high_risk")
     ai_confidence = Column(Float, comment="AI 置信度")
     ai_run_at = Column(DateTime, comment="AI 处理时间")
+    summary_status = Column(
+        String(20),
+        default="pending",
+        index=True,
+        comment="摘要生成状态 pending/processing/completed/failed",
+    )
+    summary_error = Column(Text, comment="摘要生成失败原因（脱敏）")
+    summary_updated_at = Column(DateTime, comment="摘要状态最后更新时间")
     publish_date = Column(DateTime, comment="发布日期")
     summary = Column(Text, comment="摘要")
     content = Column(Text, comment="文章正文")
@@ -2358,6 +2423,23 @@ class NewsNote(Base):
     )
 
 
+class UserQuoteClip(Base):
+    """用户从新闻中沉淀的个人金句。"""
+    __tablename__ = "user_quote_clip"
+    clip_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey("sys_user.user_id"), nullable=False)
+    news_id = Column(BigInteger, ForeignKey("news_article.news_id"), nullable=False)
+    quote_text = Column(Text, nullable=False, comment="选中原文")
+    note = Column(Text, comment="用户备注")
+    create_time = Column(DateTime, default=datetime.now)
+    user = relationship("SysUser")
+    news = relationship("NewsArticle")
+    __table_args__ = (
+        Index("idx_user_id_quote_clip", user_id),
+        Index("idx_news_id_quote_clip", news_id),
+    )
+
+
 # ------------------------------
 # 申论金句模块
 # ------------------------------
@@ -2378,6 +2460,9 @@ class EssayQuote(Base):
     review_status = Column(String(20), nullable=False, default="published", index=True, comment="审核状态")
     source_id = Column(Integer, ForeignKey("content_source.source_id"), nullable=True, comment="主来源")
     quality_score = Column(Float, comment="质量分 0-100")
+    translation = Column(Text, comment="白话文翻译")
+    explanation = Column(Text, comment="核心释义")
+    exam_points = Column(Text, comment="申论考点 JSON 数组")
     deleted_at = Column(DateTime, comment="软删除时间")
 
     __table_args__ = (

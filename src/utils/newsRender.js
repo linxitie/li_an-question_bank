@@ -19,6 +19,7 @@ import { sanitizeHtml } from './questionRender';
 
 /** 整段就是一个图片标记时才视为行内图片 */
 var WHOLE_IMG_MARKER_RE = /^\[\[IMG:(\d+)\]\]$/;
+var MARKDOWN_IMG_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 
 /**
  * 归一化图片地址。
@@ -285,6 +286,11 @@ var blocks = dropDuplicateBlocks(splitBlocks(content));
       continue;
     }
     var escaped = escapeHtml(b.text).replace(/\n/g, '<br/>');
+    // 兼容爬虫保存的 Markdown 图片；先转义再替换，alt/src 不会注入 HTML。
+    escaped = escaped.replace(
+      MARKDOWN_IMG_RE,
+      '<img src="$2" alt="$1" class="inline-img" />'
+    );
     html += '<p>' + injectHighlights(escaped, highlights) + '</p>';
   }
 

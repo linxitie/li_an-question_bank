@@ -27,6 +27,10 @@ redis>=5.0.0
 pandas>=2.2.0
 numpy>=1.26.0,<3.0
 openpyxl>=3.1.0
+# 省级公告岗位表仍大量使用旧版 .xls（OLE2），pandas 读取需 xlrd
+xlrd>=2.0.1
+# rar 附件：rarfile 负责解析，Windows 系统自带 bsdtar(tar.exe) 提供解压回退
+rarfile>=4.5
 # knowledge_ops.py / 知识库配置解析；最新 main 启动必需
 PyYAML>=6.0
 

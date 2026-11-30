@@ -616,6 +616,33 @@ NEWS_SOURCES: tuple[NewsSourceConfig, ...] = (
         trust_level=85,
         robots_note="robots.txt Allow 全部路径",
     ),
+    # 政策类新闻：国家政策发布 / 国务院政策文件库
+    NewsSourceConfig(
+        "gov_policy",
+        "国家政策发布",
+        "https://www.gov.cn",
+        "https://www.gov.cn/zhengce/zuixin/",
+        adapter="playwright",
+        link_contains="/zhengce/202",
+        category_code="policy_news",
+        category="政策文件",
+        region_code="000000",
+        trust_level=95,
+        robots_note="中国政府网政策最新发布栏目，需浏览器渲染",
+    ),
+    NewsSourceConfig(
+        "gov_policy_library",
+        "国务院政策文件库",
+        "https://www.gov.cn",
+        "https://www.gov.cn/zhengce/zhengceku/bmwj/",
+        adapter="playwright",
+        link_contains="/zhengce/zhengceku/202",
+        category_code="policy_news",
+        category="政策文件",
+        region_code="000000",
+        trust_level=95,
+        robots_note="政策文件库需要浏览器渲染",
+    ),
 )
 
 SOURCE_BY_CODE = {source.code: source for source in NEWS_SOURCES}
