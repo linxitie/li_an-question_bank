@@ -152,7 +152,7 @@ import { NEWS_BUSINESS_CATEGORIES, NEWS_REGIONS } from '@/constants/newsTaxonomy
 import { highlightKeyword } from '@/utils/newsHighlight';
 
 const businessCategories = NEWS_BUSINESS_CATEGORIES;
-const regions = NEWS_REGIONS;
+const regions: readonly string[] = NEWS_REGIONS;
 const router = useRouter();
 const keyword = ref('');
 const businessCategory = ref('');

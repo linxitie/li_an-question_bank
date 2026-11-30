@@ -341,7 +341,7 @@ const region = ref('');
 const regionExpanded = ref(false);
 const unread = ref(false);
 const businessCategories = NEWS_BUSINESS_CATEGORIES;
-const regions = NEWS_REGIONS;
+const regions: readonly string[] = NEWS_REGIONS;
 const visibleRegions = computed(() => {
   if (regionExpanded.value) return regions;
   const preview = Array.from(regions).slice(0, 8);
