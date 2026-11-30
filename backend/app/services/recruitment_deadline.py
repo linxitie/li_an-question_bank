@@ -21,25 +21,25 @@ from typing import Any
 _DATE_RE = re.compile(
     r"(?P<y>20\d{2})\s*年\s*(?P<m>\d{1,2})\s*月\s*(?P<d>\d{1,2})\s*[日号]?"
 )
-_TIME_TOKEN = r"(?:\d{1,2}\s*[时]|\d{1,2}\s*[：:︰∶]\s*\d{2})"
+_CLOCK_PART = r"(?:\d{1,2}\s*[时]|\d{1,2}\s*[：:︰∶]\s*\d{2})"
 _SEP = r"(?:至|到|—|–|~|～|-|－)"
 _RANGE_RE = re.compile(
     rf"(?P<start>20\d{{2}}\s*年\s*\d{{1,2}}\s*月\s*\d{{1,2}}\s*[日号]?)\s*"
-    rf"(?P<st>{_TIME_TOKEN})?\s*{_SEP}\s*"
+    rf"(?P<st>{_CLOCK_PART})?\s*{_SEP}\s*"
     rf"(?P<end>(?:20\d{{2}}\s*年\s*)?(?:\d{{1,2}}\s*月\s*)?\d{{1,2}}\s*[日号]?)\s*"
-    rf"(?P<et>{_TIME_TOKEN})?"
+    rf"(?P<et>{_CLOCK_PART})?"
 )
 _MONTH_RANGE_RE = re.compile(
     rf"(?P<sm>\d{{1,2}})\s*月\s*(?P<sd>\d{{1,2}})\s*[日号]?开始"
     rf".{{0,30}}?(?:到|至|—|持续到)\s*"
-    rf"(?:(?P<em>\d{{1,2}})\s*月\s*)?(?P<ed>\d{{1,2}})\s*[日号]?\s*的?\s*(?P<et>{_TIME_TOKEN})?"
+    rf"(?:(?P<em>\d{{1,2}})\s*月\s*)?(?P<ed>\d{{1,2}})\s*[日号]?\s*的?\s*(?P<et>{_CLOCK_PART})?"
 )
 _SHORT_DEADLINE_RE = re.compile(
-    rf"(?P<m>\d{{1,2}})\s*月\s*(?P<d>\d{{1,2}})\s*[日号]?\s*(?P<t>{_TIME_TOKEN})?\s*"
+    rf"(?P<m>\d{{1,2}})\s*月\s*(?P<d>\d{{1,2}})\s*[日号]?\s*(?P<t>{_CLOCK_PART})?\s*"
     r"(?:截止报名|报名截止|报名截至|报名结束)"
 )
 _SINGLE_RE = re.compile(
-    rf"(?P<date>20\d{{2}}\s*年\s*\d{{1,2}}\s*月\s*\d{{1,2}}\s*[日号]?)\s*(?P<t>{_TIME_TOKEN})?"
+    rf"(?P<date>20\d{{2}}\s*年\s*\d{{1,2}}\s*月\s*\d{{1,2}}\s*[日号]?)\s*(?P<t>{_CLOCK_PART})?"
 )
 
 _POSITIVE_LABELS = (
