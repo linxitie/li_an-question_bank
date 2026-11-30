@@ -37,6 +37,7 @@ declare module '@vtj/icons' {
   export const Warning: Component;
   export const Star: Component;
   export const Notebook: Component;
+  export const Document: Component;
   export const TrendCharts: Component;
   export const Setting: Component;
   const icons: Record<string, Component>;
