@@ -26,6 +26,22 @@ EXTERNAL_QUOTE_SOURCES = (
         allowed_host="theory.people.com.cn",
     ),
     ExternalQuoteSource(
+        code="people_opinion",
+        name="人民网评",
+        list_url="http://opinion.people.com.cn/",
+        category="评论",
+        link_regex=r"/n1/20\d{2}/\d{4}/c\d+-\d+\.html$",
+        allowed_host="opinion.people.com.cn",
+    ),
+    ExternalQuoteSource(
+        code="xinhua_comment",
+        name="新华网评",
+        list_url="https://www.news.cn/comments/",
+        category="评论",
+        link_regex=r"/comments/20\d{6}/[a-f0-9]+/c\.html$",
+        allowed_host="www.news.cn",
+    ),
+    ExternalQuoteSource(
         code="gmw_comment",
         name="光明网·时评频道",
         list_url="https://guancha.gmw.cn/",

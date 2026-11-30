@@ -1,0 +1,2245 @@
+/* ============================================================
+ * 知识脉冲 · Knowledge Pulse — 样式
+ * ============================================================ */
+
+.kp-root {
+  height: 100%;
+  overflow: hidden;
+}
+
+.kp-shell,
+.kp-shell *,
+.kp-shell *::before,
+.kp-shell *::after {
+  box-sizing: border-box;
+}
+
+.kp-shell {
+  --kp-accent: #7c9cff;
+  --kp-accent-2: #4ecdc4;
+  --kp-accent-3: #ffb86b;
+  --kp-grid: rgba(255, 255, 255, 0.06);
+  --kp-card: rgba(255, 255, 255, 0.035);
+  --kp-card-line: rgba(255, 255, 255, 0.08);
+  --kp-text-dim: var(--text-muted, #9aa0aa);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 18px 22px 8px;
+  gap: 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 420px at 12% -10%, rgba(124, 156, 255, 0.14), transparent 70%),
+    radial-gradient(760px 380px at 92% 0%, rgba(78, 205, 196, 0.10), transparent 70%),
+    var(--background-primary, #16181d);
+}
+
+/* ---------- 画风 ---------- */
+
+.kp-scene-ink {
+  --kp-accent: #c8a27a;
+  --kp-accent-2: #8a9a8a;
+  --kp-accent-3: #d8b48c;
+  background:
+    radial-gradient(820px 400px at 10% -10%, rgba(200, 162, 122, 0.12), transparent 70%),
+    var(--background-primary, #17181a);
+}
+
+.kp-scene-mono {
+  --kp-accent: #cfd3da;
+  --kp-accent-2: #9aa0aa;
+  --kp-accent-3: #e6e8ec;
+  background: var(--background-primary, #15161a);
+}
+
+.kp-scene-star {
+  --kp-accent: #a78bfa;
+  --kp-accent-2: #5eead4;
+  --kp-accent-3: #f472b6;
+  background:
+    radial-gradient(900px 460px at 20% -12%, rgba(167, 139, 250, 0.20), transparent 70%),
+    radial-gradient(700px 360px at 88% 6%, rgba(94, 234, 212, 0.10), transparent 72%),
+    var(--background-primary, #12121a);
+}
+
+/* ---------- 头部 ---------- */
+
+.kp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+}
+
+.kp-brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+/* 内联品牌标记：呼吸感只做透明度、不做缩放，
+ * 免得被父级 overflow 裁掉边角。
+ * 动画只在「允许动效」时声明，减弱动效时它压根不参与匹配。 */
+.kp-mark {
+  display: block;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kp-mark {
+    animation: kp-mark-breathe 4.5s ease-in-out infinite;
+  }
+}
+
+@keyframes kp-mark-breathe {
+  0%, 100% { opacity: 0.88; }
+  50% { opacity: 1; }
+}
+
+.kp-brand-cn {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  color: var(--kp-accent-2);
+  vertical-align: 2px;
+}
+
+.kp-brand-slogan {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--kp-text-dim);
+  letter-spacing: 0.2px;
+}
+
+.kp-brand h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: 0.4px;
+  color: var(--text-normal, #e8eaee);
+}
+
+.kp-brand p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--kp-text-dim);
+  letter-spacing: 0.2px;
+}
+
+.kp-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kp-btn {
+  border: 1px solid var(--kp-card-line);
+  background: var(--kp-card);
+  color: var(--text-normal, #e8eaee);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.kp-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.kp-btn:active { transform: translateY(1px); }
+
+.kp-btn-primary {
+  border-color: transparent;
+  background: var(--kp-accent);
+  color: #0d1017;
+  font-weight: 600;
+}
+
+.kp-btn-primary:hover { background: var(--kp-accent-2); }
+
+/* ---------- 标签页 ---------- */
+
+
+.kp-tab {
+  border: none;
+  background: transparent;
+  color: var(--kp-text-dim);
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s, background 0.15s;
+}
+
+.kp-tab:hover { color: var(--text-normal); background: rgba(255, 255, 255, 0.04); }
+
+.kp-tab.is-active {
+  color: var(--text-normal);
+  background: var(--kp-card);
+  box-shadow: inset 0 -2px 0 var(--kp-accent);
+}
+
+/* ---------- 主体 ---------- */
+
+.kp-body {
+  flex: 1 1 auto;
+  /* 关键：flex 子项默认 min-height:auto，会被内容撑大、把上方的菜单挤扁。
+     给 0 之后正文才真的在内部滚动，菜单多高就占多高。 */
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 2px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kp-section { flex: 0 0 auto; }
+
+.kp-card {
+  flex: 0 0 auto;
+  background: var(--kp-card);
+  border: 1px solid var(--kp-card-line);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+.kp-card h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-normal, #e8eaee);
+}
+
+.kp-card h4 {
+  margin: 14px 0 6px;
+  font-size: 12.5px;
+  color: var(--kp-text-dim);
+  font-weight: 500;
+}
+
+.kp-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.kp-sec-head h3 { margin: 0; }
+
+.kp-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--kp-text-dim);
+  line-height: 1.6;
+}
+
+.kp-hint code,
+.kp-card code {
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+/* ---------- chips ---------- */
+
+.kp-chiprow {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.kp-chip {
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--kp-text-dim);
+  font-size: 11.5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.kp-chip:hover { color: var(--text-normal); background: rgba(255, 255, 255, 0.1); }
+
+.kp-chip.is-active {
+  color: #0d1017;
+  background: var(--kp-accent);
+  font-weight: 600;
+}
+
+.kp-week-label {
+  font-size: 12px;
+  color: var(--kp-text-dim);
+  padding: 0 8px;
+}
+
+/* ---------- KPI ---------- */
+
+.kp-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.kp-kpi {
+  background: var(--kp-card);
+  border: 1px solid var(--kp-card-line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 84px;
+}
+
+.kp-kpi.big { border-color: rgba(124, 156, 255, 0.28); }
+
+.kp-kpi-label {
+  font-size: 11.5px;
+  color: var(--kp-text-dim);
+  letter-spacing: 0.3px;
+}
+
+.kp-kpi-value {
+  font-size: 25px;
+  line-height: 1.15;
+  font-weight: 650;
+  color: var(--text-normal, #e8eaee);
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-kpi.big .kp-kpi-value { color: var(--kp-accent); }
+
+.kp-kpi-sub {
+  font-size: 11px;
+  color: var(--kp-text-dim);
+}
+
+/* ---------- 今天 ---------- */
+
+
+/* 小标签：今天页分数上方的说明字。清理死样式时被连带的，补回来。 */
+.kp-eyebrow {
+  display: block;
+  font-size: 11px;
+  color: var(--kp-text-dim);
+  margin-bottom: 2px;
+}
+
+/* 分层进度条：概览页「分数构成」那几根。 */
+.kp-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+/* ---------- 热力图 ---------- */
+
+.kp-heatmap {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 4px 0 2px;
+}
+
+/* 悬停只改亮度、绝不用 transform：SVG 元素缩放会让格子盖住邻居，
+   指针在两格之间反复进出 → hover 状态抖动 → 热力图闪烁。 */
+.kp-heatmap rect {
+  cursor: pointer;
+  transition: filter 0.12s ease, opacity 0.12s ease;
+}
+
+.kp-heatmap rect:hover {
+  filter: brightness(1.75);
+  opacity: 0.92;
+}
+
+.kp-heatmap rect:active {
+  filter: brightness(1.9);
+}
+
+/* 热力图悬停气泡：自绘节点，fixed 定位跟随指针，pointer-events 关掉避免挡住点击。 */
+.kp-tip {
+  position: fixed;
+  z-index: 9999;
+  left: 0;
+  top: 0;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--background-secondary-alt, #2a2a30);
+  border: 1px solid var(--background-modifier-border, rgba(255, 255, 255, 0.12));
+  color: var(--text-normal, #e8e8ec);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.kp-tip.is-on {
+  opacity: 1;
+}
+
+.kp-hl-0 { fill: rgba(255, 255, 255, 0.06); }
+.kp-hl-1 { fill: color-mix(in srgb, var(--kp-accent) 28%, transparent); }
+.kp-hl-2 { fill: color-mix(in srgb, var(--kp-accent) 52%, transparent); }
+.kp-hl-3 { fill: color-mix(in srgb, var(--kp-accent) 76%, transparent); }
+.kp-hl-4 { fill: var(--kp-accent); }
+
+.kp-hl-label {
+  fill: var(--kp-text-dim);
+  font-size: 9.5px;
+  font-family: var(--font-interface, sans-serif);
+}
+
+.kp-legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--kp-text-dim);
+  margin-top: 6px;
+}
+
+.kp-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.kp-legend i.kp-hl-0 { background: rgba(255, 255, 255, 0.06); }
+.kp-legend i.kp-hl-1 { background: color-mix(in srgb, var(--kp-accent) 28%, transparent); }
+.kp-legend i.kp-hl-2 { background: color-mix(in srgb, var(--kp-accent) 52%, transparent); }
+.kp-legend i.kp-hl-3 { background: color-mix(in srgb, var(--kp-accent) 76%, transparent); }
+.kp-legend i.kp-hl-4 { background: var(--kp-accent); }
+
+.kp-legend-note { margin-left: auto; }
+
+/* ---------- 两列 ---------- */
+
+.kp-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+}
+
+@media (max-width: 720px) {
+  .kp-two-col { grid-template-columns: 1fr; }
+}
+
+/* ---------- 折线 / 柱状 ---------- */
+
+.kp-line, .kp-bars, .kp-strata {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 6px;
+}
+
+.kp-line-area {
+  fill: color-mix(in srgb, var(--kp-accent) 16%, transparent);
+}
+
+.kp-line-path {
+  fill: none;
+  stroke: var(--kp-accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.kp-bar {
+  fill: color-mix(in srgb, var(--kp-accent) 62%, transparent);
+  transition: fill 0.15s;
+}
+
+.kp-bar:hover { fill: var(--kp-accent); }
+
+.kp-axis-label {
+  fill: var(--kp-text-dim);
+  font-size: 9px;
+  font-family: var(--font-interface, sans-serif);
+}
+
+/* ---------- 知识地层 ---------- */
+
+.kp-stratum-0 { fill: color-mix(in srgb, var(--kp-accent) 70%, transparent); stroke: none; }
+.kp-stratum-1 { fill: color-mix(in srgb, var(--kp-accent-2) 70%, transparent); stroke: none; }
+.kp-stratum-2 { fill: color-mix(in srgb, var(--kp-accent-3) 65%, transparent); stroke: none; }
+.kp-stratum-3 { fill: color-mix(in srgb, #f472b6 60%, transparent); stroke: none; }
+
+.kp-legend-stack { gap: 14px; }
+
+.kp-legend-stack span { display: inline-flex; align-items: center; gap: 5px; }
+
+.kp-stratum-swatch-0,
+.kp-stratum-swatch-1,
+.kp-stratum-swatch-2,
+.kp-stratum-swatch-3 {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.kp-stratum-swatch-0 { background: color-mix(in srgb, var(--kp-accent) 70%, transparent); }
+.kp-stratum-swatch-1 { background: color-mix(in srgb, var(--kp-accent-2) 70%, transparent); }
+.kp-stratum-swatch-2 { background: color-mix(in srgb, var(--kp-accent-3) 65%, transparent); }
+.kp-stratum-swatch-3 { background: color-mix(in srgb, #f472b6 60%, transparent); }
+
+/* ---------- 月相 ---------- */
+
+.kp-moon-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.kp-moon-dow {
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--kp-text-dim);
+  padding-bottom: 4px;
+}
+
+.kp-moon-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 2px 5px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.kp-moon-cell:hover { background: rgba(255, 255, 255, 0.05); transform: translateY(-1px); }
+
+.kp-moon-cell.is-empty { cursor: default; }
+.kp-moon-cell.is-empty:hover { background: transparent; transform: none; }
+
+.kp-moon-cell.is-today { box-shadow: inset 0 0 0 1px var(--kp-accent); }
+
+.kp-moon-svg { display: block; }
+
+.kp-moon-dark { fill: rgba(255, 255, 255, 0.055); }
+
+.kp-moon-lit {
+  fill: var(--kp-accent);
+  filter: drop-shadow(0 0 5px rgba(124, 156, 255, 0.45));
+}
+
+.kp-moon-day {
+  font-size: 10px;
+  color: var(--kp-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-moon-cell.has-score .kp-moon-day { color: var(--text-normal); }
+
+/* ---------- 年度画像 ---------- */
+
+.kp-portrait {
+  font-size: 13.5px;
+  line-height: 1.9;
+  color: var(--text-normal, #e8eaee);
+  margin: 4px 0 0;
+}
+
+.kp-portrait b { color: var(--kp-accent); font-weight: 600; }
+
+/* ---------- 复盘 ---------- */
+
+.kp-review-pre {
+  margin: 0;
+  padding: 14px 16px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--kp-card-line);
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-normal, #e8eaee);
+  font-family: var(--font-text, monospace);
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.kp-row-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* ---------- 速记 ---------- */
+
+.kp-memo-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kp-card-line);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text-normal, #e8eaee);
+  font-size: 13px;
+  resize: vertical;
+  font-family: var(--font-text, inherit);
+}
+
+.kp-memo-input:focus {
+  outline: none;
+  border-color: var(--kp-accent);
+}
+
+.kp-memo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 42vh;
+  overflow: auto;
+}
+
+.kp-memo-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.kp-memo-time {
+  font-size: 10.5px;
+  color: var(--kp-text-dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-memo-text {
+  flex: 1 1 auto;
+  font-size: 12.5px;
+  color: var(--text-normal, #e8eaee);
+  word-break: break-word;
+}
+
+.kp-memo-del {
+  border: none;
+  background: transparent;
+  color: var(--kp-text-dim);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.kp-memo-del:hover { color: #ff6b6b; background: rgba(255, 107, 107, 0.12); }
+
+.kp-memo-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--kp-card-line);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text-normal, #e8eaee);
+  font-size: 12.5px;
+  font-family: var(--font-text, inherit);
+}
+
+.kp-memo-search:focus {
+  outline: none;
+  border-color: var(--kp-accent);
+}
+
+.kp-memo-item [data-memo-edit] {
+  color: var(--kp-text-dim);
+}
+
+.kp-memo-item [data-memo-edit]:hover {
+  color: var(--kp-accent);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- 数据 ---------- */
+
+.kp-formula {
+  margin: 6px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--kp-card-line);
+  font-size: 12px;
+  color: var(--kp-accent-2);
+  overflow-x: auto;
+}
+
+/* ---------- 弹窗 ---------- */
+
+.kp-modal h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kp-badge {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--kp-text-dim, #9aa0aa);
+}
+
+.kp-badge.is-live {
+  background: rgba(78, 205, 196, 0.18);
+  color: #4ecdc4;
+}
+
+.kp-modal-score {
+  font-size: 32px;
+  font-weight: 700;
+  color: #7c9cff;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 12px;
+}
+
+.kp-modal-score em {
+  font-size: 12px;
+  font-style: normal;
+  color: var(--text-muted, #9aa0aa);
+  font-weight: 400;
+}
+
+.kp-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.kp-breakdown-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 46px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-muted, #9aa0aa);
+}
+
+.kp-breakdown-row b {
+  text-align: right;
+  color: var(--text-normal, #e8eaee);
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-breakdown-fill { height: 100%; border-radius: 999px; }
+
+.kp-modal-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+  color: var(--text-muted, #9aa0aa);
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.kp-modal-metrics b { color: var(--text-normal, #e8eaee); font-variant-numeric: tabular-nums; }
+
+.kp-touched {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 30vh;
+  overflow: auto;
+  font-size: 11.5px;
+  color: var(--text-muted, #9aa0aa);
+}
+
+.kp-touched li {
+  padding: 3px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+  word-break: break-all;
+}
+
+/* ---------- 本周 vs 上周 ---------- */
+
+.kp-compare-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.kp-compare-trend {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted, #9aa0aa);
+}
+
+.kp-compare-trend.is-up { color: #4bbf7a; background: rgba(75, 191, 122, 0.12); }
+.kp-compare-trend.is-down { color: #e0685f; background: rgba(224, 104, 95, 0.12); }
+.kp-compare-trend.is-flat { color: var(--text-muted, #9aa0aa); }
+
+.kp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.kp-compare-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.kp-compare-grid span { font-size: 11.5px; color: var(--text-muted, #9aa0aa); }
+.kp-compare-grid b { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--text-normal, #e8eaee); }
+.kp-compare-grid em { font-size: 11px; font-style: normal; color: var(--text-faint, #6c7280); }
+
+/* ---------- 笔记排行 ---------- */
+
+.kp-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kp-rank-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+  font-size: 12.5px;
+}
+
+.kp-rank-item:last-child { border-bottom: none; }
+
+.kp-rank-idx {
+  width: 18px;
+  flex: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-faint, #6c7280);
+}
+
+.kp-rank-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-normal, #e8eaee);
+  text-decoration: none;
+}
+
+.kp-rank-title:hover { color: var(--kp-accent, #7c9cff); text-decoration: underline; }
+
+.kp-rank-track {
+  flex: 0 0 90px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.kp-rank-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--kp-accent, #7c9cff);
+  opacity: 0.75;
+}
+
+.kp-rank-num {
+  flex: none;
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: var(--text-muted, #9aa0aa);
+}
+
+/* ---------- 状态栏 ---------- */
+
+.kp-status { font-size: 11px; color: var(--kp-accent, #7c9cff); cursor: default; }
+
+/* ---------- 笔记地图 ---------- */
+
+.kp-tagcloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 2px;
+}
+
+.kp-tag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--text-muted, #9aa0aa);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.kp-tag:hover {
+  color: var(--text-normal, #e8eaee);
+  border-color: rgba(124, 156, 255, 0.55);
+  background: rgba(124, 156, 255, 0.12);
+}
+
+.kp-tag.is-active {
+  color: var(--text-normal, #e8eaee);
+  border-color: var(--kp-accent, #7c9cff);
+  background: rgba(124, 156, 255, 0.2);
+}
+
+.kp-tag em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint, #6c7280);
+}
+
+.kp-subhead {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted, #9aa0aa);
+}
+
+/* 折线图的悬停命中点：透明，只负责接鼠标。 */
+.kp-line-dot {
+  fill: transparent;
+  stroke: none;
+  cursor: default;
+}
+
+.kp-line-dot:hover { fill: rgba(124, 156, 255, 0.28); }
+
+
+/* 知识地层的每周命中带：不可见，只负责接鼠标。 */
+.kp-strata-hit {
+  fill: transparent;
+  stroke: none;
+  cursor: default;
+}
+
+.kp-strata-hit:hover { fill: rgba(124, 156, 255, 0.09); }
+
+
+/* 今日回顾：把沉底的老笔记推回手边。 */
+.kp-review .kp-sec-head { align-items: baseline; }
+
+.kp-review-title {
+  display: inline-block;
+  margin: 6px 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-normal, #d7dae0);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(124, 156, 255, 0.35);
+}
+
+.kp-review-title:hover {
+  color: var(--kp-accent, #7c9cff);
+  border-bottom-color: var(--kp-accent, #7c9cff);
+}
+
+
+/* ---------- 洞察 ---------- */
+
+.kp-hourgrid {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.kp-hour-cell {
+  stroke: none;
+}
+
+.kp-hour-cell:hover {
+  stroke: var(--text-normal, #e8eaee);
+  stroke-width: 1.5;
+}
+
+.kp-breakdown-bar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.kp-breakdown-fill.kp-grade-A { background: #4fb477; }
+.kp-breakdown-fill.kp-grade-B { background: #6f9bd1; }
+.kp-breakdown-fill.kp-grade-C { background: #d9a441; }
+.kp-breakdown-fill.kp-grade-D { background: #cf6b6b; }
+
+.kp-rank-num.kp-grade-A { color: #4fb477; }
+.kp-rank-num.kp-grade-B { color: #6f9bd1; }
+.kp-rank-num.kp-grade-C { color: #d9a441; }
+.kp-rank-num.kp-grade-D { color: #cf6b6b; }
+
+.kp-rank-item.is-stack {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.kp-rank-sub {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  opacity: 0.72;
+}
+
+/* ============================================================
+ * v1.0.1 动效与流畅性
+ * 原则：只动 opacity / transform（走合成层，不触发重排重绘）；
+ *       时长全部在 1.2 秒内；系统开了「减弱动态效果」时整体归零。
+ * ============================================================ */
+
+/* 首屏入场：头部上浮 → 品牌标记描边生长 → 页签错峰 → 正文卡片依次浮现。
+ * .kp-boot 只在每个视图实例第一次渲染时挂上，入场结束后由 playBoot() 摘掉，
+ * 这样 will-change 与动画层不会长期驻留。 */
+@media (prefers-reduced-motion: no-preference) {
+  .kp-boot .kp-head {
+    animation: kp-in-up 460ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    will-change: opacity, transform;
+  }
+
+  .kp-boot .kp-brand h2,
+  .kp-boot .kp-brand-slogan {
+    animation: kp-in-fade 420ms cubic-bezier(0.22, 0.61, 0.36, 1) 90ms both;
+    will-change: opacity, transform;
+  }
+
+  /* pathLength="1" 把两条路径归一化，dashoffset 1 → 0 就是「一笔画出来」。
+   * 只有 38×38 的一块重绘，代价可以忽略。 */
+  .kp-boot .kp-mark .kp-mark-ring {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: kp-draw 760ms cubic-bezier(0.33, 0, 0.2, 1) 60ms forwards;
+  }
+
+  .kp-boot .kp-mark .kp-mark-pulse {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: kp-draw 600ms cubic-bezier(0.33, 0, 0.2, 1) 400ms forwards;
+  }
+
+  .kp-boot .kp-tab {
+    animation: kp-in-fade 320ms ease-out both;
+    animation-delay: var(--kp-in-delay, 120ms);
+    will-change: opacity, transform;
+  }
+
+  .kp-boot .kp-body > *,
+  .kp-boot .kp-body .kp-kpi {
+    animation: kp-in-fade 380ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    animation-delay: var(--kp-in-delay, 260ms);
+    will-change: opacity, transform;
+  }
+}
+
+@keyframes kp-in-up {
+  from { opacity: 0; transform: translate3d(0, -8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes kp-in-fade {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes kp-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* 滚动容器：固定滚动条槽位，避免内容变多时整页横向抖一下；
+ * overscroll-behavior 防止滚到底之后带动外层继续滚。 */
+.kp-body {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+/* .kp-chip 原来用 transition: all，会把 background/border/color/padding
+ * 全部纳入观察，改成只过渡真正会变的三项。
+ * 过渡同样只在允许动效时声明。 */
+@media (prefers-reduced-motion: no-preference) {
+  .kp-chip {
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .kp-btn,
+  .kp-tab {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+    transition-duration: 0.15s;
+    transition-timing-function: ease;
+  }
+}
+
+/* 键盘聚焦时才画描边，鼠标点击不出现多余的框。 */
+.kp-btn:focus-visible,
+.kp-tab:focus-visible,
+.kp-chip:focus-visible {
+  outline: 2px solid var(--kp-accent);
+  outline-offset: 2px;
+}
+
+/* 「减弱动态效果」下不需要覆盖块：上面所有动效声明都写在
+ * @media (prefers-reduced-motion: no-preference) 里，系统开启减弱时
+ * 它们根本不参与匹配，最终呈现的就是静态、完整可见的样子。 */
+
+/* ---------- 惦记：一条线一条时间带 ---------- */
+.kp-lane-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+
+.kp-lane {
+  display: grid;
+  grid-template-columns: minmax(86px, 130px) 1fr minmax(92px, 155px);
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.kp-lane:last-child {
+  border-bottom: none;
+}
+
+.kp-lane-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kp-lane-name em {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.kp-lane-track {
+  display: grid;
+  grid-template-columns: repeat(84, 1fr);
+  gap: 0;
+  height: 12px;
+  align-items: stretch;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.kp-lane-cell {
+  display: block;
+  height: 12px;
+  background: var(--background-modifier-border);
+  opacity: 0.22;
+}
+
+.kp-lane-cell.is-hit {
+  background: var(--interactive-accent);
+  opacity: 0.9;
+}
+
+.kp-lane-st {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.kp-lane-st.is-ok {
+  color: var(--color-green);
+}
+
+.kp-lane-st.is-warn {
+  color: var(--color-orange);
+}
+
+.kp-lane-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
+.kp-lane-ask p {
+  margin: 6px 0;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+
+.kp-btn-sm {
+  padding: 2px 10px;
+  font-size: 11px;
+}
+
+/* ---------- 今天：三个事实 ---------- */
+.kp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 32px;
+  margin: 2px 0 18px;
+}
+
+.kp-fact b {
+  display: block;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-fact span {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+/* ---------- 回声 ---------- */
+.kp-echo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.kp-echo-card {
+  padding: 12px 14px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+}
+
+.kp-echo-when {
+  margin-bottom: 6px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--text-accent);
+}
+
+.kp-echo-title {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.kp-echo-lead {
+  min-height: 1.7em;
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.kp-echo-meta {
+  margin-top: 8px;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.kp-lane-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.kp-lane-edit {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  line-height: 1.9;
+  resize: vertical;
+}
+
+.kp-lane-edit:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+
+/* ---------- 一屏：今天 ---------- */
+.kp-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0 14px;
+}
+
+.kp-switch-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 7px;
+  padding: 6px 12px;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.kp-switch-now:hover {
+  background: var(--background-modifier-hover);
+}
+
+.kp-caret {
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
+.kp-now-hint {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  line-height: 1.6;
+  margin: 0;
+}
+
+.kp-menu-wrap {
+  flex: 0 0 auto;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transform: translateY(-7px);
+  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+              opacity 0.22s ease,
+              transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.kp-menu-wrap.is-open {
+  max-height: 420px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.kp-menu {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  width: max-content;
+  max-width: 100%;
+  gap: 9px 30px;
+  padding: 13px 17px 13px;
+  margin-bottom: 14px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-secondary);
+}
+
+.kp-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.kp-menu-group b {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-faint);
+  letter-spacing: 0.06em;
+  padding: 0 10px 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.kp-menu-group b i {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 9.5px;
+  opacity: 0.7;
+}
+
+/* 主题自带的 button 样式权重不低，这里提高选择器强度把方框按掉。 */
+.kp-menu .kp-menu-group .kp-menu-item {
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 6px;
+  padding: 7px 10px;
+  min-height: 0;
+  height: auto;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.kp-menu .kp-menu-group .kp-menu-item:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.kp-menu .kp-menu-group .kp-menu-item.is-active {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.kp-switch-now .kp-caret {
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.kp-switch-now.is-open .kp-caret {
+  transform: rotate(180deg);
+}
+
+
+.kp-op-band {
+  margin: 22px 0 4px;
+}
+
+.kp-op-band-hd {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  color: var(--text-faint);
+  margin-bottom: 7px;
+}
+
+.kp-bd-track {
+  display: grid;
+  grid-template-columns: repeat(84, 1fr);
+  gap: 0;
+  height: 12px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.kp-bd-cell {
+  display: block;
+  height: 12px;
+  background: var(--background-modifier-border);
+  opacity: 0.22;
+}
+
+.kp-bd-cell.is-on {
+  background: var(--interactive-accent);
+}
+
+.kp-bd-cell.is-now {
+  background: #4ecdc4;
+  opacity: 0.95;
+}
+
+.kp-today-card,
+.kp-today-free {
+  margin-top: 26px;
+}
+
+.kp-today-why {
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+  color: #4ecdc4;
+  margin-bottom: 9px;
+}
+
+.kp-today-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 10px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.kp-today-lead {
+  font-size: 12.5px;
+  line-height: 1.9;
+  color: var(--text-muted);
+  border-left: 2px solid var(--background-modifier-border);
+  padding-left: 12px;
+  margin: 0 0 10px;
+  min-height: 1em;
+}
+
+.kp-today-meta {
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.kp-today-acts {
+  display: flex;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.kp-btn-p {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+
+/* ---------- 一屏：数字 / 周柱 ---------- */
+.kp-op-nums {
+  display: flex;
+  gap: 34px;
+  flex-wrap: wrap;
+  margin: 2px 0 6px;
+}
+
+.kp-op-num b {
+  display: block;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.kp-op-num span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-top: 6px;
+}
+
+.kp-op-num em {
+  display: block;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  opacity: 0.75;
+  margin-top: 3px;
+}
+
+.kp-bd-axis {
+  display: grid;
+  grid-template-columns: repeat(84, 1fr);
+  margin-top: 6px;
+  height: 13px;
+}
+
+.kp-bd-axis span {
+  font-size: 9px;
+  color: var(--text-faint);
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.kp-op-week {
+  margin-top: 20px;
+}
+
+.kp-op-week-hd {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  margin-bottom: 9px;
+}
+
+.kp-op-week-hd em {
+  font-style: normal;
+  opacity: 0.75;
+}
+
+.kp-wk {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  align-items: end;
+  height: 58px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.kp-wk-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 6px;
+}
+
+.kp-wk-col i {
+  display: block;
+  width: 100%;
+  max-width: 34px;
+  border-radius: 2px 2px 0 0;
+  background: var(--interactive-accent);
+  opacity: 0.55;
+}
+
+.kp-wk-col.is-today i {
+  opacity: 1;
+  background: #4ecdc4;
+}
+
+.kp-wk-col em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--text-faint);
+}
+
+.kp-wk-col.is-today em {
+  color: var(--text-normal);
+}
+
+
+/* 切页时正文淡入一小段，免得换页像刷新。系统开了减弱动效时由全局媒体查询压掉。 */
+.kp-body.kp-page-in {
+  animation: kp-page-in 0.22s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes kp-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+
+/* ---------- 面板材质：三选一 ---------- */
+/* 卡片、菜单、切换器共用一层表面。solid 什么都不加，保持主题原样。 */
+
+.kp-mat-frosted .kp-card,
+.kp-mat-frosted .kp-menu,
+.kp-mat-frosted .kp-switch {
+  background-color: color-mix(in srgb, var(--background-primary) 58%, transparent);
+  background-image: radial-gradient(150% 110% at 8% -25%, rgba(255, 255, 255, 0.10), transparent 62%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border-color: color-mix(in srgb, var(--text-normal) 12%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16),
+              inset 0 1px 0 rgba(255, 255, 255, 0.13),
+              inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+}
+
+.kp-mat-acrylic .kp-card,
+.kp-mat-acrylic .kp-menu,
+.kp-mat-acrylic .kp-switch {
+  background-color: color-mix(in srgb, var(--background-primary) 64%, transparent);
+  background-image: radial-gradient(150% 110% at 8% -25%, rgba(255, 255, 255, 0.13), transparent 62%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  backdrop-filter: blur(26px) saturate(165%);
+  border-color: color-mix(in srgb, var(--text-normal) 16%, transparent);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26),
+              inset 0 1px 0 rgba(255, 255, 255, 0.20),
+              inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+              inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+/* 两种玻璃都在顶上压一道很窄的高光，像玻璃被光照到的那条边。 */
+.kp-mat-frosted .kp-card::before,
+.kp-mat-frosted .kp-menu::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+}
+
+.kp-mat-frosted .kp-card,
+.kp-mat-frosted .kp-menu {
+  position: relative;
+}
+
+/* 亚克力的颗粒感和边缘高光都交给伪元素，别糊在正文上。 */
+.kp-mat-acrylic .kp-card,
+.kp-mat-acrylic .kp-menu {
+  position: relative;
+}
+
+.kp-mat-acrylic .kp-card::before,
+.kp-mat-acrylic .kp-menu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
+  opacity: 0.055;
+  mix-blend-mode: soft-light;
+}
+
+.kp-mat-acrylic .kp-card::after,
+.kp-mat-acrylic .kp-menu::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.10), transparent 34%),
+    linear-gradient(158deg, rgba(255, 255, 255, 0.06), transparent 52%);
+}
+
+/* 不支持 backdrop-filter 时退回实心，别让内容糊在透明底上。 */
+@supports not (backdrop-filter: blur(1px)) {
+  .kp-mat-frosted .kp-card,
+  .kp-mat-frosted .kp-menu,
+  .kp-mat-frosted .kp-switch,
+  .kp-mat-acrylic .kp-card,
+  .kp-mat-acrylic .kp-menu,
+  .kp-mat-acrylic .kp-switch {
+    background: var(--background-secondary);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+
+.kp-mat-acrylic .kp-card > *,
+.kp-mat-acrylic .kp-menu > * {
+  position: relative;
+  z-index: 1;
+}
+
+
+/* 外壳里的固定件都不参与收缩，只有正文让位。 */
+.kp-shell > .kp-head,
+.kp-shell > .kp-switch,
+.kp-shell > .kp-menu-wrap,
+.kp-shell > .kp-now-hint {
+  flex: 0 0 auto;
+}
+
+
+/* 光：卡片和菜单都受一束左上方的柔光，顶边压一条亮线，
+   有光源方向才有立体感，不然只是「加了个边框」。 */
+.kp-card,
+.kp-menu {
+  background-image: radial-gradient(150% 110% at 8% -25%, rgba(255, 255, 255, 0.065), transparent 60%);
+}
+
+.kp-card {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.045), 0 8px 22px rgba(0, 0, 0, 0.14);
+}
+
+.kp-menu-item.is-active {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+
+/* 速记的内联编辑框。原来只挂了类名没有样式，在深色面板里是个白底方块。 */
+.kp-memo-edit {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 8px 0 6px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.85;
+  resize: vertical;
+  min-height: 54px;
+}
+
+.kp-memo-edit:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+
+/* 今天页：七根柱下面那行「上周 vs 前一周」 */
+.kp-wk-recap {
+  margin-top: 8px;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  letter-spacing: 0.01em;
+}
+
+.kp-wk-recap.is-up { color: var(--text-accent); }
+.kp-wk-recap.is-down { color: var(--text-faint); }
+
+/* 年度画像：库档案 */
+.kp-lib {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px 24px;
+  margin-top: 6px;
+}
+
+.kp-lib-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kp-lib-item span {
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.kp-lib-item b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-lib-item em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+
+/* 今天页卡片底部：今天放下几篇 · 恢复 */
+.kp-today-undo {
+  margin-top: 12px;
+}
+
+.kp-today-undo-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kp-today-undo-btn:hover {
+  color: var(--text-muted);
+}
+
+/* ---------- 光影：一个光源，三层深度 ----------
+   安装器那边换 WPF 之后有了真阴影和真光晕，面板这边靠 CSS 补同样的观感：
+   ① 每张卡片有「环境光 + 主光 + 顶边高光」三层，不再是一条均匀的描边；
+   ② 光从左上来，所以左上角亮、右下角压暗；
+   ③ 有数值、有占位的东西（数字、柱、命中格、当前菜单项）自发光，其余保持安静。 */
+
+.kp-card,
+.kp-today-card,
+.kp-lane-ask,
+.kp-echo-card,
+.kp-kpi {
+  position: relative;
+  background-image:
+    radial-gradient(130% 100% at 6% -30%, rgba(255, 255, 255, 0.055), transparent 58%),
+    radial-gradient(90% 80% at 100% 120%, rgba(0, 0, 0, 0.28), transparent 60%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.30),
+    0 1px 2px rgba(0, 0, 0, 0.22),
+    0 12px 28px -14px rgba(0, 0, 0, 0.70);
+}
+
+/* 数值自发光：只给最大的那几个，多了就糊。 */
+.kp-fact b,
+.kp-op-num b,
+.kp-kpi b,
+.kp-lib-item b {
+  text-shadow:
+    0 0 2px color-mix(in srgb, var(--interactive-accent) 55%, transparent),
+    0 0 16px color-mix(in srgb, var(--interactive-accent) 62%, transparent),
+    0 0 34px color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+
+/* 七根柱：顶亮底暗，有体积；今天那根带光晕。 */
+.kp-wk-col i {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--interactive-accent) 92%, white 8%),
+    color-mix(in srgb, var(--interactive-accent) 78%, black 22%));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.kp-wk-col.is-today i {
+  background: linear-gradient(180deg, #6fe3da, #3aa8a1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.40),
+    0 0 16px -2px rgba(78, 205, 196, 0.65);
+}
+
+/* 时间带上「今天」那一格点一颗灯，其余只留明暗，不给 84 格都加阴影。 */
+.kp-bd-cell.is-on {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.kp-bd-cell.is-now {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 0 10px rgba(78, 205, 196, 0.55);
+}
+
+/* 惦记的时间带：命中的日子是一根亮针，带一点点辉光。 */
+.kp-lane-cell.is-hit {
+  box-shadow: 0 0 6px -1px color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+}
+
+/* 菜单：当前项左侧一道 2px 光条 + 内部微光，而不是整块灰底。 */
+.kp-menu-item.is-active {
+  background-image:
+    linear-gradient(90deg, color-mix(in srgb, var(--interactive-accent) 16%, transparent), transparent 70%);
+  box-shadow:
+    inset 2px 0 0 var(--interactive-accent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* 进度条：底槽内凹、填充部分上亮下暗，看起来是嵌进去的。 */
+.kp-bar-track {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.kp-bar-fill,
+.kp-bd-track {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* 按钮：默认那层不加光，主按钮才有，避免满屏发光。 */
+.kp-btn-p {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 10px -4px color-mix(in srgb, var(--interactive-accent) 55%, transparent);
+}
+
+.kp-btn-p:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 4px 16px -4px color-mix(in srgb, var(--interactive-accent) 72%, transparent);
+}
+
+/* ============================================================
+ * 配色与层次
+ * 之前只有一个紫，所有东西都靠它，看着就平。
+ * 这里给每一页一个主色（--kp-page），并把它用在：页签下划线、
+ * 小标题前的点、数字光晕、柱状图、当天格子。其余颜色按语义分：
+ * 青=正常、琥珀=该注意、珊瑚=断了。
+ * ============================================================ */
+
+.kp-shell {
+  --kp-page-1: #7c9cff;
+  --kp-page-2: #4ecdc4;
+  --kp-page-3: #a78bfa;
+  --kp-page-4: #f0b75b;
+  --kp-page: var(--kp-page-1);
+
+  --kp-surface: #12161f;
+  --kp-surface-2: #0d1118;
+  --kp-line: rgba(255, 255, 255, 0.075);
+  --kp-line-soft: rgba(255, 255, 255, 0.045);
+  --kp-ok: #4ecdc4;
+  --kp-warn: #f0b75b;
+  --kp-bad: #f2755e;
+}
+
+.kp-scene-ink {
+  --kp-page-1: #c8a27a;
+  --kp-page-2: #9aa892;
+  --kp-page-3: #d8b48c;
+  --kp-page-4: #b08868;
+  --kp-surface: #191713;
+  --kp-surface-2: #121110;
+}
+
+.kp-scene-mono {
+  --kp-page-1: #cfd3da;
+  --kp-page-2: #a7acb5;
+  --kp-page-3: #e6e8ec;
+  --kp-page-4: #8e939b;
+  --kp-surface: #16171b;
+  --kp-surface-2: #101114;
+}
+
+.kp-scene-star {
+  --kp-page-1: #a78bfa;
+  --kp-page-2: #5eead4;
+  --kp-page-3: #f472b6;
+  --kp-page-4: #fbbf24;
+  --kp-surface: #131320;
+  --kp-surface-2: #0c0c15;
+}
+
+/* 每页一个主色 */
+.kp-shell[data-tab="today"] { --kp-page: var(--kp-page-2); }
+.kp-shell[data-tab="lanes"] { --kp-page: var(--kp-page-1); }
+.kp-shell[data-tab="board"],
+.kp-shell[data-tab="strata"],
+.kp-shell[data-tab="moon"],
+.kp-shell[data-tab="year"] { --kp-page: var(--kp-page-1); }
+.kp-shell[data-tab="review"],
+.kp-shell[data-tab="map"],
+.kp-shell[data-tab="insight"] { --kp-page: var(--kp-page-3); }
+.kp-shell[data-tab="memo"],
+.kp-shell[data-tab="data"] { --kp-page: var(--kp-page-4); }
+
+/* ---------- 层次：底 → 面 → 内嵌 ---------- */
+
+.kp-card,
+.kp-today-card,
+.kp-lane-ask,
+.kp-echo-card,
+.kp-kpi,
+.kp-lib,
+.kp-review {
+  background-color: var(--kp-surface);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(255, 255, 255, 0) 42%);
+  border: 1px solid var(--kp-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.055),
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 14px 30px -18px rgba(0, 0, 0, 0.85);
+}
+
+.kp-lane-track,
+.kp-bar-track,
+.kp-bd-track,
+.kp-echo-card .kp-echo-lead,
+.kp-today-quote {
+  background-color: var(--kp-surface-2);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- 小标题前一个主色点 ---------- */
+
+.kp-card > h3,
+.kp-today-card > h3,
+.kp-sec-head h3,
+.kp-echo > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kp-card > h3::before,
+.kp-today-card > h3::before,
+.kp-sec-head h3::before,
+.kp-echo > h3::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--kp-page);
+  box-shadow: 0 0 10px -1px var(--kp-page);
+}
+
+/* ---------- 页签下划线跟主色 ---------- */
+
+.kp-switch-now,
+.kp-switch.is-open .kp-switch-now {
+  color: var(--kp-page);
+}
+
+.kp-switch {
+  border-color: color-mix(in srgb, var(--kp-page) 34%, var(--kp-line));
+}
+
+.kp-switch::after {
+  background: linear-gradient(90deg, transparent, var(--kp-page), transparent);
+  opacity: 0.5;
+}
+
+/* ---------- 数字：白字 + 主色柔光（不要近场，否则字会被染色） ---------- */
+
+.kp-fact b,
+.kp-op-num b,
+.kp-kpi b,
+.kp-lib-item b {
+  color: var(--text-normal, #e8ecf6);
+  text-shadow: 0 0 26px color-mix(in srgb, var(--kp-page) 42%, transparent);
+}
+
+/* ---------- 柱状与热力：跟主色 ---------- */
+
+.kp-wk-col i {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--kp-page) 62%, white) 0%,
+    color-mix(in srgb, var(--kp-page) 88%, black) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.kp-wk-col.is-today i {
+  background: linear-gradient(180deg, #8ff0e7 0%, #2f9d95 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 18px -2px color-mix(in srgb, var(--kp-page-2) 72%, transparent);
+}
+
+.kp-bd-cell.is-on {
+  background: color-mix(in srgb, var(--kp-page) 78%, transparent);
+}
+
+.kp-bd-cell.is-now {
+  background: var(--kp-page-2);
+  box-shadow: 0 0 12px -1px var(--kp-page-2);
+}
+
+.kp-lane-cell.is-hit {
+  background: var(--kp-page);
+  box-shadow: 0 0 7px -1px var(--kp-page);
+}
+
+/* ---------- 状态色按语义走 ---------- */
+
+.kp-lane-st.is-ok { color: var(--kp-ok); }
+.kp-lane-st.is-warn { color: var(--kp-warn); }
+.kp-wk-recap.is-up { color: var(--kp-ok); }
+.kp-wk-recap.is-down { color: var(--kp-warn); }
+
+.kp-lane-ask {
+  border-color: color-mix(in srgb, var(--kp-warn) 26%, var(--kp-line));
+}
+
+.kp-lane-ask h3::before {
+  background: var(--kp-warn);
+  box-shadow: 0 0 10px -1px var(--kp-warn);
+}
+
+/* ---------- 菜单：悬停给一层很淡的底，当前项左侧一条光 ---------- */
+
+.kp-menu-item:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.kp-menu-item.is-active {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--kp-page) 22%, transparent),
+    transparent 72%
+  );
+  box-shadow: inset 2px 0 0 var(--kp-page), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: var(--kp-page);
+}
+
+/* ---------- 主按钮 ---------- */
+
+.kp-btn-p {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--kp-page) 30%, transparent),
+    color-mix(in srgb, var(--kp-page) 14%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--kp-page) 58%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 16px -4px color-mix(in srgb, var(--kp-page) 70%, transparent);
+}
+
+.kp-btn-p:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--kp-page) 42%, transparent),
+    color-mix(in srgb, var(--kp-page) 22%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 0 22px -3px color-mix(in srgb, var(--kp-page) 82%, transparent);
+}
+
+/* ---------- 第二层：把形状也分出层次，别让所有卡片长一个样 ---------- */
+
+/* 概览里的 KPI 不再用大光晕，否则小字号的分数会被染成紫色 */
+.kp-kpi b {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--kp-page) 26%, transparent);
+}
+
+/* 每张 KPI 顶上一条主色细线，像仪表的刻度尺 */
+.kp-kpi {
+  border-top: 1px solid color-mix(in srgb, var(--kp-page) 30%, transparent);
+}
+
+/* 头部底下压一条主色渐变线，代替原来的纯分隔 */
+.kp-head {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--kp-page) 26%, transparent);
+}
+
+/* 卡片标题下面那条短横线（如果有）也跟主色 */
+.kp-sec-head {
+  border-bottom: 1px solid var(--kp-line-soft);
+  padding-bottom: 10px;
+}
+
+/* 内嵌的搜索框、速记输入框：比卡片再暗一层，才看得出是「嵌进去的」 */
+.kp-search,
+.kp-memo-input,
+.kp-lane-edit {
+  background: var(--kp-surface-2);
+  border: 1px solid var(--kp-line);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* 排行条的底槽 */
+.kp-lib-bar,
+.kp-tag-bar {
+  background: var(--kp-surface-2);
+}

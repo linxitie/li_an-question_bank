@@ -35,11 +35,8 @@ def _uid(quote: EssayQuote) -> str:
 _FRONTMATTER_RE = re.compile(r"^---\r?\n(.*?)\r?\n---\r?\n?(.*)$", re.S)
 _AUDIT_RE = re.compile(r"^\s*-\s*\[[ xX]\]\s*(通过|拒绝|退回修改)", re.M)
 _AUDIT_SECTION = (
-    "\n\n## 人工审核\n\n"
-    "- [ ] 通过\n"
-    "- [ ] 拒绝\n"
-    "- [ ] 退回修改\n\n"
-    "- 备注：\n"
+    "\n\n## 审核\n\n"
+    "> 审核请在管理员端审核中心完成；本卡片为只读投影。\n"
 )
 
 
@@ -64,8 +61,11 @@ def _note(quote: EssayQuote, topics: list[str], bucket: str) -> str:
 
 def _ensure_audit_section(path: Path, dry_run: bool) -> bool:
     text = path.read_text(encoding="utf-8")
-    if _AUDIT_RE.search(text):
+    if "管理员端审核中心完成" in text:
         return False
+    # 清理旧卡片里遗留的审核勾选，替换为只读提示。
+    text = _AUDIT_RE.sub("", text)
+    text = re.sub(r"^\s*-\s*备注[:：].*$", "", text, flags=re.M)
     if not dry_run:
         path.write_text(text.rstrip() + _AUDIT_SECTION, encoding="utf-8")
     return True

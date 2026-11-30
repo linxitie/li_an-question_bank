@@ -38,6 +38,8 @@ from .api.v1.platform import teacher as teacher_api
 from .api.v1.platform import admin_approval
 from .api.v1.platform import admin_quotes
 from .api.v1.platform import admin_news
+from .api.v1.platform import admin_review
+from .api.v1.platform import admin_jobs
 from .api.v1.platform import content_guard_admin
 from .api.v1.community import quotes, forum, practice_admin, forum_moderation, knowledge_ops
 from .api.v1.library import materials
@@ -1202,6 +1204,9 @@ app.include_router(admin_api.router, tags=["管理员端"])
 app.include_router(admin_approval.router, tags=["管理员端-试卷审批"])
 app.include_router(admin_quotes.router, tags=["管理员端-金句"])
 app.include_router(admin_news.router, tags=["管理员端-新闻"])
+app.include_router(admin_review.router, tags=["管理员端-审核中心"])
+app.include_router(admin_review.router_v1, tags=["管理员端-审核中心"])
+app.include_router(admin_jobs.router, tags=["管理员端-招考"])
 app.include_router(teacher_api.router, tags=["教师端"])
 app.include_router(auth_qrcode.router, tags=["二维码登录"])
 app.include_router(devices.router, tags=["设备管理"])

@@ -45,6 +45,12 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['student', 'teacher', 'admin'] }
   },
   {
+    path: '/job/list',
+    name: 'JobList',
+    component: () => import('@/views/student/shared/job_list.vue'),
+    meta: { platform: 'pc', roles: ['student', 'teacher', 'admin'] }
+  },
+  {
     path: '/recruitment/radar',
     name: 'RecruitmentRadar',
     component: () => import('@/views/student/shared/recruitment_radar.vue'),
@@ -378,6 +384,12 @@ const routes: RouteRecordRaw[] = [
         meta: { roles: ['admin'] }
       },
       {
+        path: 'review',
+        name: 'AdminReviewCenter',
+        component: () => import('@/views/admin/pc/AdminReviewCenter.vue'),
+        meta: { roles: ['admin'], title: '审核中心' }
+      },
+      {
         path: 'users',
         name: 'AdminUsers',
         component: () => import('@/views/admin/pc/AdminUsersWorkspace.vue'),
@@ -700,6 +712,12 @@ const routes: RouteRecordRaw[] = [
     meta: { platform: 'tablet', roles: ['student'] }
   },
   {
+    path: '/tablet/job/list',
+    name: 'TabletJobList',
+    component: () => import('@/views/student/shared/job_list.vue'),
+    meta: { platform: 'tablet', roles: ['student'] }
+  },
+  {
     path: '/tablet/recruitment/radar',
     name: 'TabletRecruitmentRadar',
     component: () => import('@/views/student/shared/recruitment_radar.vue'),
@@ -910,6 +928,12 @@ const routes: RouteRecordRaw[] = [
     path: '/mobile/recruit',
     name: 'MobileRecruitment',
     component: () => import('@/views/student/mobile/mobile_recruitment.vue'),
+    meta: { platform: 'mobile', roles: ['student'] }
+  },
+  {
+    path: '/mobile/job/list',
+    name: 'MobileJobList',
+    component: () => import('@/views/student/shared/job_list.vue'),
     meta: { platform: 'mobile', roles: ['student'] }
   },
   {
