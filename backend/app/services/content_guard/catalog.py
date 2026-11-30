@@ -161,6 +161,9 @@ def _ensure_term(
         created_terms = 1
     graph.add_edge(db, "term", term.term_id, "cites", "policy", policy.clause_id if policy else "none")
     graph.add_edge(db, "term", term.term_id, "belongs_to", "category", category)
+    # 同一词条既在 TERM_BUCKETS 又在 _PORTABLE_TERMS 时，一次 seed 会走到这里两次；
+    # add_edge 的“已存在”查询看不到未 flush 的 pending edge，先 flush 才能幂等。
+    db.flush()
 
     candidates = list(_variant_candidates(term.term))
     for extra in extra_variants:

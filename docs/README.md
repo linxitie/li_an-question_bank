@@ -1346,3 +1346,5 @@ apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，�
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
 | `superpowers/specs/学生手机端首页布局复刻_方案_v1.md` | v1 | 📋 待审批 | 复刻 mobile.html 首页结构；双卡行 HTML 风格；底栏原样；真实数据接线与 5 个待确认项 |
+
+| superpowers/specs/敏感词清单_设备实测_2026-11-30.md | 2026-11-30 | 实测 | 本机 cg_term 271 / cg_variant 47 / cg_policy 11 全量导出 |
