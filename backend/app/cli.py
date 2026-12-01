@@ -74,6 +74,37 @@ def cmd_migrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sec_rules(args: argparse.Namespace) -> int:
+    """影子评估检测规则。默认只打印，--persist 才写 sec_alert（会写库）。"""
+    from .services.security_rules import evaluate, persist
+
+    engine = _engine()
+    result = evaluate(engine, days=args.days)
+    if args.persist:
+        result["alerts_written"] = persist(engine, result)
+    print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    # 有规则执行报错时返回 2，便于脚本/门禁区分"没命中"与"没跑成"
+    return 2 if result.get("errors") else 0
+
+
+def cmd_sec_events_stats(_args: argparse.Namespace) -> int:
+    """查看采集器运行时状态 + 三张事件表行数（只读）。"""
+    from sqlalchemy import text
+
+    from .core.sec_events import stats
+
+    engine = _engine()
+    counts = {}
+    with engine.connect() as conn:
+        for table in ("sec_login_event", "sec_api_event", "sec_audit", "sec_alert"):
+            try:
+                counts[table] = conn.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar()
+            except Exception as exc:  # noqa: BLE001
+                counts[table] = f"ERR: {exc}"
+    print(json.dumps({"collector": stats(), "rows": counts}, ensure_ascii=False, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="app.cli", description="砺安题库运维命令")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -88,6 +119,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="不设置 SCHEMA_FORCE_MIGRATE，仅按签名比对（默认强制）",
     )
     migrate.set_defaults(func=cmd_migrate)
+
+    sec_rules = sub.add_parser("sec-rules", help="影子评估检测规则（只读，可 --persist）")
+    sec_rules.add_argument("--days", type=float, default=1.0, help="回溯窗口（天）")
+    sec_rules.add_argument("--persist", action="store_true", help="把命中写入 sec_alert")
+    sec_rules.set_defaults(func=cmd_sec_rules)
+
+    sub.add_parser("sec-events-stats", help="查看安全事件采集状态与行数").set_defaults(
+        func=cmd_sec_events_stats
+    )
     return parser
 
 

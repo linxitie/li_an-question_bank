@@ -441,6 +441,16 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"商品图抠像模型预热启动失败（不影响服务）: {e}")
 
+    # P3：采集器是惰性的（首个事件才起线程），这里只打印开关状态，
+    # 让运维在启动日志里能确认"到底有没有在记安全事件"。
+    try:
+        from .core import sec_events as _sec_events
+
+        app.state.sec_events = _sec_events.stats()
+        logger.info("安全事件采集: %s", app.state.sec_events)
+    except Exception as e:
+        logger.warning(f"安全事件采集初始化检查失败（不影响启动）: {e}")
+
     _mark("ready")
     app.state.ready_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     _boot_cost = app.state.startup_ms
@@ -483,6 +493,15 @@ async def lifespan(app: FastAPI):
     try:
         from .services.scheduler import shutdown_scheduler
         shutdown_scheduler()
+    except Exception:
+        pass
+    # P3：退出前把内存队列里的事件尽量写完（最多 3 秒），
+    # 只在有未落库事件时才等待，正常停机无额外延迟。
+    try:
+        from .core import sec_events as _sec_events
+
+        _sec_events.shutdown()
+        logger.info("安全事件采集已停止: %s", _sec_events.stats())
     except Exception:
         pass
     # 关闭Redis连接

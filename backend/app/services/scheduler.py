@@ -569,6 +569,58 @@ def init_scheduler():
         replace_existing=True,
     )
 
+    # P3 安全事件：规则影子运行（每 10 分钟）
+    # 只读事件表 → 写 sec_alert，不做任何拦截。规则进入 shadow 阶段后，
+    # fp_rate 就来自这里的命中数；没有这段，"规则生效"永远只是文档上的话。
+    def _sec_rules_shadow():
+        from ..core.database import engine
+        from ..core import sec_events
+        from .security_rules import evaluate, persist
+
+        try:
+            # 先把内存队列里尚未落库的事件刷出去：采集是 2 s 批量写，
+            # 不刷就会漏掉扫描前最后 2 s 的攻击，短窗口规则（5 分钟）尤其敏感。
+            sec_events.flush(timeout_s=5.0)
+            result = evaluate(engine, days=1)
+            n = persist(engine, result)
+            if n:
+                logger.info("安全规则影子运行: %d 条告警（评估 %d 规则）",
+                            n, result.get("rules_executable", 0))
+            if result.get("errors"):
+                logger.warning("安全规则执行报错: %s", result["errors"])
+        except Exception as exc:  # noqa: BLE001 - 影子运行失败不影响业务
+            logger.warning("安全规则影子运行失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_rules_shadow,
+        trigger=CronTrigger(minute="*/10", timezone=CST),
+        id="sec_rules_shadow",
+        name="安全检测规则影子运行（每 10 分钟）",
+        replace_existing=True,
+    )
+
+    # P3 安全事件：历史数据分档清理（每日 03:15）
+    # 接口 14 天 / 登录 180 天 / 审计 365 天。不做这件事，事件表会无限增长，
+    # 半年后又会变成一个新的"启动/查询变慢"来源。
+    def _sec_events_retention():
+        from ..core.database import engine
+        from .security_rules import retention
+
+        try:
+            deleted = retention(engine)
+            if any(deleted.values()):
+                logger.info("安全事件分档清理: %s", deleted)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("安全事件分档清理失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_events_retention,
+        trigger=CronTrigger(hour=3, minute=15, timezone=CST),
+        id="sec_events_retention",
+        name="安全事件分档清理（接口14天/登录180天/审计365天）",
+        replace_existing=True,
+    )
+
     # 模块4 v2：每日 20:00 站内提醒——今日任务未完成的用户
     def _remind_unfinished_tasks():
         from datetime import datetime as _dt

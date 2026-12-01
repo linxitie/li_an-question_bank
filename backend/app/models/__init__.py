@@ -6,6 +6,12 @@ from .weekly_task import (  # noqa: F401
     WeeklyTaskTemplate,
     WeeklyTaskTheme,
 )
+from .security_events import (  # noqa: F401
+    SecAlert,
+    SecApiEvent,
+    SecAudit,
+    SecLoginEvent,
+)
 from .content_guard import (  # noqa: F401
     CgAuditEvent,
     CgCase,

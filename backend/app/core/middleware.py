@@ -242,3 +242,8 @@ def setup_middlewares(app):
     app.add_middleware(CircuitBreakerMiddleware)
     app.add_middleware(StaticAssetCacheMiddleware)
     app.add_middleware(ApiGZipMiddleware, minimum_size=1024)
+    # P3 安全事件采集：必须最后 add（Starlette 后加者在外层），
+    # 这样计时覆盖限流/压缩/日志等全部中间件，反映用户真实等待时间。
+    from .sec_middleware import SecurityEventMiddleware
+
+    app.add_middleware(SecurityEventMiddleware)

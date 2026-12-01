@@ -96,6 +96,31 @@ class RegisterForm(BaseModel):
     user_type: str = "student"
 
 
+def _record_login_event(request: Request, client_type: str, username: str,
+                        result: str, user_id: int | None = None,
+                        reason: str | None = None) -> None:
+    """登录事件留证（P3，2026-12-01）。
+
+    与 sys_login_log 的区别：这里允许记录"不存在的账号"（user_id 为空），
+    撞库的第一批请求全是这种。采集走内存队列异步落库，失败只丢事件，
+    绝不改变登录响应 —— 采集是旁路证据，不是业务结果。
+    """
+    try:
+        from ....core.sec_events import emit_login
+
+        emit_login(
+            username=username,
+            user_id=user_id,
+            result=result,
+            reason=reason,
+            ip=get_client_ip(request) if request is not None else None,
+            user_agent=request.headers.get("user-agent") if request is not None else None,
+            client_type=client_type,
+        )
+    except Exception:  # noqa: BLE001 - 留证失败不影响登录
+        pass
+
+
 @router.post("/login", response_model=LoginResponse, summary="用户登录")
 async def login_for_access_token(
         form_data: OAuth2PasswordRequestForm = Depends(),
@@ -123,6 +148,8 @@ async def login_for_access_token(
 
     if not user:
         logger.warning(f"登录失败: 用户不存在 username={form_data.username}")
+        _record_login_event(request, client_type, form_data.username, "no_user",
+                            reason="用户名不存在")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"用户名不存在: {form_data.username}",
@@ -131,6 +158,8 @@ async def login_for_access_token(
 
     if not verify_password(form_data.password, user.password):
         logger.warning(f"登录失败: 密码错误 username={form_data.username}")
+        _record_login_event(request, client_type, form_data.username, "bad_password",
+                            user_id=user.user_id, reason="密码错误")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="密码错误，请重新输入",
@@ -138,6 +167,8 @@ async def login_for_access_token(
         )
 
     if user.status == 0 or getattr(user, "is_deleted", 0) in (1, 2):
+        _record_login_event(request, client_type, form_data.username, "disabled",
+                            user_id=user.user_id, reason="账户已被禁用")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="账户已被禁用",
@@ -158,6 +189,8 @@ async def login_for_access_token(
             f"设备准入拒绝: role={user.user_type} client_type={client_type} "
             f"code={info['code']}"
         )
+        _record_login_event(request, client_type, form_data.username, "device_denied",
+                            user_id=user.user_id, reason=info["code"])
         raise DeviceForbiddenError(
             info["message"],
             role=info["role"],
@@ -220,6 +253,10 @@ async def login_for_access_token(
     # F2b：事件与 last_login 同一事务；emit 失败则登录整体回滚，不再静默丢事件。
     await record_user_action(db, user.user_id, TRIGGER_CHECKIN_DONE)
     commit_with_retry(db)
+
+    # 成功登录也在提交后留证：成功与失败成对记录，规则才能算"失败率"而非"失败数"。
+    _record_login_event(request, client_type, form_data.username, "success",
+                        user_id=user.user_id)
 
     return LoginResponse(
         access_token=access_token,
