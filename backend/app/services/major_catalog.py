@@ -9,21 +9,54 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
-_DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "major_catalog.json"
-# major_catalog.json 由用户本地专业总表生成，未纳入仓库/镜像；缺少时不能阻断
-# 整个 FastAPI 启动（招考专业匹配降级为空字典，其它功能正常）。
-try:
-    with _DATA_PATH.open(encoding="utf-8") as _fp:
-        _DATA = json.load(_fp)
-except (FileNotFoundError, json.JSONDecodeError) as exc:
-    logger.warning("专业目录数据不可用，招考专业匹配降级: %s", exc)
-    _DATA = {"category_to_code": {}, "code_to_categories": {}, "major_to_code": {}}
+_DEFAULT_DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "major_catalog.json"
+# 允许部署环境指定目录文件；测试也靠它模拟文件缺失。
+_DATA_PATH = Path(os.environ.get("MAJOR_CATALOG_PATH") or _DEFAULT_DATA_PATH)
+_EMPTY_CATALOG: dict[str, dict] = {
+    "category_to_code": {},
+    "code_to_categories": {},
+    "major_to_code": {},
+}
+
+
+def _load_catalog(path: Path) -> dict[str, dict]:
+    """读取专业目录。
+
+    目录文件是部署侧数据（backend/data 默认不入库）。文件缺失或损坏时不能阻断
+    后端启动，只降级为空目录，专业匹配退回“按名称比对”。
+    """
+    try:
+        with path.open(encoding="utf-8") as fp:
+            data = json.load(fp)
+    except FileNotFoundError:
+        logger.warning(
+            "专业目录数据缺失：%s；招考雷达专业代码匹配将降级为按专业名称匹配。"
+            "请恢复该文件或设置 MAJOR_CATALOG_PATH。",
+            path,
+        )
+        return {key: {} for key in _EMPTY_CATALOG}
+    except (OSError, json.JSONDecodeError):
+        logger.exception("专业目录数据读取失败：%s；已降级为空目录。", path)
+        return {key: {} for key in _EMPTY_CATALOG}
+
+    if not isinstance(data, dict):
+        logger.error("专业目录数据格式错误：%s；已降级为空目录。", path)
+        return {key: {} for key in _EMPTY_CATALOG}
+
+    return {
+        key: value if isinstance(value, dict) else {}
+        for key, value in ((key, data.get(key)) for key in _EMPTY_CATALOG)
+    }
+
+
+_DATA = _load_catalog(_DATA_PATH)
 
 CATEGORY_TO_CODE: dict[str, str] = _DATA["category_to_code"]
 CODE_TO_CATEGORIES: dict[str, list[str]] = _DATA["code_to_categories"]
