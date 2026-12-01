@@ -17,6 +17,7 @@
 
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
+| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施，待批准提交（2026-12-01，`feat/startup-p1`） | 启动慢真因=每次启动全量重建两张 trigram FTS（63 153 ms）+ lifespan 内嵌 26 ALTER/21 get_columns/6 create_all；端到端 46.46 s → 7.66 s；新增 schema_version 签名闸门、`/readyz`、`app.cli`（fts-check/fts-rebuild/schema-status/migrate）、`measure_startup.py` 预算门禁 |
 | `superpowers/specs/教师端题目导入修复与题目管理合并方案_v1.md` | v1 | ✅ 已实施（2026-11-30，待人工验收） | 教师端导入 6 项问题：`/parse` 丢 `format/requirements/material_text`（`schemas.py:1056-1078`、`question_import.py:4044-4068`）、申论被门禁误报缺选项（`gates.py:108-110`）、“文章分析”未进解析标记（`text_parser.py:2362-2366`）、图片三条模糊兜底（`image_service.py`）、docx 图片统一追加段尾（`docx_reader.py`）；含小图 OCR、异常卡片定位、单题录入下线、导航二级页签、格式说明书与 14 条验收 |
 | `superpowers/plans/教师端题目导入修复与题目管理合并_实施计划_v1.md` | v1 | ✅ 已实施（2026-11-30，待人工验收） | P0 复现/fixture → P1 预览契约与申论判定 → P2 图片顺序与严格解析 → P3 小图 OCR → P4 异常卡片 → P5 IA/说明书 → P6 回归门禁；含文件清单、测试样例、回滚、批准清单；预计 4–5 人日 |
 | `ops/教师端题目导入格式说明书_v1.md` | v1 | ✅ 已随方案交付 | 面向新手：三种导入方式、通用硬规则、合并/分离/图片导入、行测小图 OCR、申论写作题、复合题、异常提示怎么修、正反例、FAQ、60 秒检查表 |
@@ -1353,3 +1354,9 @@ apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，�
 | `superpowers/specs/学生手机端首页布局复刻_方案_v1.md` | v1 | 📋 待审批 | 复刻 mobile.html 首页结构；双卡行 HTML 风格；底栏原样；真实数据接线与 5 个待确认项 |
 
 | superpowers/specs/敏感词清单_设备实测_2026-11-30.md | 2026-11-30 | 实测 | 本机 cg_term 271 / cg_variant 47 / cg_policy 11 全量导出 |
+
+### 2026-12-01 启动性能（P0+P1）
+
+| 文档 | 版本 | 状态 | 说明 |
+|---|---|---|---|
+| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施，待批准提交 | 基线 46.46 s → 7.66 s；根因两条（双 FTS 全量重建 63 153 ms / 启动即迁移）；P1 落地 schema_version 签名闸门 + legacy_migrations 迁出 597 行 + 双 FTS 增量 + `/readyz` + CLI + 测量与预算门禁；含回滚与 P2 残余 |
