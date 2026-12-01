@@ -8,6 +8,7 @@ uvicorn，分别记录「/health 首次 200」与「/readyz 就绪」的耗时�
     python scripts/measure_startup.py                    # 默认读 ./data/question_bank.db
     python scripts/measure_startup.py --source "D:/.../question_bank.db" --port 8124
     python scripts/measure_startup.py --budget-ready-ms 4000   # 超预算退出码 3
+    python scripts/measure_startup.py --warm-runs 2             # 测两次，预算只判第二次（稳态）
 """
 from __future__ import annotations
 
@@ -76,6 +77,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget-ms", type=int, default=0, help="/health 预算，超出退出码 2")
     parser.add_argument("--budget-ready-ms", type=int, default=0, help="/readyz 预算，超出退出码 3")
     parser.add_argument("--keep-db", action="store_true", help="保留临时数据库副本")
+    parser.add_argument(
+        "--warm-runs",
+        type=int,
+        default=1,
+        help="在同一份副本上连续启动几次：≥2 时第一次承担一次性迁移，预算只判最后一次（稳态启动）",
+    )
     args = parser.parse_args(argv)
 
     source = Path(args.source)
@@ -95,6 +102,64 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     port = _free_port(args.port)
+    boot_count = max(1, args.warm_runs)
+    runs: list[dict] = []
+    log_output = ""
+    # 为什么可能要跑多次：首次启动会承担一次性迁移与索引重建，那是升级成本、
+    # 不是常态启动成本。判稳态必须把「下次开机」测出来，否则门禁会把一次性开销
+    # 当成永久回归，逼人放宽阈值（那是把门禁调松，不是修问题）。
+    for index in range(boot_count):
+        port = _free_port(port)
+        run = _boot(db_copy, backend_dir, port, args.timeout)
+        log_output = run.pop("log", "")
+        run["run"] = index + 1
+        run["warm"] = index > 0
+        runs.append(run)
+        if run["health_s"] is None:
+            print(json.dumps({"error": "启动失败", "runs": runs, "db_copy_s": round(copy_seconds, 2)}, ensure_ascii=False, indent=2))
+            tail = "\n".join(log_output.strip().splitlines()[-20:])
+            print("启动失败，最后 20 行日志:\n" + tail)
+            return 1
+
+    measured = runs[-1]  # 预算只判最后一次（warm 时即稳态）
+    health_seconds = measured["health_s"]
+    ready_seconds = measured["ready_s"]
+    startup_ms = measured["startup_ms"]
+    result = {
+        "health_s": health_seconds,
+        "ready_s": ready_seconds,
+        "startup_ms": startup_ms,
+        "warm": measured["warm"],
+        "runs": runs,
+        "db_copy_s": round(copy_seconds, 2),
+        "db_bytes": db_copy.stat().st_size if db_copy.exists() else None,
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+    exit_code = 0
+    if args.budget_ms and health_seconds * 1000 > args.budget_ms:
+        print(f"[FAIL] /health {health_seconds:.2f}s > 预算 {args.budget_ms}ms")
+        exit_code = 2
+    if args.budget_ready_ms:
+        ready_ms = startup_ms.get("ready") or (ready_seconds or 0) * 1000
+        if ready_ms > args.budget_ready_ms:
+            print(f"[FAIL] ready {ready_ms}ms > 预算 {args.budget_ready_ms}ms")
+            exit_code = 3
+        else:
+            print(f"[PASS] ready {ready_ms}ms <= 预算 {args.budget_ready_ms}ms")
+    if exit_code == 0:
+        scope = "稳态(warm)" if measured["warm"] else "首次(cold)"
+        print(f"[PASS] {scope} /health {health_seconds:.2f}s ready {ready_seconds or 0:.2f}s")
+
+    if not args.keep_db:
+        _cleanup(tmpdir / "question_bank.db")
+    else:
+        print(f"临时库保留在: {tmpdir}")
+    return exit_code
+
+
+def _boot(db_copy: Path, backend_dir: Path, port: int, timeout: float) -> dict:
+    """在同一份库副本上启动一次 uvicorn，测 /health 与 /readyz 的到达时间。"""
     env = dict(os.environ)
     env["SQLITE_PATH"] = str(db_copy)
     env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -114,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     ]
     # 子进程日志写文件而不是 PIPE：PIPE 在父进程不读时会写满 64KB 缓冲区，
     # 反而把被测量的进程阻塞住，制造「启动永远不完成」的假故障。
-    log_path = tmpdir / "uvicorn.log"
+    log_path = db_copy.parent / f"uvicorn-{port}.log"
     log_fh = open(log_path, "w", encoding="utf-8", errors="replace")
     started = time.perf_counter()
     proc = subprocess.Popen(
@@ -128,16 +193,14 @@ def main(argv: list[str] | None = None) -> int:
     health_seconds = None
     ready_seconds = None
     ready_body: dict = {}
-    health_body: dict = {}
     try:
-        deadline = started + args.timeout
+        deadline = started + timeout
         while time.perf_counter() < deadline:
             if proc.poll() is not None:
                 break
             code, body = _get(f"http://127.0.0.1:{port}/health")
             if code == 200:
                 health_seconds = time.perf_counter() - started
-                health_body = body
                 break
             time.sleep(0.2)
         if health_seconds is not None:
@@ -164,42 +227,14 @@ def main(argv: list[str] | None = None) -> int:
         log_fh.close()
         output = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else ""
 
-    startup_ms = ready_body.get("startup_ms") or {}
-    result = {
+    return {
         "health_s": round(health_seconds, 2) if health_seconds else None,
         "ready_s": round(ready_seconds, 2) if ready_seconds else None,
-        "startup_ms": startup_ms,
-        "db_copy_s": round(copy_seconds, 2),
-        "db_bytes": db_copy.stat().st_size if db_copy.exists() else None,
+        "startup_ms": ready_body.get("startup_ms") or {},
         "port": port,
         "exit_code": None if stopped_by_script else proc.returncode,
+        "log": output,
     }
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-
-    if health_seconds is None:
-        tail = "\n".join(output.strip().splitlines()[-20:])
-        print("启动失败，最后 20 行日志:\n" + tail)
-        return 1
-
-    exit_code = 0
-    if args.budget_ms and health_seconds * 1000 > args.budget_ms:
-        print(f"[FAIL] /health {health_seconds:.2f}s > 预算 {args.budget_ms}ms")
-        exit_code = 2
-    if args.budget_ready_ms:
-        ready_ms = startup_ms.get("ready") or (ready_seconds or 0) * 1000
-        if ready_ms > args.budget_ready_ms:
-            print(f"[FAIL] ready {ready_ms}ms > 预算 {args.budget_ready_ms}ms")
-            exit_code = 3
-        else:
-            print(f"[PASS] ready {ready_ms}ms <= 预算 {args.budget_ready_ms}ms")
-    if exit_code == 0:
-        print(f"[PASS] /health {health_seconds:.2f}s ready {ready_seconds or 0:.2f}s")
-
-    if not args.keep_db:
-        _cleanup(tmpdir / "question_bank.db")
-    else:
-        print(f"临时库保留在: {tmpdir}")
-    return exit_code
 
 
 def _cleanup(path: Path, attempts: int = 5) -> None:

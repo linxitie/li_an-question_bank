@@ -1371,4 +1371,4 @@ apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，�
 | `design/知识库实战化与防累赘设计_v1.md` | v1 | 🟡 待复核 | A1–A5 准入线（0/5）、F1–F7 失效模式、三条硬约束、熔断与三档下线 |
 | `backend/scripts/gates/gate_startup_budget.py` | v1 | ✅ 可用（独立运行） | 启动预算门禁：默认 `--budget-ready-ms 4000`，超预算退出码 3；不进 `gate_all --quick`（需起后端 30–60 s） |
 
-| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施，待批准提交 | 基线 46.46 s → 7.66 s；根因两条（双 FTS 全量重建 63 153 ms / 启动即迁移）；P1 落地 schema_version 签名闸门 + legacy_migrations 迁出 597 行 + 双 FTS 增量 + `/readyz` + CLI + 测量与预算门禁；含回滚与 P2 残余 |
+| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施（4aba8cd5，待合并 main） | 基线 46.46 s → **稳态 4.95 s**（ready 1 631 ms）、首次 7.15 s；根因两条（双 FTS 全量重建 63 153 ms / 启动即迁移）；P1 落地 schema_version 签名闸门 + legacy_migrations 迁出 597 行 + 双 FTS 增量 + `/readyz` + CLI + 测量与预算门禁；二次复验修掉 FTS 漂移自检 1.1 s（改数 `_docsize` 影子表，ensure_news_schema 2 095→879 ms）+ 门禁改判稳态（`--warm-runs 2`）；含回滚与 P2 残余 |

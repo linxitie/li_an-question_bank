@@ -33,6 +33,9 @@ def main() -> int:
     parser.add_argument("--budget-ready-ms", type=int, default=int(os.environ.get("STARTUP_READY_BUDGET_MS", "4000")))
     parser.add_argument("--budget-ms", type=int, default=0)
     parser.add_argument("--port", type=int, default=8123)
+    # 默认测两次、只判第二次：首次启动要跑一次性迁移与索引重建，那是升级成本。
+    # 拿它判日常启动会逼人放宽阈值，等于把门禁调松而不是修问题。
+    parser.add_argument("--warm-runs", type=int, default=2)
     args = parser.parse_args()
 
     if not MEASURE.exists():
@@ -45,13 +48,15 @@ def main() -> int:
         str(args.budget_ready_ms),
         "--port",
         str(args.port),
+        "--warm-runs",
+        str(max(1, args.warm_runs)),
     ]
     if args.budget_ms > 0:
         cmd.extend(["--budget-ms", str(args.budget_ms)])
     # 子进程继承环境，含 SQLITE_PATH 等；透传输出便于排查
     proc = subprocess.run(cmd, cwd=str(BACKEND_DIR), check=False)
     if proc.returncode == 0:
-        print(f"[gate-startup] PASS（ready 预算 {args.budget_ready_ms} ms）")
+        print(f"[gate-startup] PASS（稳态 ready 预算 {args.budget_ready_ms} ms，共起 {max(1, args.warm_runs)} 次）")
     elif proc.returncode == 3:
         print(f"[gate-startup] FAIL（超过预算：ready {args.budget_ready_ms} ms / full {args.budget_ms or '不判'}）")
     else:
