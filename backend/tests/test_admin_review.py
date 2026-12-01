@@ -1,5 +1,6 @@
 """管理端审核中心待审数量 API 测试。"""
 
+import json
 from datetime import datetime
 
 from app.models.models import EssayQuote, NewsArticle, RecruitmentInfo
@@ -141,6 +142,76 @@ def test_export_jobs_and_review_api(client, db_session, admin_headers, tmp_path)
     )
     assert response.status_code == 200
     assert response.json()["parse_status"] == "rejected"
+
+
+def test_generate_quote_exam_points(client, db_session, admin_headers, monkeypatch):
+    quote = EssayQuote(
+        content="加强网络生态治理是为强国建设、民族复兴凝心聚力的必然要求。",
+        source="求是网",
+        category="理论",
+        review_status="pending",
+        status=0,
+        create_time=datetime.now(),
+    )
+    db_session.add(quote)
+    db_session.commit()
+    db_session.refresh(quote)
+
+    seen = {}
+
+    def fake_enrich(sentence, category="", source="", *, client=None):
+        seen.update(sentence=sentence, category=category, source=source)
+        return ["网络生态治理", "法治建设"]
+
+    monkeypatch.setattr(
+        "app.api.v1.platform.admin_review.enrich_exam_points", fake_enrich
+    )
+
+    response = client.post(
+        f"/api/v1/admin/review/quotes/{quote.quote_id}/exam-points",
+        headers=admin_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["exam_points"] == ["网络生态治理", "法治建设"]
+    assert seen == {
+        "sentence": quote.content,
+        "category": "理论",
+        "source": "求是网",
+    }
+
+    db_session.refresh(quote)
+    assert json.loads(quote.exam_points) == ["网络生态治理", "法治建设"]
+
+
+def test_generate_quote_exam_points_not_found(client, admin_headers):
+    response = client.post(
+        "/api/v1/admin/review/quotes/999999/exam-points",
+        headers=admin_headers,
+    )
+    assert response.status_code == 404
+
+
+def test_generate_quote_exam_points_rejects_student(client, auth_headers):
+    response = client.post(
+        "/api/v1/admin/review/quotes/1/exam-points",
+        headers=auth_headers,
+    )
+    assert response.status_code == 403
+
+
+def test_enrich_exam_points_parses_and_limits():
+    from app.services.quote_enrich_service import enrich_exam_points
+
+    points = enrich_exam_points(
+        "测试句子",
+        "理论",
+        "求是网",
+        client=lambda prompt: json.dumps(
+            {"exam_points": ["基层治理", "法治建设", "忠诚担当", "多余考点"]},
+            ensure_ascii=False,
+        ),
+    )
+    assert points == ["基层治理", "法治建设", "忠诚担当"]
 
 
 
