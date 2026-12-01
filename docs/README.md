@@ -19,7 +19,8 @@
 |---|---|---|---|
 | `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已合并 main（2026-12-01，`90ba664e`） | 启动慢真因=每次启动全量重建两张 trigram FTS（63 153 ms）+ lifespan 内嵌 26 ALTER/21 get_columns/6 create_all；端到端 46.46 s → 7.66 s；新增 schema_version 签名闸门、`/readyz`、`app.cli`（fts-check/fts-rebuild/schema-status/migrate）、`measure_startup.py` 预算门禁 |
 | `design/启动性能优化_P2实施报告_v1.md` | v1 | ✅ 已合并 main（2026-12-01，`1932ec88`） | 修掉 P1 签名闸门隐性失效（`source_signature` 误命中调用参数字面量 → 块体改代码签名不变，迁移永不重跑；实测 6e891e52… 不变 vs 修后 428343e5…）；删除与 `ensure_model_columns` 重复的斩题字段迁移块（删列自愈实测证明安全）；题型客观性 + `exam_record` 枚举改签名闸门 → 稳态启动**零写库**；用实测驳倒「合并 create_all」（31 ms）与「路由惰性导入」（破 R11）两个候选 |
-| `design/安全事件采集与规则影子运行_P3实施报告_v1.md` | v1 | 🟡 已实施，待批准提交（2026-12-01，`feat/sec-events-p3`） | P3 把「安全屏障能实战」的卡点从「没数据」变成「有数据」：新增 `sec_login_event`/`sec_api_event`/`sec_audit`/`sec_alert` 四表（append-only；不复用 `sys_login_log`——其 `user_id` NOT NULL 外键装不下「用户名不存在」，且全仓 0 写入点）+ 内存队列采集器（单事件 1.03 µs）+ 纯 ASGI 采样中间件（只记异常/写/慢）+ 5 条可执行 SQL 规则（13 条中 5 条可跑、8 条显式登记缺扫描器）+ 每 10 分钟影子运行与每日分档清理；实测 3 条规则命中、告警按 dedup_key 合并（35→70 / 300→600 / 20→40，仍 3 行）、ready 1 787 ms、稳态 5.97 s、门禁 4/4；反序 A/B 差 −3.9 ms（噪声，无回归）；回滚 `SEC_EVENTS_ENABLED=0` |
+| `design/安全事件采集与规则影子运行_P3实施报告_v1.md` | v1 | ✅ 已合并 main + 已生产落地（2026-12-01，`e78fa1a6`） | P3 把「安全屏障能实战」的卡点从「没数据」变成「有数据」：新增 `sec_login_event`/`sec_api_event`/`sec_audit`/`sec_alert` 四表（append-only；不复用 `sys_login_log`——其 `user_id` NOT NULL 外键装不下「用户名不存在」，且全仓 0 写入点）+ 内存队列采集器（单事件 1.03 µs）+ 纯 ASGI 采样中间件（只记异常/写/慢）+ 5 条可执行 SQL 规则（13 条中 5 条可跑、8 条显式登记缺扫描器）+ 每 10 分钟影子运行与每日分档清理；实测 3 条规则命中、告警按 dedup_key 合并（35→70 / 300→600 / 20→40，仍 3 行）、ready 1 787 ms、稳态 5.97 s、门禁 4/4；反序 A/B 差 −3.9 ms（噪声，无回归）；回滚 `SEC_EVENTS_ENABLED=0` |
+| `design/P3安全事件采集_生产落地验收报告_v1.md` | v1 | ✅ 已验收（2026-12-01 生产环境） | 重启 8000 服务后的真实验收：4 表已在生产库创建；真实请求落库 login 2 / api 4 / audit 3；`X-Forwarded-For` 被采信（203.0.113.77 正确入库）→ IP 规则可用；ready 2 839 ms（首次含建表）、启动门禁 ready 1 772 ms PASS、稳态 `/health 5.45 s`；记录一次并发冷启动竞态（建表 TOCTOU，一侧退出未损数据）；明确仍无阻断、8/13 规则缺扫描器 |
 | `design/系统网络安全AI自动化保护屏障设计方案_v4.0.md` | v4.0 | 🟡 7 项决策已拍板；§5 已实施（2026-12-01） | 约 1080 行。v2.0（1382 行）的全面优化版：**§3 模型选型替换**（T1 Qwen3.5-4B 按需加载 / T2 qwen2.5-coder:7b / 云端已按 Q2 整体移除；WhiteRabbitNeo 一票否决；「不会自动攻击」靠四层结构性约束而非模型自觉）、**§4 开源集成地图**（7 件 P0：semgrep/bandit/gitleaks/OSV-Scanner/YARA/CrowdSec + nginx 加固，含 Windows 与许可实测）、**§5 启动慢根因**（实测 46.46 s → 7.66 s，双 FTS 全量重建 63 153 ms）、**§6 Obsidian 自生长威胁知识库**、**§7 八项创新**、**§10 决策约束表** |
 | `design/AI自动化网络安全保障知识库_搭建方案_v1.md` | v1 | ✅ 已建库（2026-11-12） | v4.0 §6 的落地细化：目标库 `D:\Obsidian仓库\AI自动化网络安全保障`，12 区结构、五类卡字段 + 6 份模板 + frontmatter 契约 + 标签体系 + 双向三闭环接口 + Git 策略 + 六项健康度 + S0–S6。**已建成 74 个受控文件 / 60 篇 md**（10 资产 / 6 主体 / 12 技战术 / 13 检测规则 / 3 情报源 / 1 事件 / 1 演练），覆盖率 12/12 |
 | `design/知识库实战化与防累赘设计_v1.md` | v1 | 🟡 已落库待复核（2026-11-12） | 回答「会不会变成累赘」：**A1–A5 实战准入线（当前 0/5）**、F1–F7 七种失效模式、三条可弃性硬约束（vault 是投影非主库 / 同步失败只降级 / 启动路径零 vault 读取）、周 15 min + 月 10 min 人工预算、U1–U4/C1/V1 六读数、K1–K4 熔断、D1–D3 三档下线。结论：**结构合格、实战未达标** —— 缺 sec_login_event/sec_api_event/sec_audit 三张表，13 条规则 0 条 enforced |
@@ -1382,3 +1383,9 @@ apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，�
 |---|---|---|---|
 | `design/安全事件采集与规则影子运行_P3实施报告_v1.md` | v1 | 🟡 已实施，待批准提交（`feat/sec-events-p3`，基线 `1932ec88`） | 新增 4 表（`sec_login_event`/`sec_api_event`/`sec_audit`/`sec_alert`）、内存队列采集器、纯 ASGI 采样中间件、5 条可执行规则 + 8 条缺件登记、影子运行与分档清理两个 job；实测登录 5 类结果落库、3 条规则命中、告警去重合并、emit 1.03 µs、ready 1 787 ms、稳态 5.97 s、gate_all --quick 4/4；回滚 SEC_EVENTS_ENABLED=0 |
 | 知识库 D8 | — | 🟡 部分销账 | 「缺三张事件表」应更正为「缺写入者」；现 5/13 规则有数据可跑，余 8 条缺扫描器（P4） |
+
+### 2026-12-01 P3 生产落地验收
+
+| 文档 | 版本 | 状态 | 说明 |
+|---|---|---|---|
+| `design/P3安全事件采集_生产落地验收报告_v1.md` | v1 | ✅ 已验收 | 代码 e78fa1a6 上线；4 表创建、真实事件入库、XFF 采信、ready 2.8 s；restart 由 backend/start.py 看门狗自动接管；残余：无阻断 / 8 规则缺扫描器 / 告警无界面 / fp_rate 未定 |
