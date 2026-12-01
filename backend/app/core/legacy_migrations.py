@@ -509,6 +509,24 @@ def run_legacy_column_migrations(engine: Engine, session_factory) -> None:
                 logger.info(f"自动迁移: study_material 添加列 placement + idx_material_placement"
                             f"（试卷置 both {n1} 行，其余置 library {n2} 行）")
 
+        # 专属资料库（2026-11-25）：visibility 是非空列，schema_heal 只补可空列，
+        # 旧库缺列会让管理端资料列表 count() 直接 500。必须走正式迁移：
+        # 默认 public 保持存量语义不变，并补模型声明的 visibility / (owner_id, visibility) 索引。
+        if 'visibility' not in sm_cols:
+            with engine.connect() as conn:
+                conn.execute(text(
+                    "ALTER TABLE study_material ADD COLUMN visibility VARCHAR(16) "
+                    "NOT NULL DEFAULT 'public'"))
+                conn.execute(text(
+                    "CREATE INDEX IF NOT EXISTS ix_study_material_visibility "
+                    "ON study_material(visibility)"))
+                if 'owner_id' in sm_cols:
+                    conn.execute(text(
+                        "CREATE INDEX IF NOT EXISTS idx_owner_visibility "
+                        "ON study_material(owner_id, visibility)"))
+                conn.commit()
+            logger.info("自动迁移: study_material 添加列 visibility + 索引")
+
         # 检查 study_goal 表(金币购:四维加权奖励字段)
         if 'study_goal' in inspector.get_table_names():
             sg_cols = [c['name'] for c in inspector.get_columns('study_goal')]
