@@ -18,6 +18,9 @@
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
 | `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施，待批准提交（2026-12-01，`feat/startup-p1`） | 启动慢真因=每次启动全量重建两张 trigram FTS（63 153 ms）+ lifespan 内嵌 26 ALTER/21 get_columns/6 create_all；端到端 46.46 s → 7.66 s；新增 schema_version 签名闸门、`/readyz`、`app.cli`（fts-check/fts-rebuild/schema-status/migrate）、`measure_startup.py` 预算门禁 |
+| `design/系统网络安全AI自动化保护屏障设计方案_v4.0.md` | v4.0 | 🟡 7 项决策已拍板；§5 已实施（2026-12-01） | 约 1080 行。v2.0（1382 行）的全面优化版：**§3 模型选型替换**（T1 Qwen3.5-4B 按需加载 / T2 qwen2.5-coder:7b / 云端已按 Q2 整体移除；WhiteRabbitNeo 一票否决；「不会自动攻击」靠四层结构性约束而非模型自觉）、**§4 开源集成地图**（7 件 P0：semgrep/bandit/gitleaks/OSV-Scanner/YARA/CrowdSec + nginx 加固，含 Windows 与许可实测）、**§5 启动慢根因**（实测 46.46 s → 7.66 s，双 FTS 全量重建 63 153 ms）、**§6 Obsidian 自生长威胁知识库**、**§7 八项创新**、**§10 决策约束表** |
+| `design/AI自动化网络安全保障知识库_搭建方案_v1.md` | v1 | ✅ 已建库（2026-11-12） | v4.0 §6 的落地细化：目标库 `D:\Obsidian仓库\AI自动化网络安全保障`，12 区结构、五类卡字段 + 6 份模板 + frontmatter 契约 + 标签体系 + 双向三闭环接口 + Git 策略 + 六项健康度 + S0–S6。**已建成 74 个受控文件 / 60 篇 md**（10 资产 / 6 主体 / 12 技战术 / 13 检测规则 / 3 情报源 / 1 事件 / 1 演练），覆盖率 12/12 |
+| `design/知识库实战化与防累赘设计_v1.md` | v1 | 🟡 已落库待复核（2026-11-12） | 回答「会不会变成累赘」：**A1–A5 实战准入线（当前 0/5）**、F1–F7 七种失效模式、三条可弃性硬约束（vault 是投影非主库 / 同步失败只降级 / 启动路径零 vault 读取）、周 15 min + 月 10 min 人工预算、U1–U4/C1/V1 六读数、K1–K4 熔断、D1–D3 三档下线。结论：**结构合格、实战未达标** —— 缺 sec_login_event/sec_api_event/sec_audit 三张表，13 条规则 0 条 enforced |
 | `superpowers/specs/教师端题目导入修复与题目管理合并方案_v1.md` | v1 | ✅ 已实施（2026-11-30，待人工验收） | 教师端导入 6 项问题：`/parse` 丢 `format/requirements/material_text`（`schemas.py:1056-1078`、`question_import.py:4044-4068`）、申论被门禁误报缺选项（`gates.py:108-110`）、“文章分析”未进解析标记（`text_parser.py:2362-2366`）、图片三条模糊兜底（`image_service.py`）、docx 图片统一追加段尾（`docx_reader.py`）；含小图 OCR、异常卡片定位、单题录入下线、导航二级页签、格式说明书与 14 条验收 |
 | `superpowers/plans/教师端题目导入修复与题目管理合并_实施计划_v1.md` | v1 | ✅ 已实施（2026-11-30，待人工验收） | P0 复现/fixture → P1 预览契约与申论判定 → P2 图片顺序与严格解析 → P3 小图 OCR → P4 异常卡片 → P5 IA/说明书 → P6 回归门禁；含文件清单、测试样例、回滚、批准清单；预计 4–5 人日 |
 | `ops/教师端题目导入格式说明书_v1.md` | v1 | ✅ 已随方案交付 | 面向新手：三种导入方式、通用硬规则、合并/分离/图片导入、行测小图 OCR、申论写作题、复合题、异常提示怎么修、正反例、FAQ、60 秒检查表 |
@@ -1359,4 +1362,13 @@ apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，�
 
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
+### 2026-12-01 安全防护方案与知识库文档落分支
+
+| 文档 | 版本 | 状态 | 说明 |
+|---|---|---|---|
+| `design/系统网络安全AI自动化保护屏障设计方案_v4.0.md` | v4.0 | 🟡 方案已拍板，§5 已实施 | v2.0 全面优化版；含模型替换、7 件 P0 开源工具、启动慢实测、Obsidian 知识库、八项创新、决策约束表 |
+| `design/AI自动化网络安全保障知识库_搭建方案_v1.md` | v1 | ✅ 已建库 | 12 区 / 60 篇 md / 74 受控文件，独立 Git；覆盖率 12/12 |
+| `design/知识库实战化与防累赘设计_v1.md` | v1 | 🟡 待复核 | A1–A5 准入线（0/5）、F1–F7 失效模式、三条硬约束、熔断与三档下线 |
+| `backend/scripts/gates/gate_startup_budget.py` | v1 | ✅ 可用（独立运行） | 启动预算门禁：默认 `--budget-ready-ms 4000`，超预算退出码 3；不进 `gate_all --quick`（需起后端 30–60 s） |
+
 | `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施，待批准提交 | 基线 46.46 s → 7.66 s；根因两条（双 FTS 全量重建 63 153 ms / 启动即迁移）；P1 落地 schema_version 签名闸门 + legacy_migrations 迁出 597 行 + 双 FTS 增量 + `/readyz` + CLI + 测量与预算门禁；含回滚与 P2 残余 |
