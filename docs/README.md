@@ -17,7 +17,8 @@
 
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
-| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施，待批准提交（2026-12-01，`feat/startup-p1`） | 启动慢真因=每次启动全量重建两张 trigram FTS（63 153 ms）+ lifespan 内嵌 26 ALTER/21 get_columns/6 create_all；端到端 46.46 s → 7.66 s；新增 schema_version 签名闸门、`/readyz`、`app.cli`（fts-check/fts-rebuild/schema-status/migrate）、`measure_startup.py` 预算门禁 |
+| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已合并 main（2026-12-01，`90ba664e`） | 启动慢真因=每次启动全量重建两张 trigram FTS（63 153 ms）+ lifespan 内嵌 26 ALTER/21 get_columns/6 create_all；端到端 46.46 s → 7.66 s；新增 schema_version 签名闸门、`/readyz`、`app.cli`（fts-check/fts-rebuild/schema-status/migrate）、`measure_startup.py` 预算门禁 |
+| `design/启动性能优化_P2实施报告_v1.md` | v1 | 🟡 已实施，待批准提交（2026-12-01，`feat/startup-p2`） | 修掉 P1 签名闸门隐性失效（`source_signature` 误命中调用参数字面量 → 块体改代码签名不变，迁移永不重跑；实测 6e891e52… 不变 vs 修后 428343e5…）；删除与 `ensure_model_columns` 重复的斩题字段迁移块（删列自愈实测证明安全）；题型客观性 + `exam_record` 枚举改签名闸门 → 稳态启动**零写库**；用实测驳倒「合并 create_all」（31 ms）与「路由惰性导入」（破 R11）两个候选 |
 | `design/系统网络安全AI自动化保护屏障设计方案_v4.0.md` | v4.0 | 🟡 7 项决策已拍板；§5 已实施（2026-12-01） | 约 1080 行。v2.0（1382 行）的全面优化版：**§3 模型选型替换**（T1 Qwen3.5-4B 按需加载 / T2 qwen2.5-coder:7b / 云端已按 Q2 整体移除；WhiteRabbitNeo 一票否决；「不会自动攻击」靠四层结构性约束而非模型自觉）、**§4 开源集成地图**（7 件 P0：semgrep/bandit/gitleaks/OSV-Scanner/YARA/CrowdSec + nginx 加固，含 Windows 与许可实测）、**§5 启动慢根因**（实测 46.46 s → 7.66 s，双 FTS 全量重建 63 153 ms）、**§6 Obsidian 自生长威胁知识库**、**§7 八项创新**、**§10 决策约束表** |
 | `design/AI自动化网络安全保障知识库_搭建方案_v1.md` | v1 | ✅ 已建库（2026-11-12） | v4.0 §6 的落地细化：目标库 `D:\Obsidian仓库\AI自动化网络安全保障`，12 区结构、五类卡字段 + 6 份模板 + frontmatter 契约 + 标签体系 + 双向三闭环接口 + Git 策略 + 六项健康度 + S0–S6。**已建成 74 个受控文件 / 60 篇 md**（10 资产 / 6 主体 / 12 技战术 / 13 检测规则 / 3 情报源 / 1 事件 / 1 演练），覆盖率 12/12 |
 | `design/知识库实战化与防累赘设计_v1.md` | v1 | 🟡 已落库待复核（2026-11-12） | 回答「会不会变成累赘」：**A1–A5 实战准入线（当前 0/5）**、F1–F7 七种失效模式、三条可弃性硬约束（vault 是投影非主库 / 同步失败只降级 / 启动路径零 vault 读取）、周 15 min + 月 10 min 人工预算、U1–U4/C1/V1 六读数、K1–K4 熔断、D1–D3 三档下线。结论：**结构合格、实战未达标** —— 缺 sec_login_event/sec_api_event/sec_audit 三张表，13 条规则 0 条 enforced |
@@ -1358,10 +1359,14 @@ apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，�
 
 | superpowers/specs/敏感词清单_设备实测_2026-11-30.md | 2026-11-30 | 实测 | 本机 cg_term 271 / cg_variant 47 / cg_policy 11 全量导出 |
 
-### 2026-12-01 启动性能（P0+P1）
+### 2026-12-01 启动性能（P0 / P1 / P2）
 
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
+| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ P0+P1 已合并 main（`90ba664e`） | 基线 46.46 s → **稳态 4.95 s**（ready 1 631 ms）、首次 7.15 s；根因两条（双 FTS 全量重建 63 153 ms / 启动即迁移）；P1 落地 schema_version 签名闸门 + legacy_migrations 迁出 597 行 + 双 FTS 增量 + `/readyz` + CLI + 测量与预算门禁；二次复验修掉 FTS 漂移自检 1.1 s（改数 `_docsize` 影子表，ensure_news_schema 2 095→879 ms）+ 门禁改判稳态（`--warm-runs 2`）；含回滚与 P2 残余 |
+| `design/启动性能优化_P2实施报告_v1.md` | v1 | 🟡 已实施，待批准提交（`feat/startup-p2`） | 修 P1 签名闸门隐性失效；删重复斩题字段迁移块；两处一次性数据修复改闸门 → 稳态启动零写库；实测驳倒 create_all 合并（31 ms）与路由惰性导入（破 R11）；门禁 PASS（ready 1 724 ms、`/health` 5.44 s、`gate_all --quick` 4/4） |
+| `backend/scripts/gates/gate_startup_budget.py` | v1 | ✅ 可用（独立运行） | 启动预算门禁：默认 `--budget-ready-ms 4000`、`--warm-runs 2`（只判稳态），超预算退出码 3；不进 `gate_all --quick`（需起后端 30–60 s + 库副本） |
+
 ### 2026-12-01 安全防护方案与知识库文档落分支
 
 | 文档 | 版本 | 状态 | 说明 |
@@ -1369,6 +1374,3 @@ apidocr_worker.py（--page-threads/OCR_PAGE_THREADS，默认 min(8, cpu//3)，�
 | `design/系统网络安全AI自动化保护屏障设计方案_v4.0.md` | v4.0 | 🟡 方案已拍板，§5 已实施 | v2.0 全面优化版；含模型替换、7 件 P0 开源工具、启动慢实测、Obsidian 知识库、八项创新、决策约束表 |
 | `design/AI自动化网络安全保障知识库_搭建方案_v1.md` | v1 | ✅ 已建库 | 12 区 / 60 篇 md / 74 受控文件，独立 Git；覆盖率 12/12 |
 | `design/知识库实战化与防累赘设计_v1.md` | v1 | 🟡 待复核 | A1–A5 准入线（0/5）、F1–F7 失效模式、三条硬约束、熔断与三档下线 |
-| `backend/scripts/gates/gate_startup_budget.py` | v1 | ✅ 可用（独立运行） | 启动预算门禁：默认 `--budget-ready-ms 4000`，超预算退出码 3；不进 `gate_all --quick`（需起后端 30–60 s） |
-
-| `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已实施（4aba8cd5，待合并 main） | 基线 46.46 s → **稳态 4.95 s**（ready 1 631 ms）、首次 7.15 s；根因两条（双 FTS 全量重建 63 153 ms / 启动即迁移）；P1 落地 schema_version 签名闸门 + legacy_migrations 迁出 597 行 + 双 FTS 增量 + `/readyz` + CLI + 测量与预算门禁；二次复验修掉 FTS 漂移自检 1.1 s（改数 `_docsize` 影子表，ensure_news_schema 2 095→879 ms）+ 门禁改判稳态（`--warm-runs 2`）；含回滚与 P2 残余 |

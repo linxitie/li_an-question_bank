@@ -276,53 +276,62 @@ async def lifespan(app: FastAPI):
         logger.warning(f"自动迁移检查失败（可忽略）: {mig_err}")
     _mark("migrations")
 
-    # wrong_question_personal 表斩题字段迁移
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            columns = [row[1] for row in conn.execute(text("PRAGMA table_info(wrong_question_personal)")).fetchall()]
-            if 'is_cut' not in columns:
-                conn.execute(text("ALTER TABLE wrong_question_personal ADD COLUMN is_cut INTEGER DEFAULT 0"))
-            if 'cut_time' not in columns:
-                conn.execute(text("ALTER TABLE wrong_question_personal ADD COLUMN cut_time DATETIME"))
-            if 'auto_delete_time' not in columns:
-                conn.execute(text("ALTER TABLE wrong_question_personal ADD COLUMN auto_delete_time DATETIME"))
-            if 'correct_count' not in columns:
-                conn.execute(text("ALTER TABLE wrong_question_personal ADD COLUMN correct_count INTEGER DEFAULT 0"))
-            if 'user_answer' not in columns:
-                conn.execute(text("ALTER TABLE wrong_question_personal ADD COLUMN user_answer TEXT"))
-            conn.commit()
-        logger.info("wrong_question_personal 斩题字段迁移完成")
-    except Exception as e:
-        logger.warning(f"wrong_question_personal 迁移: {e}")
+    # 2026-12-01 P2：原「wrong_question_personal 斩题字段迁移」已删除。
+    # 这 5 个列（is_cut / cut_time / auto_delete_time / correct_count / user_answer）
+    # 都在 models.WrongQuestionPersonal 里声明（models.py:620-632），因此上面第 159 行的
+    # ensure_model_columns(engine) 已经会为存量库补齐 —— 保留本块只是每次启动重做一次
+    # PRAGMA 探测 + 5 次 ALTER 尝试，属重复实现。删除前已用「删列后重启自愈」实测验证。
 
-    # 题型客观性修复：保留 question_type 独立题型（判断题/填空题/情境题不再被归一化合并）
+    # 题型客观性修复：保留 question_type 独立题型（判断题/填空题/情境题不再被归一化合并）。
+    # 2026-12-01 P2：这是一次性数据修复（4 条 UPDATE），改为源码签名闸门 —— 代码不变就跳过，
+    # 不再每次启动都写库。实测本段仅 2.6 ms，改闸门不是为了省时间，而是让「启动期零写库」成立。
+    # <migration:question-type-objective:begin>
     try:
-        with engine.connect() as conn:
-            # === question_detail_category 表（仅归一化该表，不影响主题型表） ===
-            # 注意：'选择题'是歧义值（可能为单选也可能为多选），不可在此批量折叠为'单选题'，
-            # 否则会把多选的选择题误判为单选；统一交由 repair_question_types.py 按关键词工程重检测。
-            conn.execute(text("UPDATE question_detail_category SET question_type_detail='多选题' WHERE question_type_detail='不定项'"))
-            conn.execute(text("UPDATE question_detail_category SET question_type_detail='论述题' WHERE question_type_detail IN ('填空题', '简答题', '案例分析题', '无')"))
-            # 修复 is_objective 字段（客观题/主观题分类，含新增题型）
-            conn.execute(text("UPDATE question_type SET is_objective=1 WHERE type_name IN ('单选题', '多选题', '判断题', '填空题')"))
-            conn.execute(text("UPDATE question_type SET is_objective=0 WHERE type_name IN ('论述题', '写作题', '情境题')"))
-            conn.commit()
-        logger.info("题型客观性字段修复完成（保留独立题型：判断/填空/情境）")
+        from sqlalchemy import text  # 本段已迁出旧块，text 需就地导入
+        from .core.schema_version import mark_applied, should_run, source_signature
+
+        _qt_sig = source_signature(
+            __file__, "<migration:question-type-objective:begin>", "<migration:question-type-objective:end>"
+        )
+        if should_run(engine, "question_type_objective", _qt_sig):
+            with engine.connect() as conn:
+                # === question_detail_category 表（仅归一化该表，不影响主题型表） ===
+                # 注意：'选择题'是歧义值（可能为单选也可能为多选），不可在此批量折叠为'单选题'，
+                # 否则会把多选的选择题误判为单选；统一交由 repair_question_types.py 按关键词工程重检测。
+                conn.execute(text("UPDATE question_detail_category SET question_type_detail='多选题' WHERE question_type_detail='不定项'"))
+                conn.execute(text("UPDATE question_detail_category SET question_type_detail='论述题' WHERE question_type_detail IN ('填空题', '简答题', '案例分析题', '无')"))
+                # 修复 is_objective 字段（客观题/主观题分类，含新增题型）
+                conn.execute(text("UPDATE question_type SET is_objective=1 WHERE type_name IN ('单选题', '多选题', '判断题', '填空题')"))
+                conn.execute(text("UPDATE question_type SET is_objective=0 WHERE type_name IN ('论述题', '写作题', '情境题')"))
+                conn.commit()
+            mark_applied(engine, "question_type_objective", _qt_sig)
+            logger.info("题型客观性字段修复完成（保留独立题型：判断/填空/情境）")
     except Exception as e:
         logger.warning(f"题型客观性字段修复: {e}")
+    # <migration:question-type-objective:end>
 
     # exam_record 表 exam_type 枚举值迁移：SIMULATION→SELF_TEST, PRACTICE→MOCK_EXAM
     # 修复模型定义枚举(Enum("SELF_TEST","MOCK_EXAM"))与历史数据(SIMULATION/PRACTICE)不一致问题
+    # 2026-12-01 P2：同样改源码签名闸门（一次性数据修复，实测 0.3 ms，价值是不再每次启动写库）。
+    # <migration:exam-record-enum:begin>
     try:
-        with engine.connect() as conn:
-            # SQLite 的 Enum 实际存储为 TEXT，可直接 UPDATE
-            conn.execute(text("UPDATE exam_record SET exam_type='SELF_TEST' WHERE exam_type='SIMULATION'"))
-            conn.execute(text("UPDATE exam_record SET exam_type='MOCK_EXAM' WHERE exam_type='PRACTICE'"))
-            conn.commit()
-        logger.info("exam_record 枚举值迁移完成（SIMULATION→SELF_TEST, PRACTICE→MOCK_EXAM）")
+        from sqlalchemy import text as _sql_text
+        from .core.schema_version import mark_applied, should_run, source_signature
+
+        _er_sig = source_signature(
+            __file__, "<migration:exam-record-enum:begin>", "<migration:exam-record-enum:end>"
+        )
+        if should_run(engine, "exam_record_enum", _er_sig):
+            with engine.connect() as conn:
+                # SQLite 的 Enum 实际存储为 TEXT，可直接 UPDATE
+                conn.execute(_sql_text("UPDATE exam_record SET exam_type='SELF_TEST' WHERE exam_type='SIMULATION'"))
+                conn.execute(_sql_text("UPDATE exam_record SET exam_type='MOCK_EXAM' WHERE exam_type='PRACTICE'"))
+                conn.commit()
+            mark_applied(engine, "exam_record_enum", _er_sig)
+            logger.info("exam_record 枚举值迁移完成（SIMULATION→SELF_TEST, PRACTICE→MOCK_EXAM）")
     except Exception as e:
         logger.warning(f"exam_record 枚举值迁移: {e}")
+    # <migration:exam-record-enum:end>
 
     # 申论金句种子数据初始化
     try:

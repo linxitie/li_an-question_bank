@@ -16,6 +16,7 @@ import hashlib
 import inspect
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -61,14 +62,46 @@ def callable_signature(fn: Callable) -> str:
         return _digest(fallback)
 
 
+_MARKER_LINE_CACHE: dict[str, "re.Pattern[str]"] = {}
+
+
+def _marker_line_pattern(marker: str) -> "re.Pattern[str]":
+    """匹配「独立成行的注释标记」：整行除缩进外只有 # 与标记本身。
+
+    为什么不能直接 raw.find(marker)（2026-12-01 P2 实测的坑）：
+        调用点本身是
+            _sig = source_signature(__file__, "<migration:x:begin>", "<migration:x:end>")
+        标记字符串在调用参数里先出现一次，raw.find 命中的就是这处字面量，
+        于是签名退化成两处参数之间的常量 —— 无论块内代码怎么改，签名都不变，
+        闸门永久跳过。实测：块体改动 1 个字符，旧实现签名 6e891e52… 保持不变；
+        改为只认「整行注释」形态后，同一改动签名由 f294f319… 变为 428343e5…。
+    """
+    pattern = _MARKER_LINE_CACHE.get(marker)
+    if pattern is None:
+        pattern = re.compile(r"^[ \t]*#\s*" + re.escape(marker) + r"\s*$", re.MULTILINE)
+        _MARKER_LINE_CACHE[marker] = pattern
+    return pattern
+
+
 def source_signature(path: str | Path, begin_marker: str, end_marker: str) -> str:
-    """按文件内的「标记段」算签名，供无法抽成函数的 inline 迁移块使用。"""
+    """按文件内的「标记段」算签名，供无法抽成函数的 inline 迁移块使用。
+
+    标记必须是独立成行的注释（如 "# <migration:xxx:begin>"），
+    以避开调用点参数里同名字面量的误命中（见 _marker_line_pattern）。
+    """
     raw = Path(path).read_text(encoding="utf-8")
-    begin = raw.find(begin_marker)
-    end = raw.find(end_marker)
-    if begin < 0 or end <= begin:
-        raise ValueError(f"迁移标记段未找到: {begin_marker}")
-    return _digest(raw[begin:end])
+    begin_match = _marker_line_pattern(begin_marker).search(raw)
+    end_match = _marker_line_pattern(end_marker).search(
+        raw, begin_match.end() if begin_match else 0
+    )
+    if begin_match is None or end_match is None:
+        # 兼容旧写法：非注释形态的标记（仅当注释形态找不到时才回退）
+        begin = raw.find(begin_marker)
+        end = raw.find(end_marker)
+        if begin < 0 or end <= begin:
+            raise ValueError(f"迁移标记段未找到: {begin_marker}")
+        return _digest(raw[begin:end])
+    return _digest(raw[begin_match.start():end_match.end()])
 
 
 def file_signature(path: str | Path) -> str:
