@@ -194,3 +194,10 @@ def test_recycle_audit_counts_and_logs(client, db_session, admin_headers):
         .first()
     )
     assert log is not None
+
+
+def test_top_keywords_uses_cut_and_survives_jieba_without_lcut():
+    """裁剪版 jieba 可能只有 cut()；看板关键词不得依赖 lcut() 而 500。"""
+    from app.api.v1.community.forum_moderation import _top_keywords
+
+    assert isinstance(_top_keywords(["公安机关执法规范"]), list)

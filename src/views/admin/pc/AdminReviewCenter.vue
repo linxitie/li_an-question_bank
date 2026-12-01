@@ -322,6 +322,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
+  ElAlert,
   ElBreadcrumb,
   ElBreadcrumbItem,
   ElButton,
