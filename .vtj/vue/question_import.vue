@@ -414,7 +414,7 @@
 import { defineComponent, reactive } from 'vue';
 import { XIcon } from '@vtj/ui';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { UploadFilled, ArrowLeft, Upload, PictureFilled, List } from '@vtj/icons';
+import { UploadFilled, ArrowLeft, Upload, PictureFilled, List, Check } from '@vtj/icons';
 import { useProvider } from '@vtj/renderer';
 import ManualMatchDialog from './manual_match_dialog.vue';
 import QuestionPreviewList from './question_preview_list.vue';
@@ -504,7 +504,7 @@ import { renderQuestionContent } from '@/utils/questionRender';
       return {
         state, props, provider,
         PDF_OCR_TIMEOUT_MS,
-        UploadFilled, ArrowLeft, Upload, PictureFilled, List,
+        UploadFilled, ArrowLeft, Upload, PictureFilled, List, Check,
         // P0-3：模板中的 v-html 渲染入口（统一走 @/utils/questionRender）
         renderQuestionContent,
         cardTabs: [
@@ -577,6 +577,9 @@ import { renderQuestionContent } from '@/utils/questionRender';
         if (!keys.length) return '';
         return keys.map(function (k) { return seen[k]; }).join('；');
       },
+
+    },
+    methods: {
       // B2（v11）：前端门禁。/parse 已返回 gates，但 /batch-parsed、OCR、
       // 手工编辑都会绕过它，因此提交前用同一套硬规则再算一次。
       gateBlocksFor(list) {
@@ -615,9 +618,7 @@ import { renderQuestionContent } from '@/utils/questionRender';
           if (msgs.length) out.push({ n: q.question_number || (i + 1), msgs: msgs });
         });
         return out;
-      }
-    },
-    methods: {
+      },
       goHome() {
         const auth = window.__VTJ_AUTH__;
         const role = auth ? auth.getUserRole() : null;

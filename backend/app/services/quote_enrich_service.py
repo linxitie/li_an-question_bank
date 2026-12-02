@@ -91,3 +91,60 @@ def enrich_quote(
 ) -> dict[str, Any]:
     raw = (client or _call_llm)(build_prompt(sentence, book_name))
     return normalize_enrichment(_extract_json(raw))
+
+
+# ------------------------------
+# 审核中心现算考点（现代金句专用，不生成古文翻译/释义）
+# ------------------------------
+
+_EXAM_POINTS_SYSTEM = (
+    "你是警校公考培训专家。只输出严格 JSON，不输出 Markdown 代码块或任何解释文字。"
+    "exam_points 最多 3 个，每个为简短考点标签（4-8 字），"
+    "必须紧扣金句内容与公安联考申论常见主题，如‘基层治理’‘法治建设’‘忠诚担当’"
+    "‘网络生态治理’‘作风建设’‘为民服务’。"
+)
+
+
+def build_exam_points_prompt(sentence: str, category: str = "", source: str = "") -> str:
+    return (
+        "请为以下金句标注申论考点。\n"
+        f"金句：{sentence}\n"
+        f"分类：{category or '未分类'}\n"
+        f"来源：{source or '未知'}\n"
+        "请返回严格的 JSON 格式：\n"
+        '{"exam_points": ["考点1", "考点2", "考点3"]}\n'
+        "最多 3 个考点，不要输出其他字段或解释。"
+    )
+
+
+def _call_exam_points_llm(prompt: str) -> str:
+    async def run() -> str:
+        return await llm_client._post(
+            [
+                {"role": "system", "content": _EXAM_POINTS_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,
+            prompt_name="quote_exam_points",
+        )
+
+    return asyncio.run(run())
+
+
+def enrich_exam_points(
+    sentence: str,
+    category: str = "",
+    source: str = "",
+    *,
+    client: Callable[[str], str] | None = None,
+) -> list[str]:
+    """仅为金句生成申论考点，不生成古文翻译/释义。"""
+    if not sentence or not sentence.strip():
+        raise ValueError("empty sentence")
+    raw = (client or _call_exam_points_llm)(
+        build_exam_points_prompt(sentence, category, source)
+    )
+    points = _as_points(_extract_json(raw).get("exam_points"))
+    if not points:
+        raise ValueError("LLM enrichment missing exam_points")
+    return points

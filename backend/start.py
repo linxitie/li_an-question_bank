@@ -14,7 +14,21 @@ MAX_CONSECUTIVE_RESTARTS = 20   # 连续崩溃上限（防死循环）
 RESTART_DELAY = 3               # 重启间隔秒数
 
 
+def _configure_stdio():
+    """Windows GBK 控制台遇到 emoji/中文异常日志会抛 UnicodeEncodeError，导致看门狗自身退出。
+
+    统一把标准输出/错误切到 UTF-8 并允许替换字符；日志文案同时避免使用 emoji
+    作为状态前缀，保证在旧控制台、重定向和 CI 中都不会因编码中断。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    _configure_stdio()
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     cmd = [
         sys.executable, '-m', 'uvicorn', 'app.main:app',
@@ -28,10 +42,10 @@ def main():
             print("[watchdog] 后端正常退出", flush=True)
             break
         consecutive += 1
-        print(f"[watchdog] ⚠️ 后端异常退出 code={proc.returncode}，"
+        print(f"[watchdog] [WARN] 后端异常退出 code={proc.returncode}，"
               f"{RESTART_DELAY}秒后自动重启（连续第{consecutive}次）", flush=True)
         if consecutive >= MAX_CONSECUTIVE_RESTARTS:
-            print(f"[watchdog] ❌ 连续崩溃 {consecutive} 次，放弃重启。"
+            print(f"[watchdog] [ERROR] 连续崩溃 {consecutive} 次，放弃重启。"
                   "请查看 logs/app.log 排查根因后手动启动。", flush=True)
             sys.exit(1)
         time.sleep(RESTART_DELAY)

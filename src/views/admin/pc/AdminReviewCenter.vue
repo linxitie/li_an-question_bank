@@ -180,18 +180,16 @@
                   </el-tag>
                 </div>
                 <div v-if="item.type === 'quote'" class="quote-review-card">
-                  <div class="quote-review-row">
-                    <span class="quote-review-label">原句</span>
-                    <p class="quote-review-text">{{ item.content || '暂无原句' }}</p>
-                  </div>
-                  <div class="quote-review-row">
-                    <span class="quote-review-label">翻译</span>
-                    <p class="quote-review-text">{{ item.translation || '暂无翻译' }}</p>
-                  </div>
-                  <div class="quote-review-row">
-                    <span class="quote-review-label">释义</span>
-                    <p class="quote-review-text">{{ item.explanation || '暂无释义' }}</p>
-                  </div>
+                  <template v-if="hasClassicalEnrichment(item)">
+                    <div v-if="item.translation?.trim()" class="quote-review-row">
+                      <span class="quote-review-label">翻译</span>
+                      <p class="quote-review-text">{{ item.translation }}</p>
+                    </div>
+                    <div v-if="item.explanation?.trim()" class="quote-review-row">
+                      <span class="quote-review-label">释义</span>
+                      <p class="quote-review-text">{{ item.explanation }}</p>
+                    </div>
+                  </template>
                   <div class="quote-review-row quote-review-row--tags">
                     <span class="quote-review-label">申论考点</span>
                     <div class="quote-review-points">
@@ -204,6 +202,13 @@
                         {{ point }}
                       </el-tag>
                       <span v-if="!item.exam_points?.length" class="muted">暂无考点</span>
+                      <el-button
+                        size="small"
+                        link
+                        type="primary"
+                        :loading="generatingPointsKeys.includes(itemKey(item))"
+                        @click.stop="generatePoints(item)"
+                      >{{ item.exam_points?.length ? '重新识别' : '识别考点' }}</el-button>
                     </div>
                   </div>
                 </div>
@@ -274,24 +279,29 @@
           <p class="detail-summary job-content">{{ detailItem.content || '暂无公告正文' }}</p>
         </template>
         <template v-else-if="detailItem.type === 'quote'">
-          <div class="detail-quote-block">
-            <span class="detail-quote-label">原句</span>
-            <p>{{ detailItem.content || '暂无原句' }}</p>
-          </div>
-          <div class="detail-quote-block">
-            <span class="detail-quote-label">翻译</span>
-            <p>{{ detailItem.translation || '暂无翻译' }}</p>
-          </div>
-          <div class="detail-quote-block">
-            <span class="detail-quote-label">释义</span>
-            <p>{{ detailItem.explanation || '暂无释义' }}</p>
-          </div>
+          <template v-if="hasClassicalEnrichment(detailItem)">
+            <div v-if="detailItem?.translation?.trim()" class="detail-quote-block">
+              <span class="detail-quote-label">翻译</span>
+              <p>{{ detailItem.translation }}</p>
+            </div>
+            <div v-if="detailItem?.explanation?.trim()" class="detail-quote-block">
+              <span class="detail-quote-label">释义</span>
+              <p>{{ detailItem.explanation }}</p>
+            </div>
+          </template>
           <h3 class="detail-heading">申论考点</h3>
           <div class="detail-tags">
             <el-tag v-for="point in detailItem.exam_points" :key="point" type="success" effect="plain">
               {{ point }}
             </el-tag>
             <span v-if="!detailItem.exam_points?.length" class="muted">暂无考点</span>
+            <el-button
+              size="small"
+              link
+              type="primary"
+              :loading="!!detailItem && generatingPointsKeys.includes(itemKey(detailItem))"
+              @click.stop="generatePoints(detailItem)"
+            >{{ detailItem.exam_points?.length ? '重新识别' : '识别考点' }}</el-button>
           </div>
         </template>
         <template v-else>
@@ -322,6 +332,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
+  ElAlert,
   ElBreadcrumb,
   ElBreadcrumbItem,
   ElButton,
@@ -396,6 +407,7 @@ const showManualUploadHint = ref(true);
 const minScore = ref(0);
 const selected = ref<string[]>([]);
 const reviewingKeys = ref<string[]>([]);
+const generatingPointsKeys = ref<string[]>([]);
 const activeKey = ref('');
 const activeType = ref<ReviewType>('quote');
 const detailVisible = ref(false);
@@ -415,6 +427,15 @@ function itemKey(item: ReviewItem): string {
 
 function typeLabel(type: ReviewType): string {
   return { news: '新闻', quote: '金句', job: '招考' }[type];
+}
+
+/**
+ * 翻译与释义仅由古籍金句导入流程（book_importer → quote_enrich_service）产出，
+ * 因此存在加工内容即可识别为古诗/文言文/古文名著金句。
+ * 非古文金句不渲染这两项，避免卡片出现「暂无翻译 / 暂无释义」的无效信息。
+ */
+function hasClassicalEnrichment(item: ReviewItem | null): boolean {
+  return Boolean(item?.translation?.trim() || item?.explanation?.trim());
 }
 
 function scoreTagType(score: number | null): 'success' | 'warning' | 'info' {
@@ -559,6 +580,28 @@ async function handleReview(item: ReviewItem, action: 'approve' | 'reject'): Pro
     return false;
   } finally {
     reviewingKeys.value = reviewingKeys.value.filter(value => value !== key);
+  }
+}
+
+async function generatePoints(item: ReviewItem): Promise<void> {
+  const key = itemKey(item);
+  if (generatingPointsKeys.value.includes(key)) return;
+  generatingPointsKeys.value = [...generatingPointsKeys.value, key];
+  try {
+    const data = await api<{ exam_points: string[] }>(
+      `/api/v1/admin/review/quotes/${item.id}/exam-points`,
+      { method: 'POST' }
+    );
+    const points = data.exam_points || [];
+    item.exam_points = points;
+    if (detailItem.value && itemKey(detailItem.value) === key) {
+      detailItem.value.exam_points = points;
+    }
+    ElMessage.success(points.length ? '考点已生成' : '未识别到考点');
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '考点识别失败');
+  } finally {
+    generatingPointsKeys.value = generatingPointsKeys.value.filter(value => value !== key);
   }
 }
 

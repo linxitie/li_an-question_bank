@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ....core.database import get_db
 from ....core.security import get_current_user
+from ....services.quote_enrich_service import enrich_exam_points
 from ....models.models import (
     ContentSource,
     EssayQuote,
@@ -286,4 +287,31 @@ def review_items(
         ]
     items.sort(key=lambda item: item["created_at"], reverse=True)
     return {"total": len(items), "items": items[:limit]}
+
+
+@router_v1.post("/quotes/{quote_id}/exam-points", summary="审核中心现算金句申论考点")
+def generate_quote_exam_points(
+    quote_id: int,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """管理员在审核中心点按钮现算考点；现代金句与古籍金句均可使用。"""
+    _require_admin(current_user)
+    quote = db.query(EssayQuote).filter(EssayQuote.quote_id == quote_id).first()
+    if not quote:
+        raise HTTPException(status_code=404, detail="金句不存在")
+    try:
+        points = enrich_exam_points(
+            quote.content or "",
+            quote.category or "",
+            quote.source or "",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"考点生成失败：{exc}")
+    except Exception:
+        # 不回显 LLM 响应原文，避免把生成内容/敏感输入写进日志或响应。
+        raise HTTPException(status_code=502, detail="考点生成失败，请稍后重试")
+    quote.exam_points = json.dumps(points, ensure_ascii=False)
+    db.commit()
+    return {"exam_points": points}
 

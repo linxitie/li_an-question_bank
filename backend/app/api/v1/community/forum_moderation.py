@@ -6,6 +6,7 @@
 """
 from datetime import datetime, timedelta
 from collections import Counter
+import logging
 from typing import Any, Dict, List, Optional
 import re
 
@@ -29,6 +30,8 @@ from .forum import _serialize_comment, _serialize_post, _user_brief
 
 teacher_router = APIRouter(prefix="/api/teacher/forum", tags=["教师端-论坛"])
 admin_router = APIRouter(prefix="/api/admin/forum", tags=["管理员端-论坛"])
+
+logger = logging.getLogger(__name__)
 
 
 class ReasonPayload(BaseModel):
@@ -1055,14 +1058,27 @@ _CHINESE_WORD = re.compile(r"^[\u4e00-\u9fa5]{2,}$")
 
 
 def _top_keywords(texts: List[str], limit: int = 22) -> List[Dict[str, Any]]:
-    """jieba 分词取高频中文词。jieba 首次加载会读词典（约数百毫秒），故按需导入。"""
-    import jieba  # 延迟导入：只有看板接口需要
+    """jieba 分词取高频中文词。jieba 首次加载会读词典（约数百毫秒），故按需导入。
+
+    注意：仅使用 jieba.cut()。部分发行版/裁剪版没有 lcut()，看板不应因此 500。
+    jieba 不可用时降级为空关键词，而不是让整个接口失败。
+    """
+    try:
+        import jieba  # 延迟导入：只有看板接口需要
+    except Exception:
+        logger.warning("jieba 不可用，论坛关键词统计降级为空", exc_info=True)
+        return []
+
+    tokenize = getattr(jieba, "cut", None) or getattr(jieba, "lcut", None)
+    if tokenize is None:
+        logger.warning("jieba 缺少 cut/lcut，论坛关键词统计降级为空")
+        return []
 
     counter: Counter = Counter()
     for text in texts:
         if not text:
             continue
-        for word in jieba.lcut(text):
+        for word in tokenize(text):
             word = word.strip()
             if len(word) < 2 or word in _KEYWORD_STOPWORDS:
                 continue

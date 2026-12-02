@@ -569,6 +569,124 @@ def init_scheduler():
         replace_existing=True,
     )
 
+    # P3 安全事件：规则影子运行（每 10 分钟）
+    # 只读事件表 → 写 sec_alert，不做任何拦截。规则进入 shadow 阶段后，
+    # fp_rate 就来自这里的命中数；没有这段，"规则生效"永远只是文档上的话。
+    def _sec_rules_shadow():
+        from ..core.database import engine
+        from ..core import sec_events
+        from .security_rules import evaluate, persist
+
+        try:
+            # 先把内存队列里尚未落库的事件刷出去：采集是 2 s 批量写，
+            # 不刷就会漏掉扫描前最后 2 s 的攻击，短窗口规则（5 分钟）尤其敏感。
+            sec_events.flush(timeout_s=5.0)
+            # P4：追加运行时三项扫描器（资源/出站熵/提示注入），实测 <1 s，
+            # 所以跟着 10 分钟节拍跑；文件级五项另有每日 03:45 的全量任务。
+            result = evaluate(engine, days=1, scan="light")
+            n = persist(engine, result)
+            if n:
+                logger.info("安全规则影子运行: %d 条告警（评估 %d 规则）",
+                            n, result.get("rules_executable", 0))
+            if result.get("errors"):
+                logger.warning("安全规则执行报错: %s", result["errors"])
+        except Exception as exc:  # noqa: BLE001 - 影子运行失败不影响业务
+            logger.warning("安全规则影子运行失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_rules_shadow,
+        trigger=CronTrigger(minute="*/10", timezone=CST),
+        id="sec_rules_shadow",
+        name="安全检测规则影子运行（每 10 分钟）",
+        replace_existing=True,
+    )
+
+    # P4 安全扫描器：文件级五项（上传可执行/硬编码密钥/依赖/完整性/静态缺陷）
+    # 每日 03:45 全量跑一次。放凌晨是因为完整性巡检要遍历 app/data/static/src/.vtj，
+    # 实测 7~8 秒（有文件数上限保护），不适合放进 10 分钟节拍。
+    def _sec_scan_full():
+        from ..core.database import engine
+        from .security_rules import evaluate, persist
+
+        try:
+            result = evaluate(engine, days=1, scan="all")
+            n = persist(engine, result)
+            logger.info("安全扫描器全量运行: %d 条告警（%d 项扫描器）",
+                        n, len(result.get("scan", {}).get("scanners_ran") or []))
+            if result.get("errors"):
+                logger.warning("安全扫描器报错: %s", result["errors"])
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("安全扫描器全量运行失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_scan_full,
+        trigger=CronTrigger(hour=3, minute=45, timezone=CST),
+        id="sec_scan_full",
+        name="安全扫描器全量巡检（每日 03:45）",
+        replace_existing=True,
+    )
+
+    # P3 安全事件：历史数据分档清理（每日 03:15）
+    # 接口 14 天 / 登录 180 天 / 审计 365 天。不做这件事，事件表会无限增长，
+    # 半年后又会变成一个新的"启动/查询变慢"来源。
+    def _sec_events_retention():
+        from ..core.database import engine
+        from .security_rules import retention
+
+        try:
+            deleted = retention(engine)
+            if any(deleted.values()):
+                logger.info("安全事件分档清理: %s", deleted)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("安全事件分档清理失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_events_retention,
+        trigger=CronTrigger(hour=3, minute=15, timezone=CST),
+        id="sec_events_retention",
+        name="安全事件分档清理（接口14天/登录180天/审计365天）",
+        replace_existing=True,
+    )
+
+    # P5 阻断执行器节拍（每 60 秒）：过期清理 + 告警→动作。
+    # off 模式（默认）下两件事都是空转，开销可以忽略；开启后这也是
+    # "跨进程看到 CLI/API 动作变化"的唯一通道（内存态按 DB 重载）。
+    def _sec_enforce_tick():
+        from ..core.database import engine
+        from ..core import sec_enforce
+        from .sec_policy import propose_from_alerts
+
+        try:
+            expired = sec_enforce.expire_due(engine)
+            if expired:
+                logger.info("安全动作到期: %d 条", expired)
+            # 无条件按 DB 重载内存态：这是跨进程（CLI / 另一实例）看到动作
+            # 变化的唯一通道，代价是一条 SELECT，与模式无关。
+            sec_enforce.load_active(engine, force=True)
+            when = sec_enforce.current_mode()
+            if when == "off":
+                return
+            result = propose_from_alerts(engine)
+            if result.get("applied") or result.get("pending") or result.get("observed"):
+                logger.info("安全阻断策略: %s", {k: result[k] for k in
+                            ("mode", "applied", "pending", "observed", "skipped")})
+            if result.get("paused"):
+                logger.warning("安全阻断策略已熔断，转人工处理")
+            if result.get("errors"):
+                logger.warning("安全阻断策略报错: %s", result["errors"])
+        except Exception as exc:  # noqa: BLE001 - 安全动作失败不影响业务
+            logger.warning("安全阻断节拍失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_enforce_tick,
+        trigger=IntervalTrigger(seconds=60),
+        id="sec_enforce_tick",
+        name="安全阻断执行器节拍（60秒）",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 模块4 v2：每日 20:00 站内提醒——今日任务未完成的用户
     def _remind_unfinished_tasks():
         from datetime import datetime as _dt

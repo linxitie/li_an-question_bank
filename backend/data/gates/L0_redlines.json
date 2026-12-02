@@ -2,7 +2,7 @@
   "extract_question_blocks_sha256": "4eb785d7df83dddec6d6c2850440fbfaa5daee4c18a9423c5a1e97f844d5fef2",
   "dispatch_block_sha256": "4996218068fceee2429fb61f31b5e30b62f7f5cd3a9c321a364bb1a5d100ac96",
   "question_import_json_sha256": "a51b08eb9ce88c153b2a857efad1abbfbb975adba80bfc551c97191fbf80a9b7",
-  "question_import_vue_template_sha256": "a9443541f1e5e0a11192d9a66900cd50f4e9b0705124dcd3cba1ba070509dd33",
+  "question_import_vue_template_sha256": "606f9d6f1242e92d0cd8c97a3b897b325b985463ef7c6bb64f1e6fc7a7b8cffd",
   "useprovider_version": "1790329880372",
   "dispatch_block_length": 545,
   "extract_question_blocks_length": 7533
