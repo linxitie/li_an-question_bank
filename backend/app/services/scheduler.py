@@ -581,7 +581,9 @@ def init_scheduler():
             # 先把内存队列里尚未落库的事件刷出去：采集是 2 s 批量写，
             # 不刷就会漏掉扫描前最后 2 s 的攻击，短窗口规则（5 分钟）尤其敏感。
             sec_events.flush(timeout_s=5.0)
-            result = evaluate(engine, days=1)
+            # P4：追加运行时三项扫描器（资源/出站熵/提示注入），实测 <1 s，
+            # 所以跟着 10 分钟节拍跑；文件级五项另有每日 03:45 的全量任务。
+            result = evaluate(engine, days=1, scan="light")
             n = persist(engine, result)
             if n:
                 logger.info("安全规则影子运行: %d 条告警（评估 %d 规则）",
@@ -596,6 +598,31 @@ def init_scheduler():
         trigger=CronTrigger(minute="*/10", timezone=CST),
         id="sec_rules_shadow",
         name="安全检测规则影子运行（每 10 分钟）",
+        replace_existing=True,
+    )
+
+    # P4 安全扫描器：文件级五项（上传可执行/硬编码密钥/依赖/完整性/静态缺陷）
+    # 每日 03:45 全量跑一次。放凌晨是因为完整性巡检要遍历 app/data/static/src/.vtj，
+    # 实测 7~8 秒（有文件数上限保护），不适合放进 10 分钟节拍。
+    def _sec_scan_full():
+        from ..core.database import engine
+        from .security_rules import evaluate, persist
+
+        try:
+            result = evaluate(engine, days=1, scan="all")
+            n = persist(engine, result)
+            logger.info("安全扫描器全量运行: %d 条告警（%d 项扫描器）",
+                        n, len(result.get("scan", {}).get("scanners_ran") or []))
+            if result.get("errors"):
+                logger.warning("安全扫描器报错: %s", result["errors"])
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("安全扫描器全量运行失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_scan_full,
+        trigger=CronTrigger(hour=3, minute=45, timezone=CST),
+        id="sec_scan_full",
+        name="安全扫描器全量巡检（每日 03:45）",
         replace_existing=True,
     )
 

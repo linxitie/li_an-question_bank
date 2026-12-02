@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware as FastAPICORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 
 from .core.config import settings
 from .core.config import ENV_SOURCE as _ENV_SOURCE, llm_configured as _llm_configured
@@ -34,6 +35,7 @@ from .api.v1.content import news, recruitment, calendar, kg
 from .api.v1.content import recruitment_radar
 from .api.v1.content import kg_growth_api
 from .api.v1.platform import admin as admin_api
+from .api.v1.platform import security as security_api
 from .api.v1.platform import teacher as teacher_api
 from .api.v1.platform import admin_approval
 from .api.v1.platform import admin_quotes
@@ -147,7 +149,20 @@ async def lifespan(app: FastAPI):
     # 自动创建数据库表
     from .core.database import engine, Base, SessionLocal
     from .models import models  # 确保所有模型被导入
-    Base.metadata.create_all(bind=engine)
+    # 跨进程 DDL 锁：两实例并发冷启动时，create_all 的 checkfirst 会 TOCTOU
+    # 撞出 table already exists 并整进程退出（2026-12-01 实测）。锁只覆盖建表+迁移。
+    from .core import ddl_lock
+    _ddl_locked = ddl_lock.acquire(
+        settings.SQLITE_PATH,
+        timeout_s=float(os.environ.get('DDL_LOCK_TIMEOUT_S', '180') or '180'),
+    )
+    try:
+        Base.metadata.create_all(bind=engine)
+    except OperationalError as _ddl_err:
+        # 仍撞车（外部进程未走本锁）：等一秒再试，第二次 checkfirst 会看到已存在的表
+        logger.warning(f"create_all 首次失败，1 秒后重试: {_ddl_err}")
+        time.sleep(1.0)
+        Base.metadata.create_all(bind=engine)
     # P1：schema 版本台账（记录哪段迁移代码已在本库执行过）
     try:
         from .core.schema_version import ensure_table as _ensure_schema_version
@@ -275,6 +290,8 @@ async def lifespan(app: FastAPI):
     except Exception as mig_err:
         logger.warning(f"自动迁移检查失败（可忽略）: {mig_err}")
     _mark("migrations")
+    if _ddl_locked:
+        ddl_lock.release()
 
     # 2026-12-01 P2：原「wrong_question_personal 斩题字段迁移」已删除。
     # 这 5 个列（is_cut / cut_time / auto_delete_time / correct_count / user_answer）
@@ -641,6 +658,7 @@ app.include_router(quotes.router)
 app.include_router(materials.router)
 # 2026-11-04：徽章展示模块下线（/api/badges/* 六个端点随 badges.py 一并删除）
 app.include_router(admin_api.router, tags=["管理员端"])
+app.include_router(security_api.router, tags=["安全屏障"])
 app.include_router(admin_approval.router, tags=["管理员端-试卷审批"])
 app.include_router(admin_quotes.router, tags=["管理员端-金句"])
 app.include_router(admin_news.router, tags=["管理员端-新闻"])

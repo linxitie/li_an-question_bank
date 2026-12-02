@@ -105,6 +105,49 @@ def cmd_sec_events_stats(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sec_scan(args: argparse.Namespace) -> int:
+    """跑原生安全扫描器（离线，不依赖 semgrep/gitleaks）。--persist 才写 sec_alert。"""
+    from .services.sec_scanner import run
+
+    engine = _engine()
+    result = run(engine, mode=args.mode)
+    if args.persist:
+        from .services.security_rules import persist
+
+        result["alerts_written"] = persist(engine, result)
+    print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    return 2 if result.get("errors") else 0
+
+
+def cmd_sec_alerts(args: argparse.Namespace) -> int:
+    """列出/确认告警（终端里也能看到，不依赖前端页面）。"""
+    from sqlalchemy import text
+
+    engine = _engine()
+    if args.ack:
+        with engine.begin() as conn:
+            row = conn.execute(
+                text("UPDATE sec_alert SET status = 'acked' WHERE alert_id = :aid "
+                     "AND status != 'acked' RETURNING alert_id, status"),
+                {"aid": args.ack},
+            ).mappings().first()
+        print(json.dumps({"acked": dict(row) if row else None}, ensure_ascii=False))
+        return 0 if row else 1
+
+    sql = "SELECT alert_id, rule_id, severity, status, hit_count, first_seen, last_seen, title " \
+          "FROM sec_alert"
+    params: dict = {"lim": args.limit}
+    if args.status:
+        sql += " WHERE status = :status"
+        params["status"] = args.status
+    sql += " ORDER BY (status = 'open') DESC, last_seen DESC LIMIT :lim"
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), params).mappings().all()
+    print(json.dumps({"count": len(rows), "alerts": [dict(r) for r in rows]},
+                     ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="app.cli", description="砺安题库运维命令")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -128,6 +171,18 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("sec-events-stats", help="查看安全事件采集状态与行数").set_defaults(
         func=cmd_sec_events_stats
     )
+
+    sec_scan = sub.add_parser("sec-scan", help="原生安全扫描器（离线，8 条规则）")
+    sec_scan.add_argument("--mode", choices=["light", "all"], default="all",
+                          help="light=运行时三项；all=全量八项（默认）")
+    sec_scan.add_argument("--persist", action="store_true", help="把命中写入 sec_alert")
+    sec_scan.set_defaults(func=cmd_sec_scan)
+
+    sec_alerts = sub.add_parser("sec-alerts", help="列出/确认安全告警")
+    sec_alerts.add_argument("--status", choices=["open", "acked", "ignored"], default=None)
+    sec_alerts.add_argument("--limit", type=int, default=20)
+    sec_alerts.add_argument("--ack", type=int, default=0, help="把指定 alert_id 标为已确认")
+    sec_alerts.set_defaults(func=cmd_sec_alerts)
     return parser
 
 

@@ -168,10 +168,13 @@ REQUIRES_SCANNER: list[dict] = [
 ]
 
 
-def evaluate(engine, days: float = 1.0) -> dict:
+def evaluate(engine, days: float = 1.0, *, scan: str = "none",
+             scan_root=None) -> dict:
     """评估全部可执行规则，返回 {findings, skipped, stats}。
 
     :param days: 总回溯窗口（只用于取数据的下界，各规则自己的判定窗口更短）。
+    :param scan: "none" 只跑事件表 SQL；"light" 追加运行时三项（009/010/006）；
+                 "all" 追加全部八项原生扫描器（002/004/005/008/013 是文件级，成本较高）。
     """
     now = datetime.now()
     findings: list[dict] = []
@@ -219,14 +222,30 @@ def evaluate(engine, days: float = 1.0) -> dict:
                     "detail": detail,
                 })
 
+    scan_result = {"mode": "none", "scanners_ran": [], "findings": [], "errors": []}
+    if scan != "none":
+        # 扫描器失败只进 errors，不抛：影子运行的价值在于"每天都跑"，不是"一次跑全"。
+        from .sec_scanner import run as run_scanners
+
+        scan_result = run_scanners(engine, mode=scan, root=scan_root)
+        findings.extend(scan_result.get("findings") or [])
+        errors.extend(scan_result.get("errors") or [])
+
+    ran = set(scan_result.get("scanners_ran") or [])
+    skipped = [r for r in REQUIRES_SCANNER if r["id"] not in ran]
     return {
         "evaluated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
         "rules_total": len(RULES) + len(REQUIRES_SCANNER),
-        "rules_executable": len(RULES),
+        "rules_executable": len(RULES) + len(ran),
         "rules_requires_scanner": len(REQUIRES_SCANNER),
         "findings": findings,
         "errors": errors,
-        "skipped": REQUIRES_SCANNER,
+        "scan": {k: scan_result.get(k) for k in ("mode", "scanners_ran", "scanned_at")},
+        "skipped": skipped,
+        "limitations": [
+            "DET-2026-006 只扫库内已存文本（论坛/新闻），不检查请求体："
+            "请求体含隐私与体积成本，需要时单独做采样开关",
+        ] if ran else [],
     }
 
 

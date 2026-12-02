@@ -23,6 +23,30 @@ from sqlalchemy.engine import Engine
 logger = logging.getLogger(__name__)
 
 
+def _literal_default(column) -> str | None:
+    """把模型的标量默认值翻译成可内联进 DDL 的 SQL 字面量。
+
+    为什么需要：非空列在存量库上补列时，SQLite 要求 NOT NULL DEFAULT <非空值>；
+    模型里写的是 Python 侧默认（default="public"），这里只在「是字面量」时搬运，
+    可调用默认（如 datetime.utcnow）无法内联，仍按原策略跳过并告警。
+    """
+    default = column.default
+    if default is not None and not default.is_callable and not default.is_sequence:
+        arg = default.arg
+        if isinstance(arg, bool):
+            return "1" if arg else "0"
+        if isinstance(arg, (int, float)):
+            return str(arg)
+        if isinstance(arg, str):
+            return "'" + arg.replace("'", "''") + "'"
+    server_default = column.server_default
+    if server_default is not None:
+        arg = getattr(server_default, "arg", None)
+        text_sql = getattr(arg, "text", None)
+        if text_sql:
+            return str(text_sql)
+    return None
+
 def ensure_model_columns(engine: Engine, metadata=None) -> list[str]:
     """为已存在的表补齐模型新增的可空列，返回 table.column 列表。"""
     if metadata is None:
@@ -47,18 +71,18 @@ def ensure_model_columns(engine: Engine, metadata=None) -> list[str]:
             if column.primary_key:
                 skipped.append(f"{table.name}.{column.name} (primary key)")
                 continue
-            if not column.nullable:
-                skipped.append(f"{table.name}.{column.name} (not null)")
+            not_null = not column.nullable
+            default_literal = _literal_default(column) if not_null else None
+            if not_null and default_literal is None:
+                skipped.append(f"{table.name}.{column.name} (not null without literal default)")
                 continue
 
             ddl_type = column.type.compile(dialect=engine.dialect)
+            ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {ddl_type}'
+            if not_null:
+                ddl += f" NOT NULL DEFAULT {default_literal}"
             with engine.begin() as conn:
-                conn.execute(
-                    text(
-                        f'ALTER TABLE "{table.name}" '
-                        f'ADD COLUMN "{column.name}" {ddl_type}'
-                    )
-                )
+                conn.execute(text(ddl))
             existing_columns.add(column.name)
             added.append(f"{table.name}.{column.name}")
             logger.info("自动迁移: %s.%s 添加列", table.name, column.name)
