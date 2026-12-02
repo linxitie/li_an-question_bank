@@ -678,7 +678,7 @@
   import ImageGrid from '@/components/forum/ImageGrid.vue';
   import ImageUploader from '@/components/forum/ImageUploader.vue';
   import FileUploader from '@/components/forum/FileUploader.vue';
-  import PostComposer from '@/components/forum/PostComposer.vue';
+  import PostComposer from '@/components/forum/PostComposerV2.vue';
   import { fetchMyForumDraft, saveMyForumDraft } from '@/modules/community/api';
   import { loadMyClasses } from '@/modules/community/classScope';
   import AttachmentList from '@/components/forum/AttachmentList.vue';
@@ -804,7 +804,15 @@ import InlineCommentEditor from '@/components/forum/InlineCommentEditor.vue';
           .replace(/\[\[sticker:[^\]]+\]\]/g, ' ')
           .replace(/\s+/g, ' ')
           .trim();
-        if (!text) return '（无正文）';
+        if (!text) {
+          const atts = Array.isArray(post?.attachments) ? post.attachments : [];
+          const names = atts.map((a: any) => String(a?.name || a?.url || '').toLowerCase()).join(' ');
+          const hasVideo = /\.(mp4|webm|mov)(\?|$)/.test(names);
+          const hasImage = /\.(png|jpe?g|gif|webp)(\?|$)/.test(names) || atts.some((a: any) => /image\//.test(String(a?.type || '')));
+          const hasFile = atts.length > 0 && !hasVideo && !hasImage;
+          const kinds = [hasImage ? '图片' : '', hasVideo ? '视频' : '', hasFile ? '文件' : ''].filter(Boolean);
+          return kinds.length ? `[${kinds.join(' / ')}] 点击查看内容` : '';
+        }
         return text.length > 120 ? `${text.slice(0, 120)}…` : text;
       };
       return {
@@ -3221,10 +3229,37 @@ import InlineCommentEditor from '@/components/forum/InlineCommentEditor.vue';
     max-height: 50vh;
     overflow-y: auto;
   }
+  /* 2026-12-02：我的帖子弹窗不再沿用详情卡固定 888px，避免下方大片空白 */
+  .post-detail-card:has(.my-posts-toolbar) {
+    height: auto;
+    min-height: 520px;
+    max-height: 90vh;
+    padding-bottom: 20px;
+  }
+  .post-detail-card:has(.my-posts-toolbar) .my-posts-full-list {
+    max-height: 68vh;
+  }
   .my-posts-full-list .my-post-item {
     display: flex;
     align-items: center;
     gap: 12px;
+  }
+  /* 用户信息在左，选择框在右 */
+  .my-posts-full-list .my-post-item .list-author-left {
+    order: 1;
+    margin-right: auto;
+    flex: 0 0 auto;
+  }
+  .my-posts-full-list .my-post-item .list-excerpt {
+    order: 2;
+    flex: 1 1 100%;
+  }
+  .my-posts-full-list .my-post-item .my-post-stats {
+    order: 3;
+  }
+  .my-posts-full-list .my-post-item .post-select {
+    order: 10;
+    margin-left: auto;
   }
   /* 2026-11-17：热门前 100 条里的排名徽标被 flex-wrap 挤成了单独一行，
      改成绝对定位挂在卡片左上，作者信息仍独占一行，视觉上回到「1 作者 标题」的阅读顺序。 */

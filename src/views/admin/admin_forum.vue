@@ -313,7 +313,7 @@
               <td>
                 <div class="cell-post">
                   <div class="t"><a class="ttl" @click="openDrawer(p)">{{ p.title || '（无标题）' }}</a></div>
-                  <div class="e">{{ snippet(p.content) }}</div>
+                  <div class="e">{{ postExcerpt(p) }}</div>
                 </div>
               </td>
               <td class="nowrap"><span class="muted">{{ p.author || '匿名' }}</span></td>
@@ -529,7 +529,7 @@
               <span class="quick-name">{{ (p.user && p.user.nickname) || p.author || '匿名' }}</span>
               <span class="quick-date">{{ fmtTime(p.createTime) }}</span>
             </div>
-            <span class="quick-title">{{ p.title || '（无标题）' }}</span>
+            <span class="quick-excerpt">{{ postExcerpt(p) }}</span>
             <span class="quick-num">❤ {{ p.likeCount || 0 }} · ★ {{ p.favoriteCount || 0 }} · 💬 {{ p.commentCount || 0 }}</span>
           </div>
         </div>
@@ -626,7 +626,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { ElMessage } from 'element-plus';
 import { XChart } from '@vtj/charts';
 
-import PostComposer, { type PostDraft } from '@/components/forum/PostComposer.vue';
+import PostComposer from '@/components/forum/PostComposerV2.vue';
+import type { PostDraft } from '@/components/forum/PostComposer.vue';
 import { pinCountdown, pinTitle } from '@/components/forum/pinCountdown';
 import AttachmentList from '@/components/forum/AttachmentList.vue';
 import ForumContent from '@/components/forum/ForumContent.vue';
@@ -1303,6 +1304,24 @@ async function submitModal() {
   }
 }
 
+function postExcerpt(post: any): string {
+  const raw = String(post?.content ?? '');
+  const text = raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (text) return text.length > 90 ? text.slice(0, 90) + '…' : text;
+  const atts = Array.isArray(post?.attachments) ? post.attachments : [];
+  const names = atts.map((a: any) => String(a?.name || a?.url || '').toLowerCase()).join(' ');
+  const hasVideo = /\.(mp4|webm|mov)(\?|$)/.test(names);
+  const hasImage = /\.(png|jpe?g|gif|webp)(\?|$)/.test(names) || atts.some((a: any) => /image\//.test(String(a?.type || '')));
+  const hasFile = atts.length > 0 && !hasVideo && !hasImage;
+  const kinds = [hasImage ? '图片' : '', hasVideo ? '视频' : '', hasFile ? '文件' : ''].filter(Boolean);
+  return kinds.length ? '[' + kinds.join(' / ') + '] 点击查看内容' : '';
+}
+
+function todayKey(): string {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
 async function openQuick(kind: 'favorites' | 'likes' | 'hot' | 'my') {
   quickVisible.value = true;
   quickTitle.value = { favorites: '我的收藏', likes: '我的喜欢', hot: '今日热门', my: '我的帖子' }[kind];
@@ -1312,7 +1331,7 @@ async function openQuick(kind: 'favorites' | 'likes' | 'hot' | 'my') {
     const url =
       kind === 'favorites' ? '/api/forum/my-favorites?limit=50'
       : kind === 'likes' ? '/api/forum/my-likes?limit=50'
-      : kind === 'hot' ? '/api/forum/posts?sort=hot&limit=50'
+      : kind === 'hot' ? `/api/forum/posts?sort=hot&date_from=${todayKey()}&date_to=${todayKey()}&limit=50`
       : '/api/forum/my-posts?limit=50';
     const r = await auth.apiFetch(url);
     const d = await r.json();

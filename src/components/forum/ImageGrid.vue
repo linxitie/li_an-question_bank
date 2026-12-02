@@ -85,10 +85,12 @@ const onCellClick = (index: number) => {
 }
 .image-grid.mode-post {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* 2026-12-02 用户要求：帖子图片展示面积缩到原来的 1/4 */
+  max-width: 50%;
 }
 .image-grid.mode-comment {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 360px;
+  max-width: 180px;
 }
 .ig-cell {
   position: relative;

@@ -396,7 +396,8 @@ import {
 } from '@/modules/community/api';
 import { fetchMyForumFavorites, fetchMyForumLikes } from '@/modules/community/api';
 import FileUploader from '@/components/forum/FileUploader.vue';
-import PostComposer, { type PostDraft } from '@/components/forum/PostComposer.vue';
+import PostComposer from '@/components/forum/PostComposerV2.vue';
+import type { PostDraft } from '@/components/forum/PostComposer.vue';
 import { pinCountdown, pinTitle } from '@/components/forum/pinCountdown';
 import { fetchMyForumDraft, saveMyForumDraft } from '@/modules/community/api';
 import EmojiStickerPicker from '@/components/forum/EmojiStickerPicker.vue';
@@ -559,7 +560,15 @@ const excerptOf = (post: any): string => {
     .replace(/\[\[sticker:[^\]]+\]\]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!text) return '（无正文）';
+  if (!text) {
+    const atts = Array.isArray(post?.attachments) ? post.attachments : [];
+    const names = atts.map((a: any) => String(a?.name || a?.url || '').toLowerCase()).join(' ');
+    const hasVideo = /\.(mp4|webm|mov)(\?|$)/.test(names);
+    const hasImage = /\.(png|jpe?g|gif|webp)(\?|$)/.test(names) || atts.some((a: any) => /image\//.test(String(a?.type || '')));
+    const hasFile = atts.length > 0 && !hasVideo && !hasImage;
+    const kinds = [hasImage ? '图片' : '', hasVideo ? '视频' : '', hasFile ? '文件' : ''].filter(Boolean);
+    return kinds.length ? `[${kinds.join(' / ')}] 点击查看内容` : '';
+  }
   return text.length > 120 ? `${text.slice(0, 120)}…` : text;
 };
 
@@ -587,15 +596,15 @@ const loadSideCards = async () => {
     const today = new Date().toISOString().slice(0, 10);
     const weekAgo = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
     const hot: any = await fetchForumPosts({
-      sortBy: 'likes', order: 'desc', dateFrom: today, dateTo: today, limit: 5
-    });
+      sort: 'hot', dateFrom: today, dateTo: today, limit: 5
+    } as any);
     let list = (hot && hot.posts) || [];
     hotIsWeek.value = false;
     if (list.length < 5) {
       // B2：当天不足 5 条时用最近 7 天补足
       const week: any = await fetchForumPosts({
-        sortBy: 'likes', order: 'desc', dateFrom: weekAgo, dateTo: today, limit: 5
-      });
+        sort: 'hot', dateFrom: weekAgo, dateTo: today, limit: 5
+      } as any);
       const merged = [...list];
       for (const item of ((week && week.posts) || [])) {
         if (merged.length >= 5) break;
@@ -1223,6 +1232,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
   height: calc(100vh - 56px - 110px); display: grid;
   grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
 .tf-side { width: 300px; }
+/* 2026-12-02：热门/我的帖子“弹窗”放大 1.5 倍（560→840），右侧栏保持原大小 */
+.tf-fav-card { width: min(840px, 94vw) !important; max-height: 90vh; }
+.tf-fav-card .tf-fav-list { max-height: 68vh; overflow-y: auto; }
 @media (max-width: 1500px) {
   .tf-page { --tf-gutter: 120px; }
   .tf-head-row h1 { font-size: 22px; }

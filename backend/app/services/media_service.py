@@ -57,6 +57,7 @@ _FORUM_TYPES = {
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ".txt": "text/plain",
     ".csv": "text/csv",
+    ".md": "text/markdown",
     ".zip": "application/zip",
     ".rar": "application/vnd.rar",
     ".7z": "application/x-7z-compressed",
@@ -132,6 +133,8 @@ def content_type_for(kind: str, original_name: str | None) -> str:
         "news_image": _IMAGE_TYPES,
     }[kind]
     mime = table.get(ext)
+    if not mime and kind == "forum":
+        mime = _VIDEO_TYPES.get(ext)
     if not mime:
         raise MediaValidationError(f"不支持的文件扩展名: {ext or '(空)'}")
     return mime

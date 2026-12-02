@@ -3347,6 +3347,37 @@ class ForumDraft(Base):
 
     user = relationship("SysUser")
 
+
+class ForumPostDraft(Base):
+    """多草稿箱（2026-12-02）：同一用户可保存多条发帖草稿。
+
+    与旧 forum_draft（user_id 唯一）并存，避免 SQLite 旧唯一约束迁移风险；
+    新接口只读写本表，旧表首条在首次读取时自动迁移。
+    """
+
+    __tablename__ = "forum_post_draft"
+
+    draft_id = Column(Integer, primary_key=True, autoincrement=True, comment="草稿ID")
+    user_id = Column(
+        BigInteger,
+        ForeignKey("sys_user.user_id"),
+        nullable=False,
+        index=True,
+        comment="草稿所有者",
+    )
+    content = Column(Text, default="", comment="正文 HTML")
+    content_format = Column(String(8), default="HTML", comment="TEXT | HTML")
+    attachments = Column(JSON, comment="附件列表JSON:[{name,url,size,type}]")
+    visibility = Column(String(16), default="ALL", comment="可见范围: ALL | CLASSES")
+    visible_classes = Column(JSON, comment="可见班级名列表")
+    is_top = Column(Integer, default=0, comment="是否置顶（仅教师/管理员可用）")
+    ai_title_enabled = Column(Integer, default=1, comment="兼容旧字段，不再展示")
+    create_time = Column(DateTime, default=datetime.now, comment="创建时间")
+    update_time = Column(DateTime, default=datetime.now, onupdate=datetime.now, comment="更新时间")
+
+    user = relationship("SysUser")
+
+
 # ------------------------------
 # 管理员端用户与权限合并（2026-11）
 # ------------------------------
