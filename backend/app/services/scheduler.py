@@ -648,6 +648,45 @@ def init_scheduler():
         replace_existing=True,
     )
 
+    # P5 阻断执行器节拍（每 60 秒）：过期清理 + 告警→动作。
+    # off 模式（默认）下两件事都是空转，开销可以忽略；开启后这也是
+    # "跨进程看到 CLI/API 动作变化"的唯一通道（内存态按 DB 重载）。
+    def _sec_enforce_tick():
+        from ..core.database import engine
+        from ..core import sec_enforce
+        from .sec_policy import propose_from_alerts
+
+        try:
+            expired = sec_enforce.expire_due(engine)
+            if expired:
+                logger.info("安全动作到期: %d 条", expired)
+            # 无条件按 DB 重载内存态：这是跨进程（CLI / 另一实例）看到动作
+            # 变化的唯一通道，代价是一条 SELECT，与模式无关。
+            sec_enforce.load_active(engine, force=True)
+            when = sec_enforce.current_mode()
+            if when == "off":
+                return
+            result = propose_from_alerts(engine)
+            if result.get("applied") or result.get("pending") or result.get("observed"):
+                logger.info("安全阻断策略: %s", {k: result[k] for k in
+                            ("mode", "applied", "pending", "observed", "skipped")})
+            if result.get("paused"):
+                logger.warning("安全阻断策略已熔断，转人工处理")
+            if result.get("errors"):
+                logger.warning("安全阻断策略报错: %s", result["errors"])
+        except Exception as exc:  # noqa: BLE001 - 安全动作失败不影响业务
+            logger.warning("安全阻断节拍失败: %s", exc)
+
+    scheduler.add_job(
+        _sec_enforce_tick,
+        trigger=IntervalTrigger(seconds=60),
+        id="sec_enforce_tick",
+        name="安全阻断执行器节拍（60秒）",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+
     # 模块4 v2：每日 20:00 站内提醒——今日任务未完成的用户
     def _remind_unfinished_tasks():
         from datetime import datetime as _dt

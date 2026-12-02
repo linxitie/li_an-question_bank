@@ -7,6 +7,7 @@ from .weekly_task import (  # noqa: F401
     WeeklyTaskTheme,
 )
 from .security_events import (  # noqa: F401
+    SecAction,
     SecAlert,
     SecApiEvent,
     SecAudit,

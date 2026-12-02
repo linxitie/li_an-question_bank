@@ -242,6 +242,11 @@ def setup_middlewares(app):
     app.add_middleware(CircuitBreakerMiddleware)
     app.add_middleware(StaticAssetCacheMiddleware)
     app.add_middleware(ApiGZipMiddleware, minimum_size=1024)
+    # P5 阻断：放在采集中间件内层 —— 被拦截的 403/429 仍会被记成 sec_api_event，
+    # 规则才能看到"封禁是否持续命中"；同时它又在外层，业务路由不会再执行。
+    from .sec_enforce_middleware import SecurityEnforceMiddleware
+
+    app.add_middleware(SecurityEnforceMiddleware)
     # P3 安全事件采集：必须最后 add（Starlette 后加者在外层），
     # 这样计时覆盖限流/压缩/日志等全部中间件，反映用户真实等待时间。
     from .sec_middleware import SecurityEventMiddleware

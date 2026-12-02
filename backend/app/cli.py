@@ -148,6 +148,97 @@ def cmd_sec_alerts(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sec_enforce_status(_args: argparse.Namespace) -> int:
+    """查看阻断执行器：模式、内存态、活跃动作、熔断计数（只读）。"""
+    from sqlalchemy import text
+
+    from .core import sec_enforce
+    from .core.database import engine
+
+    sec_enforce.load_active(engine, force=True)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT status, COUNT(*) AS n FROM sec_action GROUP BY status")
+        ).mappings().all()
+        recent = conn.execute(
+            text("SELECT action_type, target_value, rule_id, status, issued_by, "
+                 "issued_at, expires_at FROM sec_action WHERE status IN ('active','pending') "
+                 "ORDER BY action_id DESC LIMIT 20")
+        ).mappings().all()
+    print(json.dumps({
+        "runtime": sec_enforce.stats(),
+        "by_status": {r["status"]: r["n"] for r in rows},
+        "recent_auto_blocks_10min": sec_enforce.recent_auto_blocks(engine),
+        "open_actions": [dict(r) for r in recent],
+    }, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def cmd_sec_actions(args: argparse.Namespace) -> int:
+    """列出/生成/批准/撤销阻断动作。"""
+    from sqlalchemy import text
+
+    from .core import sec_enforce
+    from .core.database import engine
+
+    if args.action == "list":
+        sql = ("SELECT action_id, action_type, target_value, rule_id, severity, status, "
+               "mode_source, issued_by, issued_at, expires_at, reverted_at FROM sec_action")
+        params: dict = {"lim": args.limit}
+        if args.status:
+            sql += " WHERE status = :status"
+            params["status"] = args.status
+        sql += " ORDER BY action_id DESC LIMIT :lim"
+        with engine.connect() as conn:
+            rows = conn.execute(text(sql), params).mappings().all()
+        print(json.dumps({"count": len(rows), "actions": [dict(r) for r in rows]},
+                         ensure_ascii=False, indent=2, default=str))
+        return 0
+
+    if args.action == "propose":
+        from .services.sec_policy import propose_from_alerts
+
+        print(json.dumps(propose_from_alerts(engine), ensure_ascii=False, indent=2, default=str))
+        return 0
+
+    if args.action == "approve":
+        try:
+            out = sec_enforce.approve_action(engine, args.id, actor="cli")
+        except ValueError as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+            return 1
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.action == "revert":
+        try:
+            out = sec_enforce.revert_action(engine, args.id, reason=args.reason or "cli revert",
+                                            actor="cli", token=args.token)
+        except ValueError as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+            return 1
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.action == "block":
+        spec = {
+            "action_type": "block_ip", "target_kind": "ip", "target_value": args.target,
+            "rule_id": "manual", "severity": "high",
+            "duration_s": max(60, min(int(args.minutes) * 60, 60 * 60)),
+            "detail": {"reason": args.reason or "manual block", "by": "cli"},
+        }
+        try:
+            out = sec_enforce.apply_action(engine, spec, actor="cli", status="active")
+        except ValueError as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+            return 1
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+
+    print(json.dumps({"error": f"未知操作: {args.action}"}, ensure_ascii=False))
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="app.cli", description="砺安题库运维命令")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -183,6 +274,22 @@ def build_parser() -> argparse.ArgumentParser:
     sec_alerts.add_argument("--limit", type=int, default=20)
     sec_alerts.add_argument("--ack", type=int, default=0, help="把指定 alert_id 标为已确认")
     sec_alerts.set_defaults(func=cmd_sec_alerts)
+
+    sec_enforce = sub.add_parser("sec-enforce", help="查看阻断执行器状态（只读）")
+    sec_enforce.set_defaults(func=cmd_sec_enforce_status)
+
+    sec_actions = sub.add_parser("sec-actions", help="列出/生成/批准/撤销阻断动作")
+    sec_actions.add_argument("action",
+                             choices=["list", "propose", "approve", "revert", "block"])
+    sec_actions.add_argument("--id", type=int, default=0, help="动作ID（approve/revert）")
+    sec_actions.add_argument("--target", default="", help="IP（block）")
+    sec_actions.add_argument("--minutes", type=int, default=15, help="封禁分钟数（block）")
+    sec_actions.add_argument("--reason", default="", help="撤销/封禁原因")
+    sec_actions.add_argument("--token", default=None, help="capability token（revert）")
+    sec_actions.add_argument("--status", choices=["pending", "active", "observed",
+                                                   "reverted", "expired"], default=None)
+    sec_actions.add_argument("--limit", type=int, default=20)
+    sec_actions.set_defaults(func=cmd_sec_actions)
     return parser
 
 

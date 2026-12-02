@@ -468,6 +468,17 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"安全事件采集初始化检查失败（不影响启动）: {e}")
 
+    # P5：把 DB 里生效中的阻断动作装进内存。表为空/装载失败时退化为"不拦截"，
+    # 绝不让安全动作的装载问题把整个服务卡在启动阶段。
+    try:
+        from .core import sec_enforce as _sec_enforce
+
+        _enforce_stats = _sec_enforce.load_active(engine, force=True)
+        app.state.sec_enforce = _enforce_stats
+        logger.info("安全阻断执行器: %s", _enforce_stats)
+    except Exception as e:
+        logger.warning(f"安全阻断动作装载失败（本次不拦截）: {e}")
+
     _mark("ready")
     app.state.ready_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     _boot_cost = app.state.startup_ms

@@ -155,3 +155,50 @@ class SecAlert(Base):
         Index("idx_sec_alert_rule", "rule_id"),
         Index("idx_sec_alert_dedup", "dedup_key"),
     )
+
+
+# ============================ 阻断动作（P5） ============================
+
+class SecAction(Base):
+    """一条可撤销的阻断动作（P5，2026-12-02）。
+
+    状态机：
+        pending  —— 策略生成，等人工批准（manual 模式）
+        active   —— 生效中，中间件按它拦截
+        observed —— dry_run 模式的"如果开启会封谁"，永不执行
+        reverted —— 已撤销（幂等，可重复调用）
+        expired  —— 到期自动失效（调度节拍扫描）
+
+    为什么单独建表而不是复用 sec_alert：告警是"发生了什么"，动作是"做了什么"，
+    两者生命周期不同（告警可长期 open，动作必然有明确的起止与撤销人）。审计要求
+    "谁在什么时间批准/撤销了哪条动作"能单独查询，混在一起会让两边都查不清。
+    """
+
+    __tablename__ = "sec_action"
+
+    action_id = Column(Integer, primary_key=True, autoincrement=True)
+    action_type = Column(String(24), comment="block_ip / rate_limit / force_logout")
+    target_kind = Column(String(16), comment="ip / user")
+    target_value = Column(String(64), comment="IP 或 user_id")
+    rule_id = Column(String(32), comment="DET-2026-xxx 或 manual")
+    alert_id = Column(Integer, comment="来源告警ID，可空")
+    severity = Column(String(16), comment="critical / high / medium / low")
+    status = Column(String(16), default="pending",
+                    comment="pending / active / observed / reverted / expired")
+    mode_source = Column(String(16), comment="auto / manual / dry_run")
+    scope = Column(String(120), default="/api", comment="限流作用路径前缀")
+    limit_n = Column(Integer, comment="限流窗口内允许次数")
+    window_s = Column(Integer, comment="限流窗口秒数")
+    capability_hash = Column(String(64), comment="一次性撤销令牌的 sha256 前缀")
+    issued_by = Column(String(64), comment="scheduler / cli / admin:<id>")
+    issued_at = Column(DateTime, default=datetime.now, index=True, comment="签发时间")
+    expires_at = Column(DateTime, index=True, comment="到期时间")
+    reverted_at = Column(DateTime, comment="撤销时间")
+    revert_reason = Column(String(300), comment="撤销原因")
+    detail = Column(Text, comment="规则命中明细（JSON 文本）")
+
+    __table_args__ = (
+        Index("idx_sec_action_status_exp", "status", "expires_at"),
+        Index("idx_sec_action_target", "target_value", "status"),
+        Index("idx_sec_action_rule", "rule_id"),
+    )
