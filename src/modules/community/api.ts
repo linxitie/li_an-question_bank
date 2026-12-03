@@ -265,6 +265,7 @@ export async function fetchForumPosts(
   if (query.order) params.order = query.order;
   // P3：搜索与日期筛选（类型未定义时按可选字段透传）
   const extra = query as Record<string, any>;
+  if (extra.sort) params.sort = extra.sort;
   if (extra.keyword) params.keyword = String(extra.keyword).trim();
   if (extra.dateFrom) params.date_from = extra.dateFrom;
   if (extra.dateTo) params.date_to = extra.dateTo;
@@ -667,13 +668,16 @@ export interface ForumDraft {
   isTop: boolean;
   /** 是否允许 AI 总结标题（v4）：恢复弹窗开关状态 */
   aiTitleEnabled?: boolean;
+  contentFormat?: 'TEXT' | 'HTML';
   updateTime?: string | null;
 }
 
 /** 保存草稿的请求体：沿用后端字段命名（snake_case），不做隐式转换 */
 export interface ForumDraftPayload {
+  draft_id?: number;
   title: string;
   content: string;
+  content_format?: 'TEXT' | 'HTML';
   attachments: ForumDraftAttachment[];
   visibility: 'ALL' | 'CLASSES';
   visible_classes: string[];
@@ -691,7 +695,25 @@ export async function fetchMyForumDraft(): Promise<ForumDraft | null> {
   return data.draft ?? null;
 }
 
-/** 保存草稿（覆盖式：每人只有一条） */
+/** 读取我的全部草稿（草稿箱） */
+export async function listMyForumDrafts(): Promise<ForumDraft[]> {
+  const data = await request<{ items: ForumDraft[] }>({
+    url: '/api/forum/drafts',
+    method: 'GET'
+  });
+  return data.items ?? [];
+}
+
+/** 读取单条草稿 */
+export async function getMyForumDraft(draftId: number): Promise<ForumDraft | null> {
+  const data = await request<{ draft: ForumDraft | null }>({
+    url: '/api/forum/drafts/' + draftId,
+    method: 'GET'
+  });
+  return data.draft ?? null;
+}
+
+/** 保存草稿：带 draft_id 时更新，否则新建一条 */
 export async function saveMyForumDraft(payload: ForumDraftPayload): Promise<ForumDraft> {
   const data = await request<{ success: boolean; draft: ForumDraft }>({
     url: '/api/forum/drafts',
@@ -701,7 +723,12 @@ export async function saveMyForumDraft(payload: ForumDraftPayload): Promise<Foru
   return data.draft;
 }
 
-/** 删除我的草稿（发布成功后调用，避免旧草稿残留） */
+/** 永久删除单条草稿 */
+export async function deleteMyForumDraftById(draftId: number): Promise<void> {
+  await request<{ success: boolean }>({ url: '/api/forum/drafts/' + draftId, method: 'DELETE' });
+}
+
+/** 删除我的全部草稿（旧兼容） */
 export async function deleteMyForumDraft(): Promise<void> {
   await request<{ success: boolean }>({ url: '/api/forum/drafts/mine', method: 'DELETE' });
 }

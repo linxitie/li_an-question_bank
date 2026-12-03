@@ -19,6 +19,13 @@
           class="forum-inline-img"
           :alt="segment.fileName"
         />
+        <video
+          v-else-if="segment.fileIsVideo"
+          class="forum-inline-video"
+          :src="segment.fileUrl"
+          controls
+          preload="metadata"
+        ></video>
         <a
           v-else
           :href="segment.fileUrl"
@@ -92,6 +99,7 @@ interface Segment {
   fileUrl?: string;
   fileName?: string;
   fileIsImage?: boolean;
+  fileIsVideo?: boolean;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
@@ -149,7 +157,8 @@ const segments = computed<Segment[]>(() => {
       result.push({
         fileUrl,
         fileName,
-        fileIsImage: /\.(png|jpe?g|gif|webp)(\?|$)/i.test(fileUrl)
+        fileIsImage: /\.(png|jpe?g|gif|webp)(\?|$)/i.test(fileUrl),
+        fileIsVideo: /\.(mp4|webm|mov)(\?|$)/i.test(fileUrl)
       });
     }
     cursor = index + match[0].length;
@@ -188,9 +197,26 @@ const segments = computed<Segment[]>(() => {
   margin-bottom: 0;
 }
 .forum-content-html :deep(img) {
-  max-width: 100%;
+  max-width: 180px;
+  max-height: 180px;
+  width: auto;
   height: auto;
+  object-fit: cover;
   border-radius: 6px;
+}
+.forum-inline-img {
+  max-width: 180px;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.forum-inline-video {
+  max-width: 320px;
+  max-height: 220px;
+  border-radius: 6px;
+  vertical-align: middle;
+  background: #0b1220;
 }
 /* 表情包内嵌在 HTML 正文里时的尺寸（v5：移动端发帖改为富文本后使用） */
 .forum-content-html :deep(img.forum-sticker) {

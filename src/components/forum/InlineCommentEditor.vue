@@ -14,6 +14,8 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
+import { isImageFile, isVideoFile, isDocFile, uploadForumFile } from './fileUtils';
+import { uploadForumImage } from './imageUtils';
 
 const props = withDefaults(
   defineProps<{ modelValue: string; placeholder?: string; maxlength?: number }>(),
@@ -49,8 +51,23 @@ function onInput() {
   emit('update:modelValue', serialize());
 }
 
-function onPaste() {
-  // 只接受纯文本，避免把外部 HTML 带进正文
+async function onPaste(event: ClipboardEvent) {
+  const files = Array.from(event.clipboardData?.files || []);
+  if (!files.length) return;
+  event.preventDefault();
+  for (const file of files) {
+    try {
+      if (isImageFile(file.name)) {
+        const att = await uploadForumImage(file);
+        insertAttachment(att);
+      } else if (isVideoFile(file.name) || isDocFile(file.name)) {
+        const att = await uploadForumFile(file);
+        insertAttachment(att);
+      }
+    } catch {
+      // 粘贴上传失败不打断正在输入的文字
+    }
+  }
 }
 
 function onKeydown(e: KeyboardEvent) {

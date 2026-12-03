@@ -24,7 +24,7 @@
   </ElConfigProvider>
 </template>
 <script setup lang="ts">
-import { Suspense } from 'vue';
+import { Suspense, onMounted } from 'vue';
 import PomodoroWidget from '@/components/focus/PomodoroWidget.vue';
 import { ElConfigProvider, ElMessage } from 'element-plus';
 import {
@@ -43,6 +43,7 @@ import BackToTop from './components/common/BackToTop.vue';
 import BuildStamp from './components/common/BuildStamp.vue';
 import ReviewBell from './components/domain/ReviewBell.vue';
 import StudentTopBar from './components/layout/StudentTopBar.vue';
+import { applyForumListPatch } from '@/utils/forumListPatch';
 const { disabled, title, menus, logo, themeSwitchable, pure } = useMask();
 
 const actions: ActionBarItems = [
@@ -61,7 +62,16 @@ const actions: ActionBarItems = [
   }
 ];
 
+onMounted(() => {
+  applyForumListPatch();
+});
+
 const onActionClick = (action: ActionProps) => {
   ElMessage.success(`click: ${action.name}`);
 };
 </script>
+<style>
+/* 论坛标题已全面下线：先隐藏，避免异步渲染时「（无标题）」闪一下。 */
+.post-title,.tf-title,.hot-title,.my-post-title,.right-title,.cell-post .t,.ttl,.tf-fav-title,.fav-item-title,.quick-title,.detail-title{display:none!important}
+.post-detail-card>.detail-header h3,.post-detail-card>h2,.post-detail-card>h3,.tf-detail-card h2{display:none!important}
+</style>

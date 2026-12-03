@@ -37,7 +37,7 @@ from ....core.security import get_current_user, get_optional_user
 from ....services import media_service
 from ....models.models import (
     ForumPost, ForumComment, ForumLike, ForumFavorite, ForumCommentFavorite,
-    ForumSticker, ForumReport, ForumDraft, SysUser, SysOperationLog
+    ForumSticker, ForumReport, ForumDraft, ForumPostDraft, SysUser, SysOperationLog
 )
 from ....services.sensitive_words import SensitiveLevel
 from ....services.content_guard import guard_text, judgments as content_guard_judgments
@@ -1700,8 +1700,10 @@ async def upload_attachment(
     # 1. 白名单校验(扩展名 + MIME / 文件头)
     ALLOWED_EXT = {
         ".doc", ".docx", ".pdf", ".xls", ".xlsx",
-        ".ppt", ".pptx", ".txt", ".csv", ".zip", ".rar", ".7z",
+        ".ppt", ".pptx", ".txt", ".csv", ".md", ".zip", ".rar", ".7z",
+        ".mp4", ".webm", ".mov",
     }
+    VIDEO_EXT = {".mp4", ".webm", ".mov"}
     ALLOWED_MIME = {
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1712,6 +1714,8 @@ async def upload_attachment(
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "text/plain",
         "text/csv",
+        "text/markdown",
+        "text/x-markdown",
         "application/csv",
         "application/zip",
         "application/x-zip-compressed",
@@ -1719,6 +1723,9 @@ async def upload_attachment(
         "application/x-rar-compressed",
         "application/x-7z-compressed",
         "application/octet-stream",
+        "video/mp4",
+        "video/webm",
+        "video/quicktime",
     }
     ARCHIVE_MAGIC = {
         ".zip": (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"),
@@ -1741,15 +1748,22 @@ async def upload_attachment(
     if ext not in ALLOWED_EXT:
         raise ValidationError(f"不支持的文件格式: {ext}")
 
-    # 2. 大小校验(< 20MB)
-    MAX_SIZE = 20 * 1024 * 1024
+    # 2. 大小校验：普通附件 20MB，视频 200MB
+    is_video = ext in VIDEO_EXT
+    MAX_SIZE = 200 * 1024 * 1024 if is_video else 20 * 1024 * 1024
     contents = await file.read()
     if len(contents) > MAX_SIZE:
-        raise ValidationError("文件大小不能超过 20MB")
+        raise ValidationError("视频大小不能超过 200MB" if is_video else "文件大小不能超过 20MB")
 
     # 文件头校验：压缩包 + Office + PDF
     magic_sigs = ARCHIVE_MAGIC.get(ext) or FILE_MAGIC.get(ext)
-    if magic_sigs and not any(contents.startswith(sig) for sig in magic_sigs):
+    if ext in (".mp4", ".mov"):
+        if len(contents) < 12 or contents[4:8] != b"ftyp":
+            raise ValidationError("视频文件内容与扩展名不符")
+    elif ext == ".webm":
+        if not contents.startswith(b"\x1a\x45\xdf\xa3"):
+            raise ValidationError("视频文件内容与扩展名不符")
+    elif magic_sigs and not any(contents.startswith(sig) for sig in magic_sigs):
         raise ValidationError(
             f"文件内容与扩展名不符（{ext}）——请确认上传的是真实文件，而不是网页或占位文件"
         )
@@ -1768,7 +1782,7 @@ async def upload_attachment(
                 max_bytes=MAX_SIZE,
             )
         except media_service.MediaTooLarge:
-            raise ValidationError("文件大小不能超过 20MB")
+            raise ValidationError("视频大小不能超过 200MB" if is_video else "文件大小不能超过 20MB")
         except media_service.MediaValidationError as exc:
             raise ValidationError(str(exc))
         except media_service.ObjectStoreUnavailable:
@@ -2249,8 +2263,10 @@ async def suggest_forum_title(
 class DraftPayload(BaseModel):
     """草稿载荷。与会话内编辑器的字段一一对应。"""
 
+    draft_id: Optional[int] = None
     title: str = Field("", max_length=200)
     content: str = Field("", max_length=5000)
+    content_format: str = Field("HTML", pattern="^(TEXT|HTML)$")
     attachments: Optional[List[Dict[str, Any]]] = None
     visibility: str = Field("ALL", pattern="^(ALL|CLASSES)$")
     visible_classes: Optional[List[str]] = None
@@ -2259,63 +2275,167 @@ class DraftPayload(BaseModel):
     ai_title_enabled: bool = True
 
 
-def _draft_item(draft: ForumDraft) -> Dict[str, Any]:
+def _draft_item(draft: ForumPostDraft) -> Dict[str, Any]:
     return {
         "draftId": draft.draft_id,
-        "title": draft.title or "",
+        "title": "",
         "content": draft.content or "",
+        "contentFormat": draft.content_format or "HTML",
         "attachments": draft.attachments or [],
         "visibility": draft.visibility or "ALL",
         "visibleClasses": draft.visible_classes or [],
         "isTop": bool(draft.is_top),
-        # v4（2026-11-04）：草稿恢复 AI 标题开关
         "aiTitleEnabled": bool(getattr(draft, "ai_title_enabled", 1)),
         "updateTime": draft.update_time.isoformat() if draft.update_time else None,
     }
 
 
-@router.get("/drafts/mine", summary="获取我的发帖草稿")
+def _migrate_legacy_draft(db: Session, user_id: int) -> None:
+    """旧版每人一条草稿 -> 多草稿表；只做一次，保留旧表不动。"""
+    existing = db.query(ForumPostDraft.draft_id).filter(ForumPostDraft.user_id == user_id).first()
+    if existing:
+        return
+    legacy = db.query(ForumDraft).filter(ForumDraft.user_id == user_id).first()
+    if not legacy:
+        return
+    migrate = ForumPostDraft(
+        user_id=user_id,
+        content=legacy.content or "",
+        content_format="HTML",
+        attachments=legacy.attachments or [],
+        visibility=legacy.visibility or "ALL",
+        visible_classes=legacy.visible_classes or [],
+        is_top=legacy.is_top or 0,
+        ai_title_enabled=getattr(legacy, "ai_title_enabled", 1),
+    )
+    db.add(migrate)
+    db.commit()
+
+
+def _draft_has_content(content: str, attachments: Optional[List[Dict[str, Any]]]) -> bool:
+    plain = re.sub(r"<[^>]+>", "", content or "").replace("&nbsp;", " ")
+    return bool(plain.strip() or (attachments or []))
+
+
+@router.get("/drafts", summary="获取我的草稿列表")
+async def list_my_drafts(
+    limit: int = 50,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _migrate_legacy_draft(db, current_user.user_id)
+    limit = max(1, min(100, limit))
+    rows = (
+        db.query(ForumPostDraft)
+        .filter(ForumPostDraft.user_id == current_user.user_id)
+        .order_by(ForumPostDraft.update_time.desc())
+        .limit(limit)
+        .all()
+    )
+    return {"items": [_draft_item(row) for row in rows]}
+
+
+@router.get("/drafts/mine", summary="获取我的最近一条发帖草稿（兼容旧前端）")
 async def get_my_draft(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """未登录/无草稿时返回 `{"draft": null}`，前端据此决定是否回填。"""
-    draft = db.query(ForumDraft).filter(ForumDraft.user_id == current_user.user_id).first()
+    _migrate_legacy_draft(db, current_user.user_id)
+    draft = (
+        db.query(ForumPostDraft)
+        .filter(ForumPostDraft.user_id == current_user.user_id)
+        .order_by(ForumPostDraft.update_time.desc())
+        .first()
+    )
     return {"draft": _draft_item(draft) if draft else None}
 
 
-@router.post("/drafts", summary="保存发帖草稿（覆盖式）")
+@router.post("/drafts", summary="保存发帖草稿（多条）")
 async def save_my_draft(
     payload: DraftPayload,
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """同一用户重复保存只更新同一条记录，不会产生多条草稿。"""
-    draft = db.query(ForumDraft).filter(ForumDraft.user_id == current_user.user_id).first()
-    if not draft:
-        draft = ForumDraft(user_id=current_user.user_id)
+    if not _draft_has_content(payload.content, payload.attachments):
+        raise ValidationError("正文或附件至少填写一项")
+    if payload.draft_id:
+        draft = (
+            db.query(ForumPostDraft)
+            .filter(
+                ForumPostDraft.draft_id == payload.draft_id,
+                ForumPostDraft.user_id == current_user.user_id,
+            )
+            .first()
+        )
+        if not draft:
+            raise ResourceNotFoundError("草稿", payload.draft_id)
+    else:
+        draft = ForumPostDraft(user_id=current_user.user_id)
         db.add(draft)
-    draft.title = payload.title
     draft.content = payload.content
-    draft.attachments = payload.attachments
+    draft.content_format = payload.content_format if payload.content_format in ("TEXT", "HTML") else "HTML"
+    draft.attachments = payload.attachments or []
     draft.visibility = payload.visibility
     draft.visible_classes = payload.visible_classes
-    # 置顶只在教师/管理员侧有意义，学生侧一律落 0，防止越权置顶
     draft.is_top = 1 if payload.is_top and _can_moderate_forum(current_user, db) else 0
-    # v4：默认允许；显式关闭才落 0
     draft.ai_title_enabled = 1 if payload.ai_title_enabled else 0
     db.commit()
     db.refresh(draft)
+    # 草稿箱最多保留最近 20 条
+    extra = (
+        db.query(ForumPostDraft)
+        .filter(ForumPostDraft.user_id == current_user.user_id)
+        .order_by(ForumPostDraft.update_time.desc())
+        .offset(20)
+        .all()
+    )
+    for row in extra:
+        db.delete(row)
+    if extra:
+        db.commit()
     return {"success": True, "draft": _draft_item(draft)}
 
 
-@router.delete("/drafts/mine", summary="删除我的发帖草稿")
+@router.delete("/drafts/mine", summary="删除我的全部发帖草稿")
 async def delete_my_draft(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    draft = db.query(ForumDraft).filter(ForumDraft.user_id == current_user.user_id).first()
-    if draft:
-        db.delete(draft)
-        db.commit()
+    db.query(ForumPostDraft).filter(ForumPostDraft.user_id == current_user.user_id).delete()
+    db.query(ForumDraft).filter(ForumDraft.user_id == current_user.user_id).delete()
+    db.commit()
+    return {"success": True}
+
+
+@router.get("/drafts/{draft_id}", summary="获取单条草稿")
+async def get_my_draft_by_id(
+    draft_id: int,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    draft = (
+        db.query(ForumPostDraft)
+        .filter(ForumPostDraft.draft_id == draft_id, ForumPostDraft.user_id == current_user.user_id)
+        .first()
+    )
+    if not draft:
+        raise ResourceNotFoundError("草稿", draft_id)
+    return {"draft": _draft_item(draft)}
+
+
+@router.delete("/drafts/{draft_id}", summary="永久删除单条草稿")
+async def delete_my_draft_by_id(
+    draft_id: int,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    draft = (
+        db.query(ForumPostDraft)
+        .filter(ForumPostDraft.draft_id == draft_id, ForumPostDraft.user_id == current_user.user_id)
+        .first()
+    )
+    if not draft:
+        raise ResourceNotFoundError("草稿", draft_id)
+    db.delete(draft)
+    db.commit()
     return {"success": True}
