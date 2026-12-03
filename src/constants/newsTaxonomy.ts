@@ -39,5 +39,8 @@ export const NEWS_REGIONS = [
   '甘肃',
   '青海',
   '宁夏',
-  '新疆'
+  '新疆',
+  '台湾',
+  '香港',
+  '澳门'
 ] as const;

@@ -1,0 +1,1094 @@
+{
+  "generated_at": "2026-12-02T20:29:52",
+  "db": "D:\\砺安题库\\砺安题库\\backend\\data\\question_bank.db",
+  "categories": [
+    "公安专题",
+    "法治",
+    "民生",
+    "生态",
+    "经济",
+    "政治",
+    "文化",
+    "古典名言"
+  ],
+  "items": [
+    {
+      "quote_id": 1,
+      "old": "法治",
+      "new": "法治",
+      "reason": "命中「立法」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 2,
+      "old": "法治",
+      "new": "法治",
+      "reason": "命中「法者」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 3,
+      "old": "治国",
+      "new": "政治",
+      "reason": "命中「治国」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 4,
+      "old": "民心",
+      "new": "民生",
+      "reason": "命中「民心」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 5,
+      "old": "哲理",
+      "new": "古典名言",
+      "reason": "古籍/诗词来源「大学」",
+      "status": 1
+    },
+    {
+      "quote_id": 6,
+      "old": "治国",
+      "new": "古典名言",
+      "reason": "古籍/诗词来源「礼记」",
+      "status": 1
+    },
+    {
+      "quote_id": 7,
+      "old": "民心",
+      "new": "古典名言",
+      "reason": "古籍/诗词来源「尚书」",
+      "status": 1
+    },
+    {
+      "quote_id": 8,
+      "old": "品德",
+      "new": "古典名言",
+      "reason": "古籍/诗词来源「论语」",
+      "status": 1
+    },
+    {
+      "quote_id": 9,
+      "old": "品德",
+      "new": "古典名言",
+      "reason": "古籍/诗词来源「论语」",
+      "status": 1
+    },
+    {
+      "quote_id": 10,
+      "old": "品德",
+      "new": "古典名言",
+      "reason": "古籍/诗词来源「孟子」",
+      "status": 1
+    },
+    {
+      "quote_id": 11,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 26.0",
+      "status": 1
+    },
+    {
+      "quote_id": 12,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「政治」等词，得分 23.0",
+      "status": 1
+    },
+    {
+      "quote_id": 13,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 23.0",
+      "status": 1
+    },
+    {
+      "quote_id": 14,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「党的建设」等词，得分 21.0",
+      "status": 1
+    },
+    {
+      "quote_id": 15,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 10.0",
+      "status": 1
+    },
+    {
+      "quote_id": 16,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「现代化产业」等词，得分 17.0",
+      "status": 1
+    },
+    {
+      "quote_id": 17,
+      "old": "评论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 12.0",
+      "status": 1
+    },
+    {
+      "quote_id": 18,
+      "old": "评论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 9.0",
+      "status": 1
+    },
+    {
+      "quote_id": 19,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 20,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 21,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 22,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「高质量发展」等词，得分 17.0",
+      "status": 1
+    },
+    {
+      "quote_id": 23,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 24,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 11.0",
+      "status": 1
+    },
+    {
+      "quote_id": 25,
+      "old": "党建",
+      "new": "法治",
+      "reason": "命中「全面依法治国」等词，得分 26.0",
+      "status": 1
+    },
+    {
+      "quote_id": 26,
+      "old": "党建",
+      "new": "法治",
+      "reason": "命中「法治体系」等词，得分 28.0",
+      "status": 1
+    },
+    {
+      "quote_id": 27,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 28,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 9.0",
+      "status": 1
+    },
+    {
+      "quote_id": 29,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 30,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 23.0",
+      "status": 1
+    },
+    {
+      "quote_id": 31,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 32,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 33,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 34,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 35,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 15.0",
+      "status": 1
+    },
+    {
+      "quote_id": 36,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「政治」等词，得分 9.0",
+      "status": 1
+    },
+    {
+      "quote_id": 37,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 38,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 39,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 40,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 41,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 10.0",
+      "status": 1
+    },
+    {
+      "quote_id": 42,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 43,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「贸易」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 44,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 45,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「党的建设」等词，得分 29.0",
+      "status": 1
+    },
+    {
+      "quote_id": 46,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 26.0",
+      "status": 1
+    },
+    {
+      "quote_id": 47,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 48,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 49,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 50,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 51,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 52,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 53,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 54,
+      "old": "党建",
+      "new": "政治",
+      "reason": "旧类「党建」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 55,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「马克思主义」等词，得分 24.0",
+      "status": 1
+    },
+    {
+      "quote_id": 56,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「马克思主义」等词，得分 24.0",
+      "status": 1
+    },
+    {
+      "quote_id": 57,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 58,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 59,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 60,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 61,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 62,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 63,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 64,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 65,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「贸易」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 66,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 67,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「治理」等词，得分 5.0",
+      "status": 1
+    },
+    {
+      "quote_id": 68,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 69,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 70,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 71,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「马克思主义」等词，得分 32.0",
+      "status": 1
+    },
+    {
+      "quote_id": 72,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 19.0",
+      "status": 1
+    },
+    {
+      "quote_id": 73,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 74,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 75,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「马克思主义」等词，得分 15.0",
+      "status": 1
+    },
+    {
+      "quote_id": 76,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 77,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「政治」等词，得分 20.0",
+      "status": 1
+    },
+    {
+      "quote_id": 78,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 27.0",
+      "status": 1
+    },
+    {
+      "quote_id": 79,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 80,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「治理」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 81,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 82,
+      "old": "党建",
+      "new": "民生",
+      "reason": "命中「民生福祉」等词，得分 12.0",
+      "status": 1
+    },
+    {
+      "quote_id": 83,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 84,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「中国特色社会主义」等词，得分 22.0",
+      "status": 1
+    },
+    {
+      "quote_id": 85,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 39.0",
+      "status": 1
+    },
+    {
+      "quote_id": 86,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 28.0",
+      "status": 1
+    },
+    {
+      "quote_id": 87,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 17.0",
+      "status": 1
+    },
+    {
+      "quote_id": 88,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 89,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「产业发展」等词，得分 12.0",
+      "status": 1
+    },
+    {
+      "quote_id": 90,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 91,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「治理」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 92,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「中国特色社会主义」等词，得分 27.0",
+      "status": 1
+    },
+    {
+      "quote_id": 93,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党建」等词，得分 15.0",
+      "status": 1
+    },
+    {
+      "quote_id": 94,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 17.0",
+      "status": 1
+    },
+    {
+      "quote_id": 95,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 19.0",
+      "status": 1
+    },
+    {
+      "quote_id": 96,
+      "old": "理论",
+      "new": "民生",
+      "reason": "命中「教育」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 97,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 5.0",
+      "status": 1
+    },
+    {
+      "quote_id": 98,
+      "old": "党建",
+      "new": "文化",
+      "reason": "命中「文化」等词，得分 11.0",
+      "status": 1
+    },
+    {
+      "quote_id": 99,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 100,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 101,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 102,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 18.0",
+      "status": 1
+    },
+    {
+      "quote_id": 103,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 14.0",
+      "status": 1
+    },
+    {
+      "quote_id": 104,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 18.0",
+      "status": 1
+    },
+    {
+      "quote_id": 105,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「马克思主义」等词，得分 16.0",
+      "status": 1
+    },
+    {
+      "quote_id": 106,
+      "old": "党建",
+      "new": "文化",
+      "reason": "命中「文化自信」等词，得分 26.0",
+      "status": 1
+    },
+    {
+      "quote_id": 107,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「治理」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 108,
+      "old": "理论",
+      "new": "生态",
+      "reason": "命中「生态治理」等词，得分 7.0",
+      "status": 1
+    },
+    {
+      "quote_id": 109,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 110,
+      "old": "理论",
+      "new": "生态",
+      "reason": "命中「生态」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 111,
+      "old": "理论",
+      "new": "生态",
+      "reason": "命中「生态治理」等词，得分 10.0",
+      "status": 1
+    },
+    {
+      "quote_id": 112,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 9.0",
+      "status": 1
+    },
+    {
+      "quote_id": 113,
+      "old": "理论",
+      "new": "经济",
+      "reason": "命中「经济」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 114,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 115,
+      "old": "党建",
+      "new": "法治",
+      "reason": "命中「习近平法治思想」等词，得分 10.0",
+      "status": 1
+    },
+    {
+      "quote_id": 116,
+      "old": "党建",
+      "new": "法治",
+      "reason": "命中「习近平法治思想」等词，得分 18.0",
+      "status": 1
+    },
+    {
+      "quote_id": 117,
+      "old": "党建",
+      "new": "政治",
+      "reason": "旧类「党建」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 118,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 6.0",
+      "status": 1
+    },
+    {
+      "quote_id": 119,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「理论」等词，得分 14.0",
+      "status": 1
+    },
+    {
+      "quote_id": 120,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「马克思主义」等词，得分 24.0",
+      "status": 1
+    },
+    {
+      "quote_id": 121,
+      "old": "评论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 122,
+      "old": "评论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 123,
+      "old": "评论",
+      "new": "经济",
+      "reason": "命中「产业发展」等词，得分 7.0",
+      "status": 1
+    },
+    {
+      "quote_id": 124,
+      "old": "评论",
+      "new": "经济",
+      "reason": "命中「产业」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 125,
+      "old": "评论",
+      "new": "法治",
+      "reason": "命中「法治体系」等词，得分 12.0",
+      "status": 1
+    },
+    {
+      "quote_id": 126,
+      "old": "评论",
+      "new": "法治",
+      "reason": "命中「法治」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 127,
+      "old": "评论",
+      "new": "经济",
+      "reason": "命中「改革开放」等词，得分 4.0",
+      "status": 1
+    },
+    {
+      "quote_id": 128,
+      "old": "评论",
+      "new": "文化",
+      "reason": "旧类「评论」且无强类信号",
+      "status": 1
+    },
+    {
+      "quote_id": 129,
+      "old": "评论",
+      "new": "生态",
+      "reason": "命中「生态修复」等词，得分 7.0",
+      "status": 1
+    },
+    {
+      "quote_id": 130,
+      "old": "评论",
+      "new": "文化",
+      "reason": "命中「文旅融合」等词，得分 5.0",
+      "status": 1
+    },
+    {
+      "quote_id": 131,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「民族复兴」等词，得分 9.0",
+      "status": 1
+    },
+    {
+      "quote_id": 132,
+      "old": "理论",
+      "new": "生态",
+      "reason": "命中「生态治理」等词，得分 7.0",
+      "status": 1
+    },
+    {
+      "quote_id": 133,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 1
+    },
+    {
+      "quote_id": 134,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「中国式现代化」等词，得分 19.0",
+      "status": 1
+    },
+    {
+      "quote_id": 135,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「马克思主义」等词，得分 17.0",
+      "status": 1
+    },
+    {
+      "quote_id": 136,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「主义」等词，得分 5.0",
+      "status": 1
+    },
+    {
+      "quote_id": 137,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「治理」等词，得分 10.0",
+      "status": 1
+    },
+    {
+      "quote_id": 138,
+      "old": "党建",
+      "new": "政治",
+      "reason": "旧类「党建」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 139,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 4.0",
+      "status": 0
+    },
+    {
+      "quote_id": 140,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 0
+    },
+    {
+      "quote_id": 141,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「政治」等词，得分 14.0",
+      "status": 1
+    },
+    {
+      "quote_id": 142,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「全面从严治党」等词，得分 25.0",
+      "status": 1
+    },
+    {
+      "quote_id": 143,
+      "old": "评论",
+      "new": "民生",
+      "reason": "命中「群众」等词，得分 3.0",
+      "status": 0
+    },
+    {
+      "quote_id": 144,
+      "old": "评论",
+      "new": "生态",
+      "reason": "命中「生态」等词，得分 3.0",
+      "status": 0
+    },
+    {
+      "quote_id": 145,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「中国式现代化」等词，得分 8.0",
+      "status": 1
+    },
+    {
+      "quote_id": 146,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 3.0",
+      "status": 1
+    },
+    {
+      "quote_id": 147,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 0
+    },
+    {
+      "quote_id": 148,
+      "old": "理论",
+      "new": "政治",
+      "reason": "旧类「理论」兜底",
+      "status": 1
+    },
+    {
+      "quote_id": 149,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「党建」等词，得分 14.0",
+      "status": 0
+    },
+    {
+      "quote_id": 150,
+      "old": "理论",
+      "new": "政治",
+      "reason": "命中「人民」等词，得分 2.0",
+      "status": 0
+    },
+    {
+      "quote_id": 151,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「党」等词，得分 7.0",
+      "status": 0
+    },
+    {
+      "quote_id": 152,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「中国特色社会主义」等词，得分 17.0",
+      "status": 0
+    },
+    {
+      "quote_id": 153,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 6.0",
+      "status": 0
+    },
+    {
+      "quote_id": 154,
+      "old": "党建",
+      "new": "政治",
+      "reason": "命中「国家」等词，得分 6.0",
+      "status": 0
+    }
+  ]
+}

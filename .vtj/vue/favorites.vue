@@ -16,8 +16,14 @@
       </div>
 
       <div class="tab-bar">
+        <div class="tab-item" :class="{ active: state.activeTab === 'all' }" @click="switchTab('all')">
+          全部
+        </div>
         <div class="tab-item" :class="{ active: state.activeTab === 'news' }" @click="switchTab('news')">
-          ⭐ 金句/新闻收藏
+          📰 新闻收藏
+        </div>
+        <div class="tab-item" :class="{ active: state.activeTab === 'quote' }" @click="switchTab('quote')">
+          💬 金句收藏
         </div>
         <div class="tab-item" :class="{ active: state.activeTab === 'question' }" @click="switchTab('question')">
           📝 典题收藏
@@ -26,12 +32,12 @@
 
       <div class="fav-content">
         <!-- 金句/新闻收藏列表 -->
-        <div v-if="state.activeTab === 'news'" class="fav-list">
-          <div v-if="state.newsFavorites.length === 0" class="empty-state">
+        <div v-if="state.activeTab !== 'question'" class="fav-list">
+          <div v-if="filteredNews.length === 0" class="empty-state">
             <span class="empty-icon">⭐</span>
             <p>暂无收藏，去新闻和金句页面收藏吧！</p>
           </div>
-          <div v-for="item in state.newsFavorites" :key="item.fav_type + '_' + item.fav_id" class="fav-card" @click="viewNewsDetail(item)">
+          <div v-for="item in filteredNews" :key="item.fav_type + '_' + item.fav_id" class="fav-card" @click="viewNewsDetail(item)">
             <div class="fav-type-badge" :class="item.fav_type">
               {{ item.fav_type === 'quote' ? '💬 金句' : '📰 新闻' }}
             </div>
@@ -150,8 +156,9 @@
       const notesStore = useNotesStore();
       const provider = useProvider({ id: 'favorites', version: '1785750000002' });
       const state = reactive({
-        activeTab: 'news',
+        activeTab: 'all',
         newsFavorites: [],
+        quoteFavorites: [],
         questionFavorites: [],
         stats: { question_favorites: 0, news_favorites: 0, quote_favorites: 0, news_quote_total: 0, total: 0 },
         page: 1,
@@ -168,6 +175,11 @@
     computed: {
       totalPages() {
         return Math.max(1, Math.ceil(this.state.total / this.state.pageSize));
+      },
+      filteredNews() {
+        if (this.state.activeTab === 'quote') return this.state.quoteFavorites;
+        if (this.state.activeTab === 'news') return this.state.newsFavorites;
+        return this.state.quoteFavorites.concat(this.state.newsFavorites);
       }
     },
     mounted() {
@@ -201,16 +213,33 @@
           if (this.notesStore.collectionStats) this.state.stats = this.notesStore.collectionStats;
         } catch(e) { console.warn('加载统计失败:', e); }
       },
+      async loadQuoteFavorites() {
+        try {
+          const res = await window.__VTJ_AUTH__.apiFetch('/api/quotes/favorites?page=1&page_size=100', { headers: this.getJsonHeaders() });
+          const data = await res.json();
+          if (!res.ok) return;
+          this.state.quoteFavorites = (data.items || []).map(it => ({
+            fav_type: 'quote',
+            fav_id: it.fav_id,
+            quote_id: it.quote_id,
+            content: it.content || '',
+            source: it.source || '',
+            category: it.category || '',
+            create_time: it.create_time || '',
+            obsidian_source: it.obsidian_source
+          }));
+        } catch(e) { console.warn('加载金句收藏失败:', e); }
+      },
       async loadFavorites() {
         this.state.loading = true;
         try {
-          await this.notesStore.loadFavorites(this.state.page);
-          if (this.state.activeTab === 'news') {
-            this.state.newsFavorites = this.notesStore.newsFavorites;
-            this.state.total = this.notesStore.newsFavorites.length;
-          } else {
+          await Promise.all([this.notesStore.loadFavorites(this.state.page), this.loadQuoteFavorites()]);
+          if (this.state.activeTab === 'question') {
             this.state.questionFavorites = this.notesStore.questionFavorites;
             this.state.total = this.notesStore.questionFavorites.length;
+          } else {
+            this.state.newsFavorites = this.notesStore.newsFavorites;
+            this.state.total = this.filteredNews.length;
           }
         } catch(e) { console.warn('加载收藏失败:', e); }
         finally { this.state.loading = false; }

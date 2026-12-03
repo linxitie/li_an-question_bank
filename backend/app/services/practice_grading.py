@@ -160,7 +160,18 @@ def resolve_practice_scope(questions: Dict[int, QuestionBank],
             _is_fb = str(point.point_name).strip() in ("其他（未细分）", "其他")
             scope_type = scope_type or ("fallback" if _is_fb else "point")
             scope_id = scope_id or point.point_id
-            scope_name = point.point_name
+            # 练习记录统一为「科目 · 知识点 · 考点」：只写考点名时，
+            # 同一考点名会跨科目重名（如「其他」「政治理论」），学生无法分辨。
+            _parts = []
+            for _v in (
+                getattr(getattr(first, "subject", None), "subject_name", ""),
+                getattr(getattr(first, "sub_category", None), "name", ""),
+                point.point_name,
+            ):
+                _t = str(_v or "").strip()
+                if _t and _t not in _parts:
+                    _parts.append(_t)
+            scope_name = " · ".join(_parts) if _parts else point.point_name
         if sub_category_id is None and first is not None:
             sub_category_id = getattr(first, "sub_category_id", None)
 

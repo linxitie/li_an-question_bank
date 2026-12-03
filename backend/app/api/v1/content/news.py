@@ -170,6 +170,9 @@ async def get_news(
                 "url": a.url,
                 "source": a.source,
                 "category": a.category,
+                "business_category": a.business_category,
+                "region": a.region,
+                "region_level": a.region_level,
                 "publish_date": a.publish_date.isoformat() if a.publish_date else None,
                 "summary": a.summary,
                 "content": a.content or "",
@@ -880,9 +883,15 @@ async def get_notes(
         .order_by(NewsNote.quote_position)
         .all()
     )
+    article = db.query(NewsArticle).filter(NewsArticle.news_id == news_id).first()
+    news_title = article.title if article else ""
+    news_source = article.source if article else ""
 
     return {
         "total": len(notes),
+        "news_id": news_id,
+        "news_title": news_title,
+        "news_source": news_source,
         "items": [
             {
                 "note_id": n.note_id,
@@ -893,6 +902,9 @@ async def get_notes(
                 "line_style": n.line_style or "wavy",
                 "create_time": n.create_time.isoformat() if n.create_time else None,
                 "update_time": n.update_time.isoformat() if n.update_time else None,
+                "news_id": news_id,
+                "news_title": news_title,
+                "news_source": news_source,
             }
             for n in notes
         ],

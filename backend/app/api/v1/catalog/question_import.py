@@ -341,17 +341,26 @@ def _build_subcategory_suggestion(subject_id: Optional[int], content: str,
         return {'name': str(manual).strip(), 'confidence': 1.0}
     if not subject_id:
         return {'name': '', 'confidence': 0.0}
-    result = QuestionClassifier().classify(content, subject_id)
-    name = result.sub_category_name
-    if not name or name == UNCLASSIFIED:
-        return {'name': '', 'confidence': 0.0}
-    confidence = result.confidence
-    if confidence <= 0.0:
-        # classify() 成功分支的 confidence 承载考点置信度：子科目已命中但
-        # 考点未命中时为 0.0。给保守基线 0.5（恰好不触发 need_review，
-        # 又不虚高），定位是「建议预填 + 教师复核」。
-        confidence = 0.5
-    return {'name': name, 'confidence': round(float(confidence), 2)}
+    # P3：子科目建议与入库分类共用同一引擎（classifier_v3），
+    # 避免预览显示 A 知识点、入库却落到 B 知识点的两套口径。
+    try:
+        from ....services.taxonomy.classifier_v3 import default_classifier
+        from ....services.taxonomy.canonical import sc_name as _sc_name
+        res = default_classifier().classify(content, subject_id)
+        name = _sc_name(res.get('sub_category_id'))
+        if not name:
+            return {'name': '', 'confidence': 0.0}
+        # 分数按 10 分满分折算成 0..1；auto=10 分 → 1.0，review=6 分 → 0.6。
+        confidence = min(1.0, max(0.5, float(res.get('score') or 0.0) / 10.0))
+        return {'name': name, 'confidence': round(confidence, 2)}
+    except Exception:
+        # 引擎不可用时才回退旧分类器，且不把未知写成「其他」。
+        result = QuestionClassifier().classify(content, subject_id)
+        name = result.sub_category_name
+        if not name or name == UNCLASSIFIED:
+            return {'name': '', 'confidence': 0.0}
+        confidence = result.confidence or 0.5
+        return {'name': name, 'confidence': round(float(confidence), 2)}
 
 
 # I-7：考点关联 + 科目/题型取建（pure move 自本文件，原 :302/:336/:374）
@@ -2984,7 +2993,8 @@ async def confirm_batch_import(
         record.complete_time = datetime.now()
         if errors:
             record.error_messages = dump_json_once(errors)
-        _link_knowledge_points(db, new_questions)
+        _class_stats: Dict[str, Any] = {}
+        _link_knowledge_points(db, new_questions, stats=_class_stats)
         db.commit()
 
         # ★ P3-11：主入库路径接建组。题目已提交后再挂组，失败只丢组关系不丢题。
@@ -3121,6 +3131,7 @@ async def confirm_batch_import(
             'match_rate': preview_data.get('match_rate', 0),
             'group_stats': group_stats,
             'gaps': gaps,
+            'classification': _class_stats,
             'message': message,
         }
     except Exception as e:

@@ -105,19 +105,42 @@ def matched_fields(news: NewsArticle, keyword: str | None) -> list[str]:
 
 
 def category_counts(db: Session) -> dict:
+    """新闻 2.0 分类计数：业务 6 类 + 地域。
+
+    items 仍保留 category 字段给旧前端用，但值已切换为 business_category，
+    避免“理论/公安要闻”旧类与 6 类混着展示。
+    """
     rows = (
-        db.query(NewsArticle.category, NewsArticle.category_code, func.count(NewsArticle.news_id))
+        db.query(NewsArticle.business_category, func.count(NewsArticle.news_id))
         .filter(NewsArticle.status == 1)
-        .group_by(NewsArticle.category, NewsArticle.category_code)
+        .group_by(NewsArticle.business_category)
         .all()
     )
     items = []
-    for category, code, count in rows:
+    for category, count in rows:
         name = category or "未分类"
         items.append({
             "category": name,
-            "category_code": code or CATEGORY_ALIASES.get(name),
+            "business_category": name,
+            "category_code": None,
             "count": count,
         })
     items.sort(key=lambda item: (-item["count"], item["category"]))
-    return {"total": sum(item["count"] for item in items), "items": items}
+
+    region_rows = (
+        db.query(NewsArticle.region, NewsArticle.region_level, func.count(NewsArticle.news_id))
+        .filter(NewsArticle.status == 1)
+        .group_by(NewsArticle.region, NewsArticle.region_level)
+        .all()
+    )
+    regions = [
+        {"region": name or "全国", "region_level": level or "national", "count": count}
+        for name, level, count in region_rows
+    ]
+    regions.sort(key=lambda item: (-item["count"], item["region"]))
+    return {
+        "total": sum(item["count"] for item in items),
+        "items": items,
+        "business_categories": items,
+        "regions": regions,
+    }

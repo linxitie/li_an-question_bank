@@ -1,0 +1,4957 @@
+{
+  "batch": "restore-hidden-v1",
+  "applied_at": "2026-12-03 14:42:42",
+  "backup": "D:\\砺安题库\\砺安题库\\backend\\data\\backups\\question_bank_pre_restore_20261203_144238.db",
+  "duplicates_hidden": 614,
+  "restored": 494,
+  "stats": {
+    "auto": 242,
+    "subject_3": 241,
+    "review": 150,
+    "blocked": 102,
+    "subject_2": 40,
+    "subject_1": 213
+  },
+  "items": [
+    {
+      "question_id": 641,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 642,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 645,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 646,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 648,
+      "subject_id": 3,
+      "point_id": 79,
+      "point_name": "服务群众",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 649,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 650,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 652,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 653,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 655,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 656,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 662,
+      "subject_id": 3,
+      "point_id": 91,
+      "point_name": "事态研判",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 5.88,
+      "reason": "{\"hits\": [\"聚集\"], \"margin\": 1.88, \"rule\": 2.0, \"example\": 1.88}"
+    },
+    {
+      "question_id": 665,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 668,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 1194,
+      "subject_id": 3,
+      "point_id": 67,
+      "point_name": "宪法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 9.9,
+      "reason": "{\"hits\": [\"宪法\", \"国家主席\", \"人大\"], \"margin\": 7.15, \"rule\": 7.0, \"example\": 0.9}"
+    },
+    {
+      "question_id": 1213,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 1337,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 6.49,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 4.16, \"rule\": 3.0, \"example\": 1.49}"
+    },
+    {
+      "question_id": 1462,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 2.42,
+      "reason": "{\"hits\": [\"任务\"], \"margin\": 2.14, \"rule\": 2.0, \"example\": 0.42}"
+    },
+    {
+      "question_id": 1729,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 4.35,
+      "reason": "{\"hits\": [\"指挥中心\"], \"margin\": 2.21, \"rule\": 3.0, \"example\": 1.35}"
+    },
+    {
+      "question_id": 1831,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 6.37,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 3.38, \"rule\": 3.0, \"example\": 1.37}"
+    },
+    {
+      "question_id": 1832,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 2264,
+      "subject_id": 3,
+      "point_id": 67,
+      "point_name": "宪法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 16.17,
+      "reason": "{\"hits\": [\"宪法\", \"全国人民代表大会\"], \"margin\": 13.35, \"rule\": 5.0, \"example\": 9.17}"
+    },
+    {
+      "question_id": 2430,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 2559,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 2983,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 2.11,
+      "reason": "{\"hits\": [], \"margin\": 0.04, \"rule\": 0.0, \"example\": 0.11}"
+    },
+    {
+      "question_id": 3213,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3217,
+      "subject_id": 2,
+      "point_id": 51,
+      "point_name": "公文写作",
+      "sub_category_id": 11,
+      "tier": "blocked",
+      "score": 3.0,
+      "reason": "{\"hits\": [\"材料:通报\", \"材料:意见\", \"材料:决定\"], \"margin\": 1.0, \"rule\": 3.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3218,
+      "subject_id": 2,
+      "point_id": 35,
+      "point_name": "问题概括",
+      "sub_category_id": 8,
+      "tier": "blocked",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"问题\"], \"margin\": 0.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3219,
+      "subject_id": 2,
+      "point_id": 43,
+      "point_name": "词句理解",
+      "sub_category_id": 9,
+      "tier": "blocked",
+      "score": 2.08,
+      "reason": "{\"hits\": [], \"margin\": 2.08, \"rule\": 0.0, \"example\": 0.08}"
+    },
+    {
+      "question_id": 3220,
+      "subject_id": 2,
+      "point_id": 46,
+      "point_name": "问题识别",
+      "sub_category_id": 10,
+      "tier": "blocked",
+      "score": 5.0,
+      "reason": "{\"hits\": [\"存在的问题\"], \"margin\": 0.77, \"rule\": 3.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3221,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "blocked",
+      "score": 2.07,
+      "reason": "{\"hits\": [], \"margin\": 2.07, \"rule\": 0.0, \"example\": 0.07}"
+    },
+    {
+      "question_id": 3318,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3319,
+      "subject_id": 1,
+      "point_id": 3,
+      "point_name": "马克思主义基本原理",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 7.86,
+      "reason": "{\"hits\": [\"马克思主义\", \"物质\"], \"margin\": 3.1, \"rule\": 5.0, \"example\": 0.86},\"override\":\"politics\""
+    },
+    {
+      "question_id": 3320,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 5.05,
+      "reason": "{\"hits\": [\"共同富裕\"], \"margin\": 2.03, \"rule\": 3.0, \"example\": 0.05},\"override\":\"politics\""
+    },
+    {
+      "question_id": 3404,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3405,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3406,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3407,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3408,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3409,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3410,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3411,
+      "subject_id": 3,
+      "point_id": 85,
+      "point_name": "信息分析",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 4.6,
+      "reason": "{\"hits\": [\"线索\"], \"margin\": 0.6, \"rule\": 2.0, \"example\": 0.6}"
+    },
+    {
+      "question_id": 3412,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3413,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3414,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3415,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3416,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 0.42,
+      "reason": "{\"hits\": [], \"margin\": 0.08, \"rule\": 0.0, \"example\": 0.42}"
+    },
+    {
+      "question_id": 3417,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3418,
+      "subject_id": 3,
+      "point_id": 70,
+      "point_name": "行政执法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 5.4,
+      "reason": "{\"hits\": [\"传唤\"], \"margin\": 2.59, \"rule\": 2.0, \"example\": 1.4}"
+    },
+    {
+      "question_id": 3419,
+      "subject_id": 3,
+      "point_id": 86,
+      "point_name": "信息应用",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 2.21,
+      "reason": "{\"hits\": [], \"margin\": 0.02, \"rule\": 0.0, \"example\": 0.21}"
+    },
+    {
+      "question_id": 3420,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"研究\"], \"margin\": 1.69, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3421,
+      "subject_id": 1,
+      "point_id": 1,
+      "point_name": "习近平新时代中国特色社会主义思想",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 0.0,
+      "reason": "{\"fallback\":true}"
+    },
+    {
+      "question_id": 3422,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 5.69,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 1.69, \"rule\": 3.0, \"example\": 0.69}"
+    },
+    {
+      "question_id": 3423,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 4.98,
+      "reason": "{\"hits\": [\"任务\"], \"margin\": 2.37, \"rule\": 2.0, \"example\": 0.98}"
+    },
+    {
+      "question_id": 3424,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 4.67,
+      "reason": "{\"hits\": [\"任务\"], \"margin\": 2.1, \"rule\": 2.0, \"example\": 0.67}"
+    },
+    {
+      "question_id": 3425,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3426,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3427,
+      "subject_id": 3,
+      "point_id": 64,
+      "point_name": "人民警察职业纪律",
+      "sub_category_id": 13,
+      "tier": "review",
+      "score": 8.64,
+      "reason": "{\"hits\": [\"纪律\", \"停止执行职务\"], \"margin\": 8.64, \"rule\": 5.0, \"example\": 1.64}"
+    },
+    {
+      "question_id": 3428,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3429,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 17.28,
+      "reason": "{\"hits\": [\"依法治国\", \"法治政府\", \"依法行政\"], \"margin\": 14.59, \"rule\": 9.0, \"example\": 6.28}"
+    },
+    {
+      "question_id": 3430,
+      "subject_id": 3,
+      "point_id": 66,
+      "point_name": "法学基础理论",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 10.17,
+      "reason": "{\"hits\": [\"立法\", \"法律解释\", \"法律部门\"], \"margin\": 7.78, \"rule\": 8.0, \"example\": 0.17}"
+    },
+    {
+      "question_id": 3431,
+      "subject_id": 3,
+      "point_id": 66,
+      "point_name": "法学基础理论",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 5.09,
+      "reason": "{\"hits\": [\"司法\"], \"margin\": 0.09, \"rule\": 2.0, \"example\": 1.09}"
+    },
+    {
+      "question_id": 3432,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3433,
+      "subject_id": 3,
+      "point_id": 67,
+      "point_name": "宪法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 11.0,
+      "reason": "{\"hits\": [\"宪法\", \"国务院\", \"人大\"], \"margin\": 4.64, \"rule\": 6.0, \"example\": 3.0}"
+    },
+    {
+      "question_id": 3434,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3435,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3436,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3437,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3438,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 2.76,
+      "reason": "{\"hits\": [], \"margin\": 0.06, \"rule\": 0.0, \"example\": 0.76}"
+    },
+    {
+      "question_id": 3439,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3440,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3441,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3442,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3443,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 6.67,
+      "reason": "{\"hits\": [\"刑法\", \"故意\"], \"margin\": 3.96, \"rule\": 4.0, \"example\": 0.67}"
+    },
+    {
+      "question_id": 3444,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 7.84,
+      "reason": "{\"hits\": [\"警衔\", \"人民警察\"], \"margin\": 3.57, \"rule\": 5.0, \"example\": 0.84}"
+    },
+    {
+      "question_id": 3445,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3446,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 8.97,
+      "reason": "{\"hits\": [\"警衔\", \"人民警察\"], \"margin\": 1.67, \"rule\": 5.0, \"example\": 1.97}"
+    },
+    {
+      "question_id": 3447,
+      "subject_id": 3,
+      "point_id": 64,
+      "point_name": "人民警察职业纪律",
+      "sub_category_id": 13,
+      "tier": "auto",
+      "score": 12.32,
+      "reason": "{\"hits\": [\"纪律\", \"处分\", \"违纪\"], \"margin\": 10.17, \"rule\": 6.0, \"example\": 4.32}"
+    },
+    {
+      "question_id": 3448,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3449,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3450,
+      "subject_id": 3,
+      "point_id": 78,
+      "point_name": "组织动员",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 13.15,
+      "reason": "{\"hits\": [\"动员\", \"发动\", \"志愿者\", \"(组织|发动).{0,8}(群众|志愿者)\"], \"margin\": 2.15, \"rule\": 10.0, \"example\": 1.15}"
+    },
+    {
+      "question_id": 3451,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3452,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3453,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3454,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3455,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3456,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3457,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 5.38,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 0.03, \"rule\": 3.0, \"example\": 0.38}"
+    },
+    {
+      "question_id": 3458,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3459,
+      "subject_id": 3,
+      "point_id": 79,
+      "point_name": "服务群众",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3460,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3461,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3462,
+      "subject_id": 3,
+      "point_id": 85,
+      "point_name": "信息分析",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 8.1,
+      "reason": "{\"hits\": [\"研判\", \"线索\", \"分析\"], \"margin\": 0.1, \"rule\": 6.0, \"example\": 0.1}"
+    },
+    {
+      "question_id": 3463,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3464,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3465,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3466,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3467,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3468,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3469,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 0.97,
+      "reason": "{\"hits\": [], \"margin\": 0.66, \"rule\": 0.0, \"example\": 0.97}"
+    },
+    {
+      "question_id": 3470,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3471,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 8.56,
+      "reason": "{\"hits\": [\"公安机关\", \"任务\"], \"margin\": 4.61, \"rule\": 5.0, \"example\": 1.56}"
+    },
+    {
+      "question_id": 3472,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 8.2,
+      "reason": "{\"hits\": [\"公安机关\", \"职能\"], \"margin\": 5.37, \"rule\": 5.0, \"example\": 1.2}"
+    },
+    {
+      "question_id": 3473,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"人民警察\"], \"margin\": 3.57, \"rule\": 3.0, \"example\": 1.0}"
+    },
+    {
+      "question_id": 3474,
+      "subject_id": 3,
+      "point_id": 63,
+      "point_name": "人民警察职业道德",
+      "sub_category_id": 13,
+      "tier": "review",
+      "score": 6.12,
+      "reason": "{\"hits\": [\"职业道德\"], \"margin\": 3.76, \"rule\": 3.0, \"example\": 1.12}"
+    },
+    {
+      "question_id": 3475,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 11.95,
+      "reason": "{\"hits\": [\"社会主义法治\", \"习近平法治思想\"], \"margin\": 9.69, \"rule\": 6.0, \"example\": 3.95}"
+    },
+    {
+      "question_id": 3476,
+      "subject_id": 3,
+      "point_id": 66,
+      "point_name": "法学基础理论",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 5.4,
+      "reason": "{\"hits\": [\"法的价值\"], \"margin\": 3.13, \"rule\": 3.0, \"example\": 0.4}"
+    },
+    {
+      "question_id": 3477,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3478,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3479,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 6.63,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 0.8, \"rule\": 3.0, \"example\": 1.63}"
+    },
+    {
+      "question_id": 3480,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3481,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3482,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3483,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 4.18,
+      "reason": "{\"hits\": [\"警务\"], \"margin\": 0.0, \"rule\": 2.0, \"example\": 0.18}"
+    },
+    {
+      "question_id": 3484,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3485,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3486,
+      "subject_id": 3,
+      "point_id": 82,
+      "point_name": "风险识别",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 6.43,
+      "reason": "{\"hits\": [\"隐患\", \"排查\"], \"margin\": 2.24, \"rule\": 4.0, \"example\": 0.43}"
+    },
+    {
+      "question_id": 3487,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 2.53,
+      "reason": "{\"hits\": [], \"margin\": 0.31, \"rule\": 0.0, \"example\": 0.53}"
+    },
+    {
+      "question_id": 3488,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3489,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 6.65,
+      "reason": "{\"hits\": [\"走访\", \"社区\"], \"margin\": 0.51, \"rule\": 4.0, \"example\": 0.65}"
+    },
+    {
+      "question_id": 3490,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3491,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3492,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3493,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3494,
+      "subject_id": 3,
+      "point_id": 70,
+      "point_name": "行政执法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 8.24,
+      "reason": "{\"hits\": [\"行政复议\", \"行政复议法\"], \"margin\": 1.16, \"rule\": 6.0, \"example\": 0.24}"
+    },
+    {
+      "question_id": 3495,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3496,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3497,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3498,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3499,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3500,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 7.47,
+      "reason": "{\"hits\": [\"处置\", \"现场处置\"], \"margin\": 1.79, \"rule\": 5.0, \"example\": 0.47}"
+    },
+    {
+      "question_id": 3501,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3502,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3503,
+      "subject_id": 3,
+      "point_id": 68,
+      "point_name": "民法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 4.07,
+      "reason": "{\"hits\": [\"处理\"], \"margin\": 1.61, \"rule\": 2.0, \"example\": 0.07}"
+    },
+    {
+      "question_id": 3504,
+      "subject_id": 3,
+      "point_id": 82,
+      "point_name": "风险识别",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 4.47,
+      "reason": "{\"hits\": [\"风险\"], \"margin\": 0.31, \"rule\": 2.0, \"example\": 0.47}"
+    },
+    {
+      "question_id": 3505,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3506,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 11.68,
+      "reason": "{\"hits\": [\"处置\", \"处置措施\", \"现场秩序\"], \"margin\": 4.68, \"rule\": 8.0, \"example\": 1.68}"
+    },
+    {
+      "question_id": 3507,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3508,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3509,
+      "subject_id": 3,
+      "point_id": 82,
+      "point_name": "风险识别",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 7.74,
+      "reason": "{\"hits\": [\"安全风险\", \"风险\"], \"margin\": 1.74, \"rule\": 5.0, \"example\": 0.74}"
+    },
+    {
+      "question_id": 3510,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 7.72,
+      "reason": "{\"hits\": [\"处置\", \"突发事件\"], \"margin\": 3.72, \"rule\": 5.0, \"example\": 0.72}"
+    },
+    {
+      "question_id": 3511,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3512,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3513,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3514,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3515,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3516,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3517,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3518,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3519,
+      "subject_id": 3,
+      "point_id": 92,
+      "point_name": "信息上报",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 4.28,
+      "reason": "{\"hits\": [\"报告\"], \"margin\": 1.67, \"rule\": 2.0, \"example\": 0.28}"
+    },
+    {
+      "question_id": 3520,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 0.35,
+      "reason": "{\"hits\": [], \"margin\": 0.22, \"rule\": 0.0, \"example\": 0.35}"
+    },
+    {
+      "question_id": 3521,
+      "subject_id": 3,
+      "point_id": 66,
+      "point_name": "法学基础理论",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 4.17,
+      "reason": "{\"hits\": [\"司法\"], \"margin\": 0.01, \"rule\": 2.0, \"example\": 0.17}"
+    },
+    {
+      "question_id": 3522,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 0.48,
+      "reason": "{\"hits\": [], \"margin\": 0.16, \"rule\": 0.0, \"example\": 0.48}"
+    },
+    {
+      "question_id": 3523,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 2.44,
+      "reason": "{\"hits\": [], \"margin\": 1.63, \"rule\": 0.0, \"example\": 2.44}"
+    },
+    {
+      "question_id": 3524,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 0.98,
+      "reason": "{\"hits\": [], \"margin\": 0.4, \"rule\": 0.0, \"example\": 0.98}"
+    },
+    {
+      "question_id": 3525,
+      "subject_id": 3,
+      "point_id": 91,
+      "point_name": "事态研判",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 2.33,
+      "reason": "{\"hits\": [], \"margin\": 0.17, \"rule\": 0.0, \"example\": 0.33}"
+    },
+    {
+      "question_id": 3526,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 5.31,
+      "reason": "{\"hits\": [\"人民警察\"], \"margin\": 2.61, \"rule\": 3.0, \"example\": 0.31}"
+    },
+    {
+      "question_id": 3527,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 7.7,
+      "reason": "{\"hits\": [\"依法治国\"], \"margin\": 5.28, \"rule\": 3.0, \"example\": 2.7}"
+    },
+    {
+      "question_id": 3528,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3529,
+      "subject_id": 3,
+      "point_id": 63,
+      "point_name": "人民警察职业道德",
+      "sub_category_id": 13,
+      "tier": "review",
+      "score": 7.44,
+      "reason": "{\"hits\": [\"职业道德\"], \"margin\": 5.31, \"rule\": 3.0, \"example\": 2.44}"
+    },
+    {
+      "question_id": 3530,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 6.95,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 2.78, \"rule\": 3.0, \"example\": 1.95}"
+    },
+    {
+      "question_id": 3531,
+      "subject_id": 3,
+      "point_id": 90,
+      "point_name": "安全保护",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 2.41,
+      "reason": "{\"hits\": [], \"margin\": 0.3, \"rule\": 0.0, \"example\": 0.41}"
+    },
+    {
+      "question_id": 3532,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 6.23,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 2.18, \"rule\": 3.0, \"example\": 1.23}"
+    },
+    {
+      "question_id": 3533,
+      "subject_id": 3,
+      "point_id": 76,
+      "point_name": "宣传教育",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"宣传\", \"教育\"], \"margin\": 3.84, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3534,
+      "subject_id": 3,
+      "point_id": 67,
+      "point_name": "宪法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 9.83,
+      "reason": "{\"hits\": [\"宪法\"], \"margin\": 5.83, \"rule\": 2.0, \"example\": 5.83}"
+    },
+    {
+      "question_id": 3535,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3536,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 12.6,
+      "reason": "{\"hits\": [\"犯罪\", \"量刑\", \"共同犯罪\", \"定罪\"], \"margin\": 8.56, \"rule\": 9.0, \"example\": 1.6}"
+    },
+    {
+      "question_id": 3537,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3538,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 2.04,
+      "reason": "{\"hits\": [], \"margin\": 2.04, \"rule\": 0.0, \"example\": 0.04}"
+    },
+    {
+      "question_id": 3539,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3540,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 7.18,
+      "reason": "{\"hits\": [\"人民警察\", \"拒绝\"], \"margin\": 1.87, \"rule\": 5.0, \"example\": 0.18}"
+    },
+    {
+      "question_id": 3541,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3542,
+      "subject_id": 3,
+      "point_id": 68,
+      "point_name": "民法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 4.44,
+      "reason": "{\"hits\": [\"合同\"], \"margin\": 1.63, \"rule\": 2.0, \"example\": 0.44}"
+    },
+    {
+      "question_id": 3543,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3544,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 11.02,
+      "reason": "{\"hits\": [\"人民警察\", \"拒绝\"], \"margin\": 6.02, \"rule\": 5.0, \"example\": 4.02}"
+    },
+    {
+      "question_id": 3545,
+      "subject_id": 3,
+      "point_id": 83,
+      "point_name": "风险防范",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 4.26,
+      "reason": "{\"hits\": [\"预防\"], \"margin\": 0.06, \"rule\": 2.0, \"example\": 0.26}"
+    },
+    {
+      "question_id": 3546,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3547,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3548,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3549,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 5.22,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 1.02, \"rule\": 3.0, \"example\": 0.22}"
+    },
+    {
+      "question_id": 3550,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3551,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3552,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3553,
+      "subject_id": 3,
+      "point_id": 82,
+      "point_name": "风险识别",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 4.15,
+      "reason": "{\"hits\": [\"识别\"], \"margin\": 0.15, \"rule\": 2.0, \"example\": 0.15}"
+    },
+    {
+      "question_id": 3554,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3555,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3556,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3557,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3558,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3559,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 7.38,
+      "reason": "{\"hits\": [\"警务\", \"人民警察\"], \"margin\": 2.03, \"rule\": 5.0, \"example\": 0.38}"
+    },
+    {
+      "question_id": 3560,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 3.2,
+      "reason": "{\"hits\": [], \"margin\": 0.37, \"rule\": 0.0, \"example\": 1.2}"
+    },
+    {
+      "question_id": 3561,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 14.54,
+      "reason": "{\"hits\": [\"警械\", \"武器\", \"人民警察\"], \"margin\": 10.33, \"rule\": 7.0, \"example\": 5.54}"
+    },
+    {
+      "question_id": 3562,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3563,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3564,
+      "subject_id": 3,
+      "point_id": 69,
+      "point_name": "人民警察法基础知识",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 2.94,
+      "reason": "{\"hits\": [], \"margin\": 0.64, \"rule\": 0.0, \"example\": 0.94}"
+    },
+    {
+      "question_id": 3565,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 11.28,
+      "reason": "{\"hits\": [\"处置\", \"处置措施\", \"(处置|处理).{0,10}(正确|恰当|妥善)\"], \"margin\": 8.52, \"rule\": 9.0, \"example\": 0.28}"
+    },
+    {
+      "question_id": 3566,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3567,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3568,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3569,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 1.91,
+      "reason": "{\"hits\": [], \"margin\": 1.18, \"rule\": 0.0, \"example\": 1.91}"
+    },
+    {
+      "question_id": 3570,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 1.42,
+      "reason": "{\"hits\": [], \"margin\": 0.96, \"rule\": 0.0, \"example\": 1.42}"
+    },
+    {
+      "question_id": 3571,
+      "subject_id": 3,
+      "point_id": 1156,
+      "point_name": "公安工作基本原则",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 5.21,
+      "reason": "{\"hits\": [\"群众路线\"], \"margin\": 1.78, \"rule\": 3.0, \"example\": 0.21}"
+    },
+    {
+      "question_id": 3572,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 5.61,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 1.51, \"rule\": 3.0, \"example\": 0.61}"
+    },
+    {
+      "question_id": 3573,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 7.84,
+      "reason": "{\"hits\": [\"社会主义法治\"], \"margin\": 4.9, \"rule\": 3.0, \"example\": 2.84}"
+    },
+    {
+      "question_id": 3574,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3575,
+      "subject_id": 3,
+      "point_id": 1155,
+      "point_name": "中国特色社会主义",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 6.34,
+      "reason": "{\"hits\": [\"法治建设\"], \"margin\": 0.65, \"rule\": 3.0, \"example\": 1.34}"
+    },
+    {
+      "question_id": 3576,
+      "subject_id": 3,
+      "point_id": 70,
+      "point_name": "行政执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 13.73,
+      "reason": "{\"hits\": [\"行政处罚\", \"罚款\", \"行政处罚决定\"], \"margin\": 8.02, \"rule\": 8.0, \"example\": 3.73}"
+    },
+    {
+      "question_id": 3577,
+      "subject_id": 3,
+      "point_id": 68,
+      "point_name": "民法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 10.37,
+      "reason": "{\"hits\": [\"合同\", \"买卖\", \"所有权\", \"返还\"], \"margin\": 7.99, \"rule\": 8.0, \"example\": 0.37}"
+    },
+    {
+      "question_id": 3578,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3579,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 7.29,
+      "reason": "{\"hits\": [\"缓刑\", \"过失\"], \"margin\": 1.48, \"rule\": 4.0, \"example\": 1.29}"
+    },
+    {
+      "question_id": 3580,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 14.42,
+      "reason": "{\"hits\": [\"公安机关\", \"组织管理条例\", \"公安机关组织\"], \"margin\": 9.68, \"rule\": 9.0, \"example\": 3.42}"
+    },
+    {
+      "question_id": 3581,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3582,
+      "subject_id": 3,
+      "point_id": 76,
+      "point_name": "宣传教育",
+      "sub_category_id": 15,
+      "tier": "blocked",
+      "score": 4.2,
+      "reason": "{\"hits\": [\"宣传\"], \"margin\": 0.2, \"rule\": 2.0, \"example\": 0.2}"
+    },
+    {
+      "question_id": 3583,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3584,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3585,
+      "subject_id": 3,
+      "point_id": 84,
+      "point_name": "信息收集",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3586,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3587,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3588,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3589,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3590,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3591,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3592,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3593,
+      "subject_id": 3,
+      "point_id": 80,
+      "point_name": "调查研究",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3594,
+      "subject_id": 3,
+      "point_id": 70,
+      "point_name": "行政执法基础知识",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 7.22,
+      "reason": "{\"hits\": [\"行政诉讼\"], \"margin\": 1.72, \"rule\": 3.0, \"example\": 2.22}"
+    },
+    {
+      "question_id": 3595,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3596,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "review",
+      "score": 4.49,
+      "reason": "{\"hits\": [\"性质\"], \"margin\": 1.94, \"rule\": 2.0, \"example\": 0.49}"
+    },
+    {
+      "question_id": 3597,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3598,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3599,
+      "subject_id": 3,
+      "point_id": 83,
+      "point_name": "风险防范",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 12.0,
+      "reason": "{\"hits\": [\"防范\", \"预防\", \"预案\", \"(防范|预防|防控).{0,8}(风险|事故|事件)\"], \"margin\": 5.33, \"rule\": 10.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3600,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 2.62,
+      "reason": "{\"hits\": [], \"margin\": 0.28, \"rule\": 0.0, \"example\": 0.62}"
+    },
+    {
+      "question_id": 3601,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3602,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "review",
+      "score": 6.65,
+      "reason": "{\"hits\": [\"处置\", \"处理\"], \"margin\": 2.51, \"rule\": 4.0, \"example\": 0.65}"
+    },
+    {
+      "question_id": 3603,
+      "subject_id": 3,
+      "point_id": 72,
+      "point_name": "公安机关性质与职能",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 5.26,
+      "reason": "{\"hits\": [\"公安机关\"], \"margin\": 1.21, \"rule\": 3.0, \"example\": 0.26}"
+    },
+    {
+      "question_id": 3604,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 2.58,
+      "reason": "{\"hits\": [], \"margin\": 0.33, \"rule\": 0.0, \"example\": 0.58}"
+    },
+    {
+      "question_id": 3605,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3606,
+      "subject_id": 3,
+      "point_id": 93,
+      "point_name": "合理处置",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3607,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3608,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3609,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3610,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3611,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3612,
+      "subject_id": 3,
+      "point_id": 71,
+      "point_name": "刑事执法基础知识",
+      "sub_category_id": 14,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3613,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3614,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3615,
+      "subject_id": 3,
+      "point_id": 74,
+      "point_name": "公安队伍建设",
+      "sub_category_id": 14,
+      "tier": "blocked",
+      "score": 4.31,
+      "reason": "{\"hits\": [\"警力\"], \"margin\": 0.14, \"rule\": 2.0, \"example\": 0.31}"
+    },
+    {
+      "question_id": 3616,
+      "subject_id": 3,
+      "point_id": 88,
+      "point_name": "接警与处警",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3617,
+      "subject_id": 3,
+      "point_id": 81,
+      "point_name": "纠纷化解",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3618,
+      "subject_id": 3,
+      "point_id": 87,
+      "point_name": "巡逻",
+      "sub_category_id": 15,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"police\"}"
+    },
+    {
+      "question_id": 3637,
+      "subject_id": 1,
+      "point_id": 1,
+      "point_name": "习近平新时代中国特色社会主义思想",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 8.14,
+      "reason": "{\"hits\": [\"习近平\", \"总书记\"], \"margin\": 5.99, \"rule\": 4.0, \"example\": 2.14},\"override\":\"politics\""
+    },
+    {
+      "question_id": 3639,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.77,
+      "reason": "{\"hits\": [\"继承\"], \"margin\": 5.77, \"rule\": 2.0, \"example\": 1.77}"
+    },
+    {
+      "question_id": 3651,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "auto",
+      "score": 10.63,
+      "reason": "{\"hits\": [\"面积\", \"蓄水池\", \"(多少|几分之几|多少倍|平方米|立方米)\"], \"margin\": 5.32, \"rule\": 8.0, \"example\": 0.63}"
+    },
+    {
+      "question_id": 3666,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3667,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3668,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3669,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3670,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3671,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3672,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3673,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3674,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3675,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3676,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3726,
+      "subject_id": 1,
+      "point_id": 735,
+      "point_name": "资料类型",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 5.07,
+      "reason": "{\"hits\": [\"资料\"], \"margin\": 1.93, \"rule\": 2.0, \"example\": 1.07}"
+    },
+    {
+      "question_id": 3731,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 15.84,
+      "reason": "{\"hits\": [\"同比\", \"增长\", \"材料:同比\", \"材料:增长\", \"材料:百分点\"], \"margin\": 13.69, \"rule\": 7.0,,\"override\":\"stat\""
+    },
+    {
+      "question_id": 3745,
+      "subject_id": 2,
+      "point_id": 35,
+      "point_name": "问题概括",
+      "sub_category_id": 8,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"概括\", \"材料:问题\", \"材料:不足\"], \"margin\": 1.51, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3746,
+      "subject_id": 2,
+      "point_id": 47,
+      "point_name": "对策建议",
+      "sub_category_id": 10,
+      "tier": "auto",
+      "score": 11.16,
+      "reason": "{\"hits\": [\"建议\", \"解决建议\", \"提出.{0,6}(对策|建议)\"], \"margin\": 8.16, \"rule\": 9.0, \"example\": 0.16}"
+    },
+    {
+      "question_id": 3747,
+      "subject_id": 2,
+      "point_id": 1125,
+      "point_name": "事务写作",
+      "sub_category_id": 11,
+      "tier": "review",
+      "score": 8.16,
+      "reason": "{\"hits\": [\"提纲\", \"(起草|拟写|撰写).{0,10}(讲话稿|发言稿|倡议书|公开信|汇报材料|提纲)\"], \"margin\": 4.16, \"rule\": 6.0, \"example\": 0.16}"
+    },
+    {
+      "question_id": 3748,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "auto",
+      "score": 12.35,
+      "reason": "{\"hits\": [\"自选角度\", \"参考给定资料\", \"(自拟题目|自选角度|结合给定材料|参考给定资料)\"], \"margin\": 12.35, \"rule\": 10.0, \"example\": 0.35}"
+    },
+    {
+      "question_id": 3749,
+      "subject_id": 2,
+      "point_id": 38,
+      "point_name": "对策概括",
+      "sub_category_id": 8,
+      "tier": "blocked",
+      "score": 6.52,
+      "reason": "{\"hits\": [\"做法\", \"材料:措施\", \"材料:经验\"], \"margin\": 0.52, \"rule\": 4.0, \"example\": 0.52}"
+    },
+    {
+      "question_id": 3750,
+      "subject_id": 2,
+      "point_id": 41,
+      "point_name": "观点分析",
+      "sub_category_id": 9,
+      "tier": "auto",
+      "score": 11.0,
+      "reason": "{\"hits\": [\"谈谈你的理解\", \"理解\", \"(谈|分析).{0,8}(理解|认识|看法)\"], \"margin\": 8.0, \"rule\": 9.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3751,
+      "subject_id": 2,
+      "point_id": 1125,
+      "point_name": "事务写作",
+      "sub_category_id": 11,
+      "tier": "review",
+      "score": 8.16,
+      "reason": "{\"hits\": [\"调研报告\", \"提纲\", \"材料:总结\"], \"margin\": 3.16, \"rule\": 6.0, \"example\": 0.16}"
+    },
+    {
+      "question_id": 3752,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "auto",
+      "score": 12.27,
+      "reason": "{\"hits\": [\"自选角度\", \"参考给定资料\", \"(自拟题目|自选角度|结合给定材料|参考给定资料)\"], \"margin\": 9.27, \"rule\": 10.0, \"example\": 0.27}"
+    },
+    {
+      "question_id": 3798,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3799,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3809,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"math\"}"
+    },
+    {
+      "question_id": 3827,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 13.64,
+      "reason": "{\"hits\": [\"定义\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 11.54, \"rule\": 9.0, \"example\",\"override\":\"judge\""
+    },
+    {
+      "question_id": 3830,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 17.89,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"不属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 15.84, \"rule\": 1,\"override\":\"judge\""
+    },
+    {
+      "question_id": 3858,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 8.83,
+      "reason": "{\"hits\": [\"材料:同比\", \"材料:增长\", \"材料:百分点\", \"材料:增速\", \"材料:占比\"], \"margin\": 3.85, \"rule\":,\"override\":\"stat\""
+    },
+    {
+      "question_id": 3876,
+      "subject_id": 2,
+      "point_id": 38,
+      "point_name": "对策概括",
+      "sub_category_id": 8,
+      "tier": "review",
+      "score": 6.52,
+      "reason": "{\"hits\": [\"做法\", \"材料:做法\", \"材料:措施\"], \"margin\": 1.52, \"rule\": 4.0, \"example\": 0.52}"
+    },
+    {
+      "question_id": 3877,
+      "subject_id": 2,
+      "point_id": 47,
+      "point_name": "对策建议",
+      "sub_category_id": 10,
+      "tier": "auto",
+      "score": 14.13,
+      "reason": "{\"hits\": [\"建议\", \"措施\", \"解决建议\", \"提出.{0,6}(对策|建议)\", \"材料:措施\"], \"margin\": 9.13, \"rule\": 12.0, \"example\": 0.13}"
+    },
+    {
+      "question_id": 3878,
+      "subject_id": 2,
+      "point_id": 1125,
+      "point_name": "事务写作",
+      "sub_category_id": 11,
+      "tier": "blocked",
+      "score": 4.13,
+      "reason": "{\"hits\": [\"公开信\"], \"margin\": 1.13, \"rule\": 2.0, \"example\": 0.13}"
+    },
+    {
+      "question_id": 3879,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "review",
+      "score": 9.33,
+      "reason": "{\"hits\": [\"自选角度\", \"(自拟题目|自选角度|结合给定材料|参考给定资料)\"], \"margin\": 9.33, \"rule\": 7.0, \"example\": 0.33}"
+    },
+    {
+      "question_id": 3880,
+      "subject_id": 2,
+      "point_id": 38,
+      "point_name": "对策概括",
+      "sub_category_id": 8,
+      "tier": "blocked",
+      "score": 5.54,
+      "reason": "{\"hits\": [\"做法\", \"材料:经验\"], \"margin\": 0.54, \"rule\": 3.0, \"example\": 0.54}"
+    },
+    {
+      "question_id": 3881,
+      "subject_id": 2,
+      "point_id": 43,
+      "point_name": "词句理解",
+      "sub_category_id": 9,
+      "tier": "auto",
+      "score": 15.21,
+      "reason": "{\"hits\": [\"这句话\", \"谈谈你对\", \"(这句话|划线句子).{0,10}(含义|理解)\", \"谈谈你对.{0,30}(理解|认识)\"], \"margin\": 6.21, \"rule\": 13.0, \"example\": 0.21}"
+    },
+    {
+      "question_id": 3882,
+      "subject_id": 2,
+      "point_id": 56,
+      "point_name": "话题作文",
+      "sub_category_id": 12,
+      "tier": "auto",
+      "score": 10.0,
+      "reason": "{\"hits\": [\"为话题\", \"话题\", \"(围绕|以).{0,20}(话题|主题)\"], \"margin\": 7.94, \"rule\": 8.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3883,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "auto",
+      "score": 12.26,
+      "reason": "{\"hits\": [\"自选角度\", \"参考给定资料\", \"(自拟题目|自选角度|结合给定材料|参考给定资料)\"], \"margin\": 12.26, \"rule\": 10.0, \"example\": 0.26}"
+    },
+    {
+      "question_id": 3888,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 4.2,
+      "reason": "{\"hits\": [\"行政\"], \"margin\": 2.04, \"rule\": 2.0, \"example\": 0.2}"
+    },
+    {
+      "question_id": 3890,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 2.0,
+      "reason": "{\"hits\": [\"教育\"], \"margin\": 1.86, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3892,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 4.41,
+      "reason": "{\"hits\": [\"条例\"], \"margin\": 0.27, \"rule\": 2.0, \"example\": 0.41}"
+    },
+    {
+      "question_id": 3901,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.11,
+      "reason": "{\"hits\": [\"家庭急救\"], \"margin\": 5.11, \"rule\": 3.0, \"example\": 0.11}"
+    },
+    {
+      "question_id": 3913,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"人口\", \"社区\"], \"margin\": 3.91, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3921,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3922,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 3923,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 2.04,
+      "reason": "{\"hits\": [], \"margin\": 0.01, \"rule\": 0.0, \"example\": 0.04}"
+    },
+    {
+      "question_id": 3924,
+      "subject_id": 1,
+      "point_id": 3,
+      "point_name": "马克思主义基本原理",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 2.0,
+      "reason": "{\"hits\": [\"矛盾\"], \"margin\": 1.87, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3925,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 0.26,
+      "reason": "{\"hits\": [], \"margin\": 0.06, \"rule\": 0.0, \"example\": 0.26}"
+    },
+    {
+      "question_id": 3926,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"社会\"], \"margin\": 1.97, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 3927,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.17,
+      "reason": "{\"hits\": [\"加强\"], \"margin\": 2.12, \"rule\": 2.0, \"example\": 0.17}"
+    },
+    {
+      "question_id": 3928,
+      "subject_id": 1,
+      "point_id": 11,
+      "point_name": "科技常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.56,
+      "reason": "{\"hits\": [\"人工智能\"], \"margin\": 5.56, \"rule\": 3.0, \"example\": 0.56}"
+    },
+    {
+      "question_id": 3929,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "blocked",
+      "score": 2.41,
+      "reason": "{\"hits\": [], \"margin\": 0.3, \"rule\": 0.0, \"example\": 0.41}"
+    },
+    {
+      "question_id": 3930,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 2.16,
+      "reason": "{\"hits\": [], \"margin\": 0.08, \"rule\": 0.0, \"example\": 0.16}"
+    },
+    {
+      "question_id": 3970,
+      "subject_id": 1,
+      "point_id": 23,
+      "point_name": "类比推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 3971,
+      "subject_id": 1,
+      "point_id": 23,
+      "point_name": "类比推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 3972,
+      "subject_id": 1,
+      "point_id": 23,
+      "point_name": "类比推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 3973,
+      "subject_id": 1,
+      "point_id": 23,
+      "point_name": "类比推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 3974,
+      "subject_id": 1,
+      "point_id": 23,
+      "point_name": "类比推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 3998,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 10.15,
+      "reason": "{\"hits\": [\"同比\", \"增长\"], \"margin\": 7.31, \"rule\": 4.0, \"example\": 4.15},\"override\":\"stat\""
+    },
+    {
+      "question_id": 3999,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 10.74,
+      "reason": "{\"hits\": [\"同比\"], \"margin\": 6.33, \"rule\": 2.0, \"example\": 6.74},\"override\":\"stat\""
+    },
+    {
+      "question_id": 4000,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 3.04,
+      "reason": "{\"hits\": [], \"margin\": 2.28, \"rule\": 0.0, \"example\": 3.04}"
+    },
+    {
+      "question_id": 4006,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4010,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 12.5,
+      "reason": "{\"hits\": [\"比重\", \"比重\", \"材料:增长\", \"材料:比重\", \"材料:百分点\", \"材料:占比\"], \"margin\": 8.5, \"rule,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4014,
+      "subject_id": 1,
+      "point_id": 21,
+      "point_name": "图形推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 4016,
+      "subject_id": 2,
+      "point_id": 38,
+      "point_name": "对策概括",
+      "sub_category_id": 8,
+      "tier": "blocked",
+      "score": 5.24,
+      "reason": "{\"hits\": [\"举措\", \"材料:举措\"], \"margin\": 0.24, \"rule\": 3.0, \"example\": 0.24}"
+    },
+    {
+      "question_id": 4017,
+      "subject_id": 2,
+      "point_id": 44,
+      "point_name": "评析辨析",
+      "sub_category_id": 9,
+      "tier": "blocked",
+      "score": 3.0,
+      "reason": "{\"hits\": [\"材料:评价\"], \"margin\": 0.97, \"rule\": 1.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4018,
+      "subject_id": 2,
+      "point_id": 47,
+      "point_name": "对策建议",
+      "sub_category_id": 10,
+      "tier": "review",
+      "score": 8.11,
+      "reason": "{\"hits\": [\"建议\", \"提出.{0,6}(对策|建议)\"], \"margin\": 8.11, \"rule\": 6.0, \"example\": 0.11}"
+    },
+    {
+      "question_id": 4019,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "review",
+      "score": 9.13,
+      "reason": "{\"hits\": [\"自选角度\", \"(自拟题目|自选角度|结合给定材料|参考给定资料)\"], \"margin\": 5.13, \"rule\": 7.0, \"example\": 0.13}"
+    },
+    {
+      "question_id": 4020,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "blocked",
+      "score": 2.04,
+      "reason": "{\"hits\": [], \"margin\": 2.04, \"rule\": 0.0, \"example\": 0.04}"
+    },
+    {
+      "question_id": 4021,
+      "subject_id": 2,
+      "point_id": 41,
+      "point_name": "观点分析",
+      "sub_category_id": 9,
+      "tier": "blocked",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"理解\"], \"margin\": 0.91, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4022,
+      "subject_id": 2,
+      "point_id": 47,
+      "point_name": "对策建议",
+      "sub_category_id": 10,
+      "tier": "review",
+      "score": 8.24,
+      "reason": "{\"hits\": [\"建议\", \"提出.{0,6}(对策|建议)\"], \"margin\": 3.24, \"rule\": 6.0, \"example\": 0.24}"
+    },
+    {
+      "question_id": 4023,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "auto",
+      "score": 12.3,
+      "reason": "{\"hits\": [\"自选角度\", \"参考给定资料\", \"(自拟题目|自选角度|结合给定材料|参考给定资料)\"], \"margin\": 12.3, \"rule\": 10.0, \"example\": 0.3}"
+    },
+    {
+      "question_id": 4024,
+      "subject_id": 1,
+      "point_id": 12,
+      "point_name": "时政热点",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 6.16,
+      "reason": "{\"hits\": [\"会议\", \"全会\"], \"margin\": 4.12, \"rule\": 4.0, \"example\": 0.16}"
+    },
+    {
+      "question_id": 4025,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"社会\", \"社区\"], \"margin\": 1.96, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4026,
+      "subject_id": 1,
+      "point_id": 9,
+      "point_name": "生态常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"环境\", \"污染\"], \"margin\": 3.92, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4027,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.0,
+      "reason": "{\"hits\": [\"法律责任\"], \"margin\": 5.0, \"rule\": 3.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4028,
+      "subject_id": 1,
+      "point_id": 9,
+      "point_name": "生态常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 8.0,
+      "reason": "{\"hits\": [\"碳中和\", \"低碳\", \"节能\"], \"margin\": 5.84, \"rule\": 6.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4029,
+      "subject_id": 1,
+      "point_id": 3,
+      "point_name": "马克思主义基本原理",
+      "sub_category_id": 1,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"politics\"}"
+    },
+    {
+      "question_id": 4030,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 6.45,
+      "reason": "{\"hits\": [\"宪法\", \"行政\"], \"margin\": 6.45, \"rule\": 4.0, \"example\": 0.45}"
+    },
+    {
+      "question_id": 4031,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 2.0,
+      "reason": "{\"hits\": [\"处罚\"], \"margin\": 2.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4032,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 6.13,
+      "reason": "{\"hits\": [\"犯罪\", \"赔偿\"], \"margin\": 1.13, \"rule\": 4.0, \"example\": 0.13}"
+    },
+    {
+      "question_id": 4033,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"行政\"], \"margin\": 4.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4034,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 2.05,
+      "reason": "{\"hits\": [], \"margin\": 2.05, \"rule\": 0.0, \"example\": 0.05}"
+    },
+    {
+      "question_id": 4035,
+      "subject_id": 1,
+      "point_id": 3,
+      "point_name": "马克思主义基本原理",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"物质\"], \"margin\": 4.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4036,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 2.1,
+      "reason": "{\"hits\": [], \"margin\": 0.04, \"rule\": 0.0, \"example\": 0.1}"
+    },
+    {
+      "question_id": 4037,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 4.53,
+      "reason": "{\"hits\": [\"节气\"], \"margin\": 2.46, \"rule\": 2.0, \"example\": 0.53}"
+    },
+    {
+      "question_id": 4038,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 0.25,
+      "reason": "{\"hits\": [], \"margin\": 0.01, \"rule\": 0.0, \"example\": 0.25}"
+    },
+    {
+      "question_id": 4039,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 2.28,
+      "reason": "{\"hits\": [], \"margin\": 2.28, \"rule\": 0.0, \"example\": 0.28},\"override\":\"judge\""
+    },
+    {
+      "question_id": 4040,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.32,
+      "reason": "{\"hits\": [\"属于\"], \"margin\": 4.32, \"rule\": 2.0, \"example\": 0.32}"
+    },
+    {
+      "question_id": 4041,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 7.86,
+      "reason": "{\"hits\": [\"规划\", \"材料:规划纲要\", \"材料:规划\", \"材料:纲要\", \"材料:改革\", \"材料:首都\"], \"margin\": 5.44, \"rule\": 5.0, \"example\": 0.86}"
+    },
+    {
+      "question_id": 4042,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"行政\"], \"margin\": 1.89, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4043,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"文化\"], \"margin\": 1.95, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4044,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 6.37,
+      "reason": "{\"hits\": [\"十四五\", \"规划\"], \"margin\": 4.05, \"rule\": 4.0, \"example\": 0.37}"
+    },
+    {
+      "question_id": 4045,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 2.53,
+      "reason": "{\"hits\": [\"规划\"], \"margin\": 0.48, \"rule\": 2.0, \"example\": 0.53}"
+    },
+    {
+      "question_id": 4046,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 6.11,
+      "reason": "{\"hits\": [\"规划\", \"试点\"], \"margin\": 4.02, \"rule\": 4.0, \"example\": 0.11}"
+    },
+    {
+      "question_id": 4047,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"加强\", \"最能\"], \"margin\": 3.83, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4048,
+      "subject_id": 1,
+      "point_id": 1,
+      "point_name": "习近平新时代中国特色社会主义思想",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 0.29,
+      "reason": "{\"hits\": [], \"margin\": 0.14, \"rule\": 0.0, \"example\": 0.29}"
+    },
+    {
+      "question_id": 4049,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 5.21,
+      "reason": "{\"hits\": [\"政府工作报告\"], \"margin\": 3.01, \"rule\": 3.0, \"example\": 0.21}"
+    },
+    {
+      "question_id": 4050,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 2.18,
+      "reason": "{\"hits\": [], \"margin\": 0.13, \"rule\": 0.0, \"example\": 0.18}"
+    },
+    {
+      "question_id": 4051,
+      "subject_id": 1,
+      "point_id": 3,
+      "point_name": "马克思主义基本原理",
+      "sub_category_id": 1,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"politics\"}"
+    },
+    {
+      "question_id": 4052,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 0.17,
+      "reason": "{\"hits\": [], \"margin\": 0.04, \"rule\": 0.0, \"example\": 0.17}"
+    },
+    {
+      "question_id": 4053,
+      "subject_id": 1,
+      "point_id": 1,
+      "point_name": "习近平新时代中国特色社会主义思想",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 0.27,
+      "reason": "{\"hits\": [], \"margin\": 0.16, \"rule\": 0.0, \"example\": 0.27}"
+    },
+    {
+      "question_id": 4054,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 0.06,
+      "reason": "{\"hits\": [], \"margin\": 0.06, \"rule\": 0.0, \"example\": 0.06}"
+    },
+    {
+      "question_id": 4055,
+      "subject_id": 1,
+      "point_id": 10,
+      "point_name": "法律常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 2.0,
+      "reason": "{\"hits\": [\"行政\"], \"margin\": 1.94, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4056,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 9.35,
+      "reason": "{\"hits\": [\"古代\", \"诗句\", \"诗\", \"诗人\"], \"margin\": 7.27, \"rule\": 7.0, \"example\": 0.35},\"override\":\"common\""
+    },
+    {
+      "question_id": 4057,
+      "subject_id": 1,
+      "point_id": 778,
+      "point_name": "地理",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"板块\"], \"margin\": 4.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4058,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "blocked",
+      "score": 2.16,
+      "reason": "{\"hits\": [], \"margin\": 2.16, \"rule\": 0.0, \"example\": 0.16}"
+    },
+    {
+      "question_id": 4059,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4060,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4061,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4062,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4063,
+      "subject_id": 1,
+      "point_id": 9,
+      "point_name": "生态常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 4.07,
+      "reason": "{\"hits\": [\"生态\"], \"margin\": 0.07, \"rule\": 2.0, \"example\": 0.07}"
+    },
+    {
+      "question_id": 4064,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 8.55,
+      "reason": "{\"hits\": [\"十四五\", \"纲要\", \"材料:规划\", \"材料:试点\"], \"margin\": 6.47, \"rule\": 6.0, \"example\": 0.55}"
+    },
+    {
+      "question_id": 4065,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4066,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.18,
+      "reason": "{\"hits\": [\"加强\"], \"margin\": 1.96, \"rule\": 2.0, \"example\": 0.18}"
+    },
+    {
+      "question_id": 4067,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "blocked",
+      "score": 2.1,
+      "reason": "{\"hits\": [], \"margin\": 2.1, \"rule\": 0.0, \"example\": 0.1}"
+    },
+    {
+      "question_id": 4068,
+      "subject_id": 1,
+      "point_id": 1,
+      "point_name": "习近平新时代中国特色社会主义思想",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 0.36,
+      "reason": "{\"hits\": [], \"margin\": 0.21, \"rule\": 0.0, \"example\": 0.36}"
+    },
+    {
+      "question_id": 4069,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4070,
+      "subject_id": 1,
+      "point_id": 9,
+      "point_name": "生态常识",
+      "sub_category_id": 2,
+      "tier": "auto",
+      "score": 11.21,
+      "reason": "{\"hits\": [\"生态\", \"环境\", \"生物多样性\", \"低碳\"], \"margin\": 9.07, \"rule\": 9.0, \"example\": 0.21}"
+    },
+    {
+      "question_id": 4071,
+      "subject_id": 1,
+      "point_id": 3,
+      "point_name": "马克思主义基本原理",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 2.32,
+      "reason": "{\"hits\": [\"生产力\"], \"margin\": 0.32, \"rule\": 2.0, \"example\": 0.32}"
+    },
+    {
+      "question_id": 4072,
+      "subject_id": 1,
+      "point_id": 9,
+      "point_name": "生态常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 4.08,
+      "reason": "{\"hits\": [\"环境\"], \"margin\": 1.97, \"rule\": 2.0, \"example\": 0.08}"
+    },
+    {
+      "question_id": 4073,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"属于\", \"不属于\"], \"margin\": 3.92, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4074,
+      "subject_id": 1,
+      "point_id": 6,
+      "point_name": "经济常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 6.0,
+      "reason": "{\"hits\": [\"经济\", \"材料:经济\", \"材料:GDP\"], \"margin\": 3.0, \"rule\": 4.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4075,
+      "subject_id": 1,
+      "point_id": 6,
+      "point_name": "经济常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 2.0,
+      "reason": "{\"hits\": [\"GDP\"], \"margin\": 1.15, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4076,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "blocked",
+      "score": 2.15,
+      "reason": "{\"hits\": [\"试点\"], \"margin\": 1.94, \"rule\": 2.0, \"example\": 0.15}"
+    },
+    {
+      "question_id": 4077,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4079,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"stat\"}"
+    },
+    {
+      "question_id": 4080,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 2.1,
+      "reason": "{\"hits\": [], \"margin\": 0.02, \"rule\": 0.0, \"example\": 0.1},\"override\":\"judge\""
+    },
+    {
+      "question_id": 4081,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4082,
+      "subject_id": 1,
+      "point_id": 9,
+      "point_name": "生态常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 4.07,
+      "reason": "{\"hits\": [\"环境\"], \"margin\": 0.07, \"rule\": 2.0, \"example\": 0.07}"
+    },
+    {
+      "question_id": 4084,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4085,
+      "subject_id": 1,
+      "point_id": 762,
+      "point_name": "物理",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 4.06,
+      "reason": "{\"hits\": [\"力学\"], \"margin\": 4.06, \"rule\": 2.0, \"example\": 0.06},\"override\":\"science\""
+    },
+    {
+      "question_id": 4086,
+      "subject_id": 1,
+      "point_id": 762,
+      "point_name": "物理",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"力学\"], \"margin\": 1.96, \"rule\": 2.0, \"example\": 0.0},\"override\":\"science\""
+    },
+    {
+      "question_id": 4087,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4088,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "blocked",
+      "score": 0.47,
+      "reason": "{\"hits\": [], \"margin\": 0.39, \"rule\": 0.0, \"example\": 0.47}"
+    },
+    {
+      "question_id": 4089,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "review",
+      "score": 5.34,
+      "reason": "{\"hits\": [\"说明\", \"材料:文字\"], \"margin\": 5.34, \"rule\": 3.0, \"example\": 0.34}"
+    },
+    {
+      "question_id": 4090,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "blocked",
+      "score": 0.28,
+      "reason": "{\"hits\": [], \"margin\": 0.14, \"rule\": 0.0, \"example\": 0.28}"
+    },
+    {
+      "question_id": 4091,
+      "subject_id": 1,
+      "point_id": 773,
+      "point_name": "生物",
+      "sub_category_id": 16,
+      "tier": "blocked",
+      "score": 6.38,
+      "reason": "{\"hits\": [\"生物\", \"微生物\"], \"margin\": 0.38, \"rule\": 4.0, \"example\": 0.38}"
+    },
+    {
+      "question_id": 4092,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.78,
+      "reason": "{\"hits\": [\"结论\"], \"margin\": 2.46, \"rule\": 2.0, \"example\": 0.78},\"override\":\"judge\""
+    },
+    {
+      "question_id": 4093,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "review",
+      "score": 7.36,
+      "reason": "{\"hits\": [\"接下来最可能\", \"文字\"], \"margin\": 7.36, \"rule\": 5.0, \"example\": 0.36}"
+    },
+    {
+      "question_id": 4094,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "review",
+      "score": 6.88,
+      "reason": "{\"hits\": [\"(多少|几分之几|多少倍|平方米|立方米)\"], \"margin\": 4.66, \"rule\": 4.0, \"example\": 0.88}"
+    },
+    {
+      "question_id": 4095,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.39,
+      "reason": "{\"hits\": [\"如果\"], \"margin\": 2.28, \"rule\": 2.0, \"example\": 0.39}"
+    },
+    {
+      "question_id": 4096,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "blocked",
+      "score": 0.51,
+      "reason": "{\"hits\": [], \"margin\": 0.09, \"rule\": 0.0, \"example\": 0.51}"
+    },
+    {
+      "question_id": 4097,
+      "subject_id": 1,
+      "point_id": 31,
+      "point_name": "同符查找",
+      "sub_category_id": 7,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"相同\"], \"margin\": 4.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4098,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 2.07,
+      "reason": "{\"hits\": [], \"margin\": 0.01, \"rule\": 0.0, \"example\": 0.07}"
+    },
+    {
+      "question_id": 4099,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "review",
+      "score": 7.05,
+      "reason": "{\"hits\": [\"(多少|几分之几|多少倍|平方米|立方米)\"], \"margin\": 7.05, \"rule\": 4.0, \"example\": 1.05}"
+    },
+    {
+      "question_id": 4100,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 2.09,
+      "reason": "{\"hits\": [], \"margin\": 0.03, \"rule\": 0.0, \"example\": 0.09}"
+    },
+    {
+      "question_id": 4101,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "review",
+      "score": 6.92,
+      "reason": "{\"hits\": [\"(多少|几分之几|多少倍|平方米|立方米)\"], \"margin\": 4.54, \"rule\": 4.0, \"example\": 0.92}"
+    },
+    {
+      "question_id": 4102,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 0.9,
+      "reason": "{\"hits\": [], \"margin\": 0.6, \"rule\": 0.0, \"example\": 0.9}"
+    },
+    {
+      "question_id": 4103,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "review",
+      "score": 8.99,
+      "reason": "{\"hits\": [\"至少\", \"(多少|几分之几|多少倍|平方米|立方米)\"], \"margin\": 8.99, \"rule\": 6.0, \"example\": 0.99}"
+    },
+    {
+      "question_id": 4104,
+      "subject_id": 1,
+      "point_id": 21,
+      "point_name": "图形推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.1,
+      "reason": "{\"hits\": [\"九宫格\"], \"margin\": 1.98, \"rule\": 2.0, \"example\": 0.1}"
+    },
+    {
+      "question_id": 4105,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 0.59,
+      "reason": "{\"hits\": [], \"margin\": 0.26, \"rule\": 0.0, \"example\": 0.59}"
+    },
+    {
+      "question_id": 4106,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"math\"}"
+    },
+    {
+      "question_id": 4107,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "review",
+      "score": 9.22,
+      "reason": "{\"hits\": [\"速度\", \"(多少|几分之几|多少倍|平方米|立方米)\"], \"margin\": 7.1, \"rule\": 6.0, \"example\": 1.22}"
+    },
+    {
+      "question_id": 4108,
+      "subject_id": 1,
+      "point_id": 21,
+      "point_name": "图形推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 4110,
+      "subject_id": 1,
+      "point_id": 21,
+      "point_name": "图形推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 4111,
+      "subject_id": 1,
+      "point_id": 21,
+      "point_name": "图形推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 4112,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.23,
+      "reason": "{\"hits\": [\"只有\"], \"margin\": 1.98, \"rule\": 2.0, \"example\": 0.23}"
+    },
+    {
+      "question_id": 4113,
+      "subject_id": 1,
+      "point_id": 768,
+      "point_name": "化学",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 8.0,
+      "reason": "{\"hits\": [\"化合物\", \"氧化\", \"细菌\"], \"margin\": 3.91, \"rule\": 6.0, \"example\": 0.0},\"override\":\"science\""
+    },
+    {
+      "question_id": 4114,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 7.02,
+      "reason": "{\"hits\": [\"假设\", \"论证\"], \"margin\": 4.98, \"rule\": 4.0, \"example\": 1.02}"
+    },
+    {
+      "question_id": 4115,
+      "subject_id": 1,
+      "point_id": 773,
+      "point_name": "生物",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 4.16,
+      "reason": "{\"hits\": [\"细胞\"], \"margin\": 4.16, \"rule\": 2.0, \"example\": 0.16},\"override\":\"science\""
+    },
+    {
+      "question_id": 4116,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 8.15,
+      "reason": "{\"hits\": [\"如果\", \"结论\"], \"margin\": 8.15, \"rule\": 4.0, \"example\": 2.15}"
+    },
+    {
+      "question_id": 4117,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 0.71,
+      "reason": "{\"hits\": [], \"margin\": 0.24, \"rule\": 0.0, \"example\": 0.71}"
+    },
+    {
+      "question_id": 4118,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 6.47,
+      "reason": "{\"hits\": [\"只有\", \"推出\"], \"margin\": 4.4, \"rule\": 4.0, \"example\": 0.47}"
+    },
+    {
+      "question_id": 4119,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 8.38,
+      "reason": "{\"hits\": [\"如果\", \"只有\", \"除非\"], \"margin\": 6.26, \"rule\": 6.0, \"example\": 0.38},\"override\":\"judge\""
+    },
+    {
+      "question_id": 4120,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 8.09,
+      "reason": "{\"hits\": [\"如果\", \"结论\"], \"margin\": 8.09, \"rule\": 4.0, \"example\": 2.09}"
+    },
+    {
+      "question_id": 4121,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.41,
+      "reason": "{\"hits\": [\"推出\"], \"margin\": 2.24, \"rule\": 2.0, \"example\": 0.41}"
+    },
+    {
+      "question_id": 4122,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 7.3,
+      "reason": "{\"hits\": [\"推出\", \"由此可以推出\"], \"margin\": 5.19, \"rule\": 5.0, \"example\": 0.3}"
+    },
+    {
+      "question_id": 4123,
+      "subject_id": 1,
+      "point_id": 768,
+      "point_name": "化学",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"反应\"], \"margin\": 4.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4124,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 14.9,
+      "reason": "{\"hits\": [\"如果\", \"最能支持\", \"最能\", \"(最能|可以).{0,4}(削弱|质疑|支持|加强|反驳)\"], \"margin\": 10.9, \"rule\": 11.0, \"example\": 1.9}"
+    },
+    {
+      "question_id": 4125,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 6.21,
+      "reason": "{\"hits\": [\"增长\", \"指数\"], \"margin\": 4.13, \"rule\": 4.0, \"example\": 0.21}"
+    },
+    {
+      "question_id": 4126,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"年龄\"], \"margin\": 4.0, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4127,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 17.65,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"不属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 17.65, \"rule\": 1,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4128,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 13.12,
+      "reason": "{\"hits\": [\"定义\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 13.12, \"rule\": 9.0, \"example\",\"override\":\"judge\""
+    },
+    {
+      "question_id": 4129,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 15.41,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 15.41, \"rule\": 11.0, \"e,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4130,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 16.92,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"不属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 12.92, \"rule\": 1,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4131,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 16.88,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"不属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 14.75, \"rule\": 1,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4132,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 16.87,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"不属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 14.81, \"rule\": 1,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4133,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 12.43,
+      "reason": "{\"hits\": [\"定义\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 10.36, \"rule\": 9.0, \"example\",\"override\":\"judge\""
+    },
+    {
+      "question_id": 4134,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 14.85,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 10.85, \"rule\": 11.0, \"e,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4135,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 14.6,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 14.6, \"rule\": 11.0, \"ex,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4136,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 15.31,
+      "reason": "{\"hits\": [\"定义\", \"属于\", \"上述定义\", \"根据(以上|上述)?定义\"], \"margin\": 15.31, \"rule\": 11.0, \"e,\"override\":\"judge\""
+    },
+    {
+      "question_id": 4137,
+      "subject_id": 1,
+      "point_id": 30,
+      "point_name": "速算技巧",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 4.58,
+      "reason": "{\"hits\": [\"约是\"], \"margin\": 0.86, \"rule\": 2.0, \"example\": 0.58}"
+    },
+    {
+      "question_id": 4138,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 5.31,
+      "reason": "{\"hits\": [\"占比\"], \"margin\": 1.25, \"rule\": 2.0, \"example\": 1.31},\"override\":\"stat\""
+    },
+    {
+      "question_id": 4139,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 1.5,
+      "reason": "{\"hits\": [], \"margin\": 1.28, \"rule\": 0.0, \"example\": 1.5}"
+    },
+    {
+      "question_id": 4140,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 1.94,
+      "reason": "{\"hits\": [], \"margin\": 1.84, \"rule\": 0.0, \"example\": 1.94}"
+    },
+    {
+      "question_id": 4141,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 4.11,
+      "reason": "{\"hits\": [\"推出\"], \"margin\": 4.11, \"rule\": 2.0, \"example\": 0.11}"
+    },
+    {
+      "question_id": 4142,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 6.02,
+      "reason": "{\"hits\": [\"材料:比重\", \"材料:百分点\", \"材料:比重\"], \"margin\": 1.9, \"rule\": 3.0, \"example\": 1.,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4143,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 13.03,
+      "reason": "{\"hits\": [\"百分点\", \"占比\", \"材料:比重\", \"材料:百分点\", \"材料:比重\"], \"margin\": 13.03, \"rule\": 7.0,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4144,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 9.15,
+      "reason": "{\"hits\": [\"同比\", \"材料:比重\", \"材料:百分点\", \"材料:比重\"], \"margin\": 9.15, \"rule\": 5.0, \"examp,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4145,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 6.94,
+      "reason": "{\"hits\": [\"材料:比重\", \"材料:百分点\", \"材料:比重\"], \"margin\": 2.71, \"rule\": 3.0, \"example\": 1,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4146,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 12.21,
+      "reason": "{\"hits\": [\"增长\", \"材料:增长\", \"材料:比重\", \"材料:百分点\", \"材料:增速\", \"材料:比重\"], \"margin\": 6.06, \",\"override\":\"stat\""
+    },
+    {
+      "question_id": 4147,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 9.77,
+      "reason": "{\"hits\": [\"比重\", \"比重\", \"材料:增长\", \"材料:比重\", \"材料:百分点\", \"材料:增速\"], \"margin\": 9.77, \"rul,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4148,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 8.76,
+      "reason": "{\"hits\": [\"材料:增长\", \"材料:比重\", \"材料:百分点\", \"材料:增速\", \"材料:比重\"], \"margin\": 8.76, \"rule\": 5.0, \"example\": 1.76}"
+    },
+    {
+      "question_id": 4149,
+      "subject_id": 1,
+      "point_id": 30,
+      "point_name": "速算技巧",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 8.13,
+      "reason": "{\"hits\": [\"约为\", \"(约|大约|接近).{0,10}(亿元|万元|%|倍)\"], \"margin\": 0.88, \"rule\": 6.0, \"ex,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4150,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 17.49,
+      "reason": "{\"hits\": [\"比重\", \"比重\", \"材料:增长\", \"材料:比重\", \"材料:百分点\", \"材料:增速\"], \"margin\": 13.32, \"ru,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4151,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 2.35,
+      "reason": "{\"hits\": [], \"margin\": 1.35, \"rule\": 0.0, \"example\": 2.35}"
+    },
+    {
+      "question_id": 4152,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "review",
+      "score": 6.29,
+      "reason": "{\"hits\": [\"(多少|几分之几|多少倍|平方米|立方米)\"], \"margin\": 6.29, \"rule\": 4.0, \"example\": 0.29}"
+    },
+    {
+      "question_id": 4153,
+      "subject_id": 1,
+      "point_id": 768,
+      "point_name": "化学",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 5.0,
+      "reason": "{\"hits\": [\"金属\", \"材料:金属\"], \"margin\": 2.91, \"rule\": 3.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4154,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "review",
+      "score": 6.47,
+      "reason": "{\"hits\": [\"增速\"], \"margin\": 6.47, \"rule\": 2.0, \"example\": 2.47},\"override\":\"stat\""
+    },
+    {
+      "question_id": 4155,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 17.27,
+      "reason": "{\"hits\": [\"同比\", \"比重\", \"增速\", \"比重\"], \"margin\": 14.88, \"rule\": 8.0, \"example\": 7.27,\"override\":\"stat\""
+    },
+    {
+      "question_id": 4156,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "blocked",
+      "score": 2.04,
+      "reason": "{\"hits\": [], \"margin\": 2.04, \"rule\": 0.0, \"example\": 0.04}"
+    },
+    {
+      "question_id": 4157,
+      "subject_id": 2,
+      "point_id": 41,
+      "point_name": "观点分析",
+      "sub_category_id": 9,
+      "tier": "blocked",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"理解\"], \"margin\": 0.91, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4158,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "auto",
+      "score": 12.3,
+      "reason": "{\"hits\": [\"自选角度\", \"参考给定资料\", \"(自拟题目|自选角度|结合给定材料|参考给定资料)\"], \"margin\": 12.3, \"rule\": 10.0, \"example\": 0.3}"
+    },
+    {
+      "question_id": 4179,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 5.82,
+      "reason": "{\"hits\": [\"规划\"], \"margin\": 3.78, \"rule\": 2.0, \"example\": 1.82}"
+    },
+    {
+      "question_id": 4180,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 2.28,
+      "reason": "{\"hits\": [], \"margin\": 0.18, \"rule\": 0.0, \"example\": 0.28}"
+    },
+    {
+      "question_id": 4181,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 1.73,
+      "reason": "{\"hits\": [], \"margin\": 1.69, \"rule\": 0.0, \"example\": 1.73}"
+    },
+    {
+      "question_id": 4182,
+      "subject_id": 1,
+      "point_id": 1084,
+      "point_name": "逻辑推理",
+      "sub_category_id": 5,
+      "tier": "review",
+      "score": 5.86,
+      "reason": "{\"hits\": [\"加强\"], \"margin\": 3.81, \"rule\": 2.0, \"example\": 1.86}"
+    },
+    {
+      "question_id": 4183,
+      "subject_id": 1,
+      "point_id": 11,
+      "point_name": "科技常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 2.06,
+      "reason": "{\"hits\": [], \"margin\": 0.03, \"rule\": 0.0, \"example\": 0.06}"
+    },
+    {
+      "question_id": 4184,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 5.82,
+      "reason": "{\"hits\": [\"改革\"], \"margin\": 3.55, \"rule\": 2.0, \"example\": 1.82}"
+    },
+    {
+      "question_id": 4185,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.86,
+      "reason": "{\"hits\": [\"社会\"], \"margin\": 3.8, \"rule\": 2.0, \"example\": 1.86}"
+    },
+    {
+      "question_id": 4186,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "blocked",
+      "score": 1.94,
+      "reason": "{\"hits\": [], \"margin\": 1.86, \"rule\": 0.0, \"example\": 1.94}"
+    },
+    {
+      "question_id": 4187,
+      "subject_id": 1,
+      "point_id": 14,
+      "point_name": "片段阅读",
+      "sub_category_id": 3,
+      "tier": "review",
+      "score": 6.03,
+      "reason": "{\"hits\": [\"文字\"], \"margin\": 3.97, \"rule\": 2.0, \"example\": 2.03}"
+    },
+    {
+      "question_id": 4188,
+      "subject_id": 1,
+      "point_id": 4,
+      "point_name": "党和国家方针政策",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 6.83,
+      "reason": "{\"hits\": [\"乡村振兴\"], \"margin\": 6.83, \"rule\": 3.0, \"example\": 1.83},\"override\":\"politics\""
+    },
+    {
+      "question_id": 4189,
+      "subject_id": 1,
+      "point_id": 3,
+      "point_name": "马克思主义基本原理",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 2.05,
+      "reason": "{\"hits\": [], \"margin\": 0.01, \"rule\": 0.0, \"example\": 0.05},\"override\":\"politics\""
+    },
+    {
+      "question_id": 4190,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.71,
+      "reason": "{\"hits\": [\"传统\"], \"margin\": 5.71, \"rule\": 2.0, \"example\": 1.71}"
+    },
+    {
+      "question_id": 4191,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.73,
+      "reason": "{\"hits\": [\"文化\"], \"margin\": 3.7, \"rule\": 2.0, \"example\": 1.73}"
+    },
+    {
+      "question_id": 4192,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 3.74,
+      "reason": "{\"hits\": [\"人口\"], \"margin\": 3.52, \"rule\": 2.0, \"example\": 1.74}"
+    },
+    {
+      "question_id": 4193,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.81,
+      "reason": "{\"hits\": [\"社会\"], \"margin\": 3.77, \"rule\": 2.0, \"example\": 1.81}"
+    },
+    {
+      "question_id": 4194,
+      "subject_id": 1,
+      "point_id": 11,
+      "point_name": "科技常识",
+      "sub_category_id": 2,
+      "tier": "blocked",
+      "score": 1.75,
+      "reason": "{\"hits\": [], \"margin\": 1.67, \"rule\": 0.0, \"example\": 1.75}"
+    },
+    {
+      "question_id": 4195,
+      "subject_id": 1,
+      "point_id": 1,
+      "point_name": "习近平新时代中国特色社会主义思想",
+      "sub_category_id": 1,
+      "tier": "review",
+      "score": 6.91,
+      "reason": "{\"hits\": [\"人类命运共同体\"], \"margin\": 4.86, \"rule\": 3.0, \"example\": 1.91}"
+    },
+    {
+      "question_id": 4196,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.93,
+      "reason": "{\"hits\": [\"社会\"], \"margin\": 1.93, \"rule\": 2.0, \"example\": 1.93}"
+    },
+    {
+      "question_id": 4197,
+      "subject_id": 1,
+      "point_id": 1085,
+      "point_name": "定义推理",
+      "sub_category_id": 5,
+      "tier": "blocked",
+      "score": 1.92,
+      "reason": "{\"hits\": [], \"margin\": 1.71, \"rule\": 0.0, \"example\": 1.92}"
+    },
+    {
+      "question_id": 4198,
+      "subject_id": 1,
+      "point_id": 11,
+      "point_name": "科技常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 7.1,
+      "reason": "{\"hits\": [\"人工智能\"], \"margin\": 7.1, \"rule\": 3.0, \"example\": 2.1}"
+    },
+    {
+      "question_id": 4201,
+      "subject_id": 1,
+      "point_id": 6,
+      "point_name": "经济常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 7.79,
+      "reason": "{\"hits\": [\"经济\", \"GDP\"], \"margin\": 5.77, \"rule\": 4.0, \"example\": 1.79}"
+    },
+    {
+      "question_id": 4202,
+      "subject_id": 1,
+      "point_id": 773,
+      "point_name": "生物",
+      "sub_category_id": 16,
+      "tier": "review",
+      "score": 5.84,
+      "reason": "{\"hits\": [\"遗传\"], \"margin\": 5.84, \"rule\": 2.0, \"example\": 1.84},\"override\":\"science\""
+    },
+    {
+      "question_id": 4209,
+      "subject_id": 1,
+      "point_id": 8,
+      "point_name": "社会常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 5.76,
+      "reason": "{\"hits\": [\"社会\"], \"margin\": 3.74, \"rule\": 2.0, \"example\": 1.76}"
+    },
+    {
+      "question_id": 4210,
+      "subject_id": 1,
+      "point_id": 7,
+      "point_name": "文化常识",
+      "sub_category_id": 2,
+      "tier": "review",
+      "score": 7.77,
+      "reason": "{\"hits\": [\"文化\", \"传统\"], \"margin\": 5.74, \"rule\": 4.0, \"example\": 1.77}"
+    },
+    {
+      "question_id": 4214,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "blocked",
+      "score": 2.34,
+      "reason": "{\"hits\": [], \"margin\": 0.04, \"rule\": 0.0, \"example\": 0.34}"
+    },
+    {
+      "question_id": 4228,
+      "subject_id": 1,
+      "point_id": 21,
+      "point_name": "图形推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 4230,
+      "subject_id": 1,
+      "point_id": 21,
+      "point_name": "图形推理",
+      "sub_category_id": 5,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"judge\"}"
+    },
+    {
+      "question_id": 4282,
+      "subject_id": 2,
+      "point_id": 38,
+      "point_name": "对策概括",
+      "sub_category_id": 8,
+      "tier": "review",
+      "score": 6.24,
+      "reason": "{\"hits\": [\"做法\", \"经验\"], \"margin\": 1.24, \"rule\": 4.0, \"example\": 0.24}"
+    },
+    {
+      "question_id": 4283,
+      "subject_id": 2,
+      "point_id": 43,
+      "point_name": "词句理解",
+      "sub_category_id": 9,
+      "tier": "auto",
+      "score": 15.14,
+      "reason": "{\"hits\": [\"这句话\", \"谈谈你对\", \"(这句话|划线句子).{0,10}(含义|理解)\", \"谈谈你对.{0,30}(理解|认识)\"], \"margin\": 7.14, \"rule\": 13.0, \"example\": 0.14}"
+    },
+    {
+      "question_id": 4284,
+      "subject_id": 2,
+      "point_id": 47,
+      "point_name": "对策建议",
+      "sub_category_id": 10,
+      "tier": "auto",
+      "score": 19.08,
+      "reason": "{\"hits\": [\"提出对策\", \"建议\", \"如何解决\", \"提出.{0,6}(对策|建议)\", \"(如何|怎样).{0,10}(解决|推进|加强|提升)\", \"材料:建议\"], \"margin\": 15.08, \"rule\": 17.0, \"example\": 0.08}"
+    },
+    {
+      "question_id": 4285,
+      "subject_id": 2,
+      "point_id": 41,
+      "point_name": "观点分析",
+      "sub_category_id": 9,
+      "tier": "review",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"观点\"], \"margin\": 1.97, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4286,
+      "subject_id": 2,
+      "point_id": 57,
+      "point_name": "材料作文",
+      "sub_category_id": 12,
+      "tier": "blocked",
+      "score": 2.04,
+      "reason": "{\"hits\": [], \"margin\": 2.04, \"rule\": 0.0, \"example\": 0.04}"
+    },
+    {
+      "question_id": 4287,
+      "subject_id": 2,
+      "point_id": 41,
+      "point_name": "观点分析",
+      "sub_category_id": 9,
+      "tier": "blocked",
+      "score": 4.0,
+      "reason": "{\"hits\": [\"理解\"], \"margin\": 0.91, \"rule\": 2.0, \"example\": 0.0}"
+    },
+    {
+      "question_id": 4288,
+      "subject_id": 2,
+      "point_id": 47,
+      "point_name": "对策建议",
+      "sub_category_id": 10,
+      "tier": "review",
+      "score": 8.21,
+      "reason": "{\"hits\": [\"建议\", \"提出.{0,6}(对策|建议)\"], \"margin\": 3.21, \"rule\": 6.0, \"example\": 0.21}"
+    },
+    {
+      "question_id": 4289,
+      "subject_id": 2,
+      "point_id": 43,
+      "point_name": "词句理解",
+      "sub_category_id": 9,
+      "tier": "review",
+      "score": 9.09,
+      "reason": "{\"hits\": [\"这句话\", \"(这句话|划线句子).{0,10}(含义|理解)\", \"材料:内涵\"], \"margin\": 3.09, \"rule\": 7.0, \"example\": 0.09}"
+    },
+    {
+      "question_id": 4794,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "blocked",
+      "score": 2.59,
+      "reason": "{\"hits\": [\"速度\"], \"margin\": 0.59, \"rule\": 2.0, \"example\": 0.59}"
+    },
+    {
+      "question_id": 4799,
+      "subject_id": 1,
+      "point_id": 20,
+      "point_name": "数学运算",
+      "sub_category_id": 4,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"math\"}"
+    },
+    {
+      "question_id": 4836,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 10.15,
+      "reason": "{\"hits\": [\"同比\", \"增长\"], \"margin\": 7.31, \"rule\": 4.0, \"example\": 4.15},\"override\":\"stat\""
+    },
+    {
+      "question_id": 4838,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "blocked",
+      "score": 3.04,
+      "reason": "{\"hits\": [], \"margin\": 2.28, \"rule\": 0.0, \"example\": 3.04}"
+    },
+    {
+      "question_id": 4845,
+      "subject_id": 1,
+      "point_id": 13,
+      "point_name": "逻辑填空",
+      "sub_category_id": 3,
+      "tier": "auto",
+      "score": 40.0,
+      "reason": "{\"override\":\"verbal\"}"
+    },
+    {
+      "question_id": 4849,
+      "subject_id": 1,
+      "point_id": 29,
+      "point_name": "统计术语",
+      "sub_category_id": 6,
+      "tier": "auto",
+      "score": 12.5,
+      "reason": "{\"hits\": [\"比重\", \"比重\", \"材料:增长\", \"材料:比重\", \"材料:百分点\", \"材料:占比\"], \"margin\": 8.5, \"rule,\"override\":\"stat\""
+    }
+  ]
+}

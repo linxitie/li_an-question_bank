@@ -13,6 +13,7 @@ export interface RecordsItem {
   record_id: number;
   question_id: number | null;
   subject_id: number | null;
+  subject_name?: string | null;
   type_id: number | null;
   is_correct: boolean;
   time_spent: number;
@@ -22,6 +23,11 @@ export interface RecordsItem {
   practice_date: string | null;
   practice_time: string | null;
   source: string | null;
+  scope_type?: string | null;
+  scope_id?: number | null;
+  scope_name?: string | null;
+  sub_category_id?: number | null;
+  sub_category_name?: string | null;
 }
 
 export interface RecordsDailyStat {

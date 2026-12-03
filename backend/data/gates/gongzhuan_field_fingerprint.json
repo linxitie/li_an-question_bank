@@ -1,14 +1,14 @@
 {
  "meta": {
-  "generated_at": "2026-11-29 15:49:33",
+  "generated_at": "2026-12-03 16:01:08",
   "generated_by": "scripts/gates/gate_l1g_field_fingerprint.py --rebaseline",
-  "reason": "v13 复习缺口补齐：5 道公专题按题干归入行测对应考点（1542/1813/2191/3110/3421），总题量 4326 不变，同步容量护栏",
+  "reason": "v17 去重：删除 148 道无引用重复题并软隐藏 333 道有引用重复题，公专题量下降属数据清理预期",
   "scope": "现行题库全量逐字段指纹（subject_id/type_id/options/answer/answer_analysis）",
-  "expected_total": 4326,
+  "expected_total": 4419,
   "expected_counts": {
-   "1": 1102,
-   "2": 56,
-   "3": 3168
+   "1": 1262,
+   "2": 66,
+   "3": 3091
   },
   "legacy": {
    "expected_count": 2583,
@@ -1422,196 +1422,20 @@
    "sha256_16": "1cbddeb6201d2d70"
   },
   {
-   "question_id": 570,
-   "sha256_16": "6df96663cbf57153"
-  },
-  {
-   "question_id": 572,
-   "sha256_16": "48c67783a119da35"
-  },
-  {
-   "question_id": 573,
-   "sha256_16": "9b44511e4315a79c"
-  },
-  {
-   "question_id": 574,
-   "sha256_16": "378580bbced80874"
-  },
-  {
-   "question_id": 575,
-   "sha256_16": "80a9104a5c5eea68"
-  },
-  {
-   "question_id": 576,
-   "sha256_16": "c82c4d88944e7d51"
-  },
-  {
-   "question_id": 577,
-   "sha256_16": "e54d9c8b3dac4d2b"
-  },
-  {
-   "question_id": 578,
-   "sha256_16": "7e09895fe5b2162d"
-  },
-  {
-   "question_id": 579,
-   "sha256_16": "8a911496976c1596"
-  },
-  {
-   "question_id": 580,
-   "sha256_16": "fca4b3615045d586"
-  },
-  {
-   "question_id": 582,
-   "sha256_16": "22c03ee217209ed5"
-  },
-  {
-   "question_id": 583,
-   "sha256_16": "b7b9698b5bd02667"
-  },
-  {
-   "question_id": 584,
-   "sha256_16": "0d3981a1f03f6c23"
-  },
-  {
-   "question_id": 587,
-   "sha256_16": "51b6d3283126d7fe"
-  },
-  {
-   "question_id": 588,
-   "sha256_16": "abf1c071378eca78"
-  },
-  {
-   "question_id": 590,
-   "sha256_16": "d6b1bc82b353338d"
-  },
-  {
-   "question_id": 591,
-   "sha256_16": "2776471854dc5508"
-  },
-  {
-   "question_id": 592,
-   "sha256_16": "5eecc5a8314e6396"
-  },
-  {
-   "question_id": 593,
-   "sha256_16": "07a4735abe120404"
-  },
-  {
-   "question_id": 595,
-   "sha256_16": "fb48044419e5bd70"
-  },
-  {
-   "question_id": 597,
-   "sha256_16": "9a676b549429f715"
-  },
-  {
-   "question_id": 598,
-   "sha256_16": "808a35938da3df63"
-  },
-  {
-   "question_id": 599,
-   "sha256_16": "44bc028d97ff9c3a"
-  },
-  {
-   "question_id": 600,
-   "sha256_16": "8c3d8473cb70d390"
-  },
-  {
-   "question_id": 601,
-   "sha256_16": "082b12a258aafdb5"
-  },
-  {
-   "question_id": 602,
-   "sha256_16": "5c8c81869295d651"
-  },
-  {
-   "question_id": 603,
-   "sha256_16": "c5f79e6def62c0a3"
-  },
-  {
-   "question_id": 604,
-   "sha256_16": "8a02c060af5f6265"
-  },
-  {
-   "question_id": 605,
-   "sha256_16": "6921f9e7d2e47de0"
-  },
-  {
    "question_id": 606,
    "sha256_16": "40e9a8b87fc2b6f6"
-  },
-  {
-   "question_id": 607,
-   "sha256_16": "d55c306238a332af"
   },
   {
    "question_id": 608,
    "sha256_16": "5ca830fd5161c8de"
   },
   {
-   "question_id": 610,
-   "sha256_16": "a43ae02bb8d82049"
-  },
-  {
-   "question_id": 611,
-   "sha256_16": "30b682576ef152d9"
-  },
-  {
    "question_id": 612,
    "sha256_16": "3c424f0584089424"
   },
   {
-   "question_id": 613,
-   "sha256_16": "d407e918867c60dd"
-  },
-  {
-   "question_id": 614,
-   "sha256_16": "029ebdc25e5cda2b"
-  },
-  {
-   "question_id": 615,
-   "sha256_16": "7454dcbe9b7fc98a"
-  },
-  {
-   "question_id": 616,
-   "sha256_16": "19e6664d16b45629"
-  },
-  {
-   "question_id": 617,
-   "sha256_16": "4129d6f3a1d0674f"
-  },
-  {
-   "question_id": 618,
-   "sha256_16": "154a253e87aff447"
-  },
-  {
    "question_id": 619,
    "sha256_16": "74f881245e9cf127"
-  },
-  {
-   "question_id": 620,
-   "sha256_16": "9ae571c775955d58"
-  },
-  {
-   "question_id": 621,
-   "sha256_16": "8e97cbe09754f7bc"
-  },
-  {
-   "question_id": 622,
-   "sha256_16": "270a6aace61d7aa8"
-  },
-  {
-   "question_id": 623,
-   "sha256_16": "11d7da8a94730ff0"
-  },
-  {
-   "question_id": 624,
-   "sha256_16": "7666effeb8ccd6ba"
-  },
-  {
-   "question_id": 625,
-   "sha256_16": "d84873fd4d67ab35"
   },
   {
    "question_id": 626,
@@ -1622,52 +1446,8 @@
    "sha256_16": "4b4ccc6b5caafb68"
   },
   {
-   "question_id": 628,
-   "sha256_16": "d9e32aacac161e0a"
-  },
-  {
-   "question_id": 629,
-   "sha256_16": "1d7a37452344ab13"
-  },
-  {
-   "question_id": 630,
-   "sha256_16": "a9f02e27d864c7dd"
-  },
-  {
-   "question_id": 631,
-   "sha256_16": "f14967260d50df0c"
-  },
-  {
-   "question_id": 632,
-   "sha256_16": "9610b7841f0793c3"
-  },
-  {
-   "question_id": 633,
-   "sha256_16": "10a96b9b1117f2a4"
-  },
-  {
    "question_id": 634,
    "sha256_16": "d763e7e734693e25"
-  },
-  {
-   "question_id": 635,
-   "sha256_16": "9b531fe3d30fbd4a"
-  },
-  {
-   "question_id": 636,
-   "sha256_16": "3f30db45b9dd6554"
-  },
-  {
-   "question_id": 637,
-   "sha256_16": "e01e99372066327b"
-  },
-  {
-   "question_id": 638,
-   "sha256_16": "fad9bd655247853d"
-  },
-  {
-   "question_id": 639,
-   "sha256_16": "65842624e86bf530"
   },
   {
    "question_id": 640,
@@ -2062,16 +1842,8 @@
    "sha256_16": "1cc6d1a1c59fe084"
   },
   {
-   "question_id": 872,
-   "sha256_16": "aa12c6fd80c13807"
-  },
-  {
    "question_id": 873,
    "sha256_16": "d190bf1a157c05f6"
-  },
-  {
-   "question_id": 874,
-   "sha256_16": "68e22363b9e1bf49"
   },
   {
    "question_id": 875,
@@ -2080,14 +1852,6 @@
   {
    "question_id": 876,
    "sha256_16": "7cf271a73b7b4fcd"
-  },
-  {
-   "question_id": 877,
-   "sha256_16": "a0b7434cc822b5b2"
-  },
-  {
-   "question_id": 878,
-   "sha256_16": "220eca506ad05f72"
   },
   {
    "question_id": 879,
@@ -2104,10 +1868,6 @@
   {
    "question_id": 882,
    "sha256_16": "5cc770bc85d7ce8e"
-  },
-  {
-   "question_id": 883,
-   "sha256_16": "3ce9a329a8a92a29"
   },
   {
    "question_id": 884,
@@ -2830,36 +2590,12 @@
    "sha256_16": "e5293b9552bdc098"
   },
   {
-   "question_id": 1081,
-   "sha256_16": "97516a6c3dc7cde1"
-  },
-  {
    "question_id": 1092,
    "sha256_16": "db5b3d59505e0f8c"
   },
   {
-   "question_id": 1093,
-   "sha256_16": "a4e03b308fbe7856"
-  },
-  {
-   "question_id": 1094,
-   "sha256_16": "2ff74773ee556218"
-  },
-  {
-   "question_id": 1096,
-   "sha256_16": "3fe691886655019c"
-  },
-  {
-   "question_id": 1097,
-   "sha256_16": "a067c9740dd16017"
-  },
-  {
    "question_id": 1098,
    "sha256_16": "90cc7c9332332cd1"
-  },
-  {
-   "question_id": 1099,
-   "sha256_16": "612e993712e947f9"
   },
   {
    "question_id": 1100,
@@ -2874,60 +2610,16 @@
    "sha256_16": "6361b0e80b81ce2e"
   },
   {
-   "question_id": 1103,
-   "sha256_16": "0ec8d6d2d3aca8f2"
-  },
-  {
-   "question_id": 1104,
-   "sha256_16": "629ccaa3580fe4a1"
-  },
-  {
-   "question_id": 1106,
-   "sha256_16": "6f1bd7b12a8c18b0"
-  },
-  {
-   "question_id": 1107,
-   "sha256_16": "085e30dd6719814b"
-  },
-  {
-   "question_id": 1108,
-   "sha256_16": "905c437f912bb1bc"
-  },
-  {
-   "question_id": 1109,
-   "sha256_16": "25b68596a8937539"
-  },
-  {
-   "question_id": 1110,
-   "sha256_16": "8be51ea487d8bf1e"
-  },
-  {
-   "question_id": 1111,
-   "sha256_16": "ab9bf740075eec8f"
-  },
-  {
    "question_id": 1112,
    "sha256_16": "54a83ccabc82c8e3"
-  },
-  {
-   "question_id": 1113,
-   "sha256_16": "666900bea51adf79"
   },
   {
    "question_id": 1114,
    "sha256_16": "afb76e3212cbacdd"
   },
   {
-   "question_id": 1115,
-   "sha256_16": "4ba1709a9289897c"
-  },
-  {
    "question_id": 1116,
    "sha256_16": "24ee6dd287bd77e0"
-  },
-  {
-   "question_id": 1117,
-   "sha256_16": "ec8fcbf778a88488"
   },
   {
    "question_id": 1118,
@@ -12922,28 +12614,12 @@
    "sha256_16": "cf9d603544a7e2f7"
   },
   {
-   "question_id": 3753,
-   "sha256_16": "6087bb0f21b02bdf"
-  },
-  {
    "question_id": 3754,
    "sha256_16": "19de1823d2bf667a"
   },
   {
-   "question_id": 3755,
-   "sha256_16": "f1fd30bdf17856a8"
-  },
-  {
    "question_id": 3756,
    "sha256_16": "e7d66a1aacef5ac2"
-  },
-  {
-   "question_id": 3757,
-   "sha256_16": "0e2f9d0ab00626b5"
-  },
-  {
-   "question_id": 3758,
-   "sha256_16": "a1cb64ad211469c6"
   },
   {
    "question_id": 3759,
@@ -12966,10 +12642,6 @@
    "sha256_16": "27edbcb07e465f18"
   },
   {
-   "question_id": 3764,
-   "sha256_16": "2572d885a93faa3b"
-  },
-  {
    "question_id": 3765,
    "sha256_16": "9032c1482e6efd6b"
   },
@@ -12978,48 +12650,8 @@
    "sha256_16": "985f5901dd325b52"
   },
   {
-   "question_id": 3767,
-   "sha256_16": "813ce19d8eb1b5bb"
-  },
-  {
-   "question_id": 3768,
-   "sha256_16": "98fae8db9b06b216"
-  },
-  {
-   "question_id": 3769,
-   "sha256_16": "f0ff4e88b2f49800"
-  },
-  {
-   "question_id": 3770,
-   "sha256_16": "938ae2b659eb6bec"
-  },
-  {
-   "question_id": 3771,
-   "sha256_16": "26d99c48b8e9d0a3"
-  },
-  {
-   "question_id": 3772,
-   "sha256_16": "0b03c27a68896979"
-  },
-  {
-   "question_id": 3773,
-   "sha256_16": "112bf41415aa2492"
-  },
-  {
    "question_id": 3774,
    "sha256_16": "41c8d7cea88288ee"
-  },
-  {
-   "question_id": 3775,
-   "sha256_16": "578ba29a6b459e66"
-  },
-  {
-   "question_id": 3776,
-   "sha256_16": "6afbdd150369256f"
-  },
-  {
-   "question_id": 3777,
-   "sha256_16": "d937f8623ccfe6aa"
   },
   {
    "question_id": 3778,
@@ -13030,44 +12662,12 @@
    "sha256_16": "ddc0eb5236918d71"
   },
   {
-   "question_id": 3780,
-   "sha256_16": "abe8d61ad3bc1e2f"
-  },
-  {
-   "question_id": 3781,
-   "sha256_16": "d5127682ecdff0d8"
-  },
-  {
-   "question_id": 3782,
-   "sha256_16": "003768d1be8883d6"
-  },
-  {
-   "question_id": 3783,
-   "sha256_16": "698f6c78b205a4d1"
-  },
-  {
-   "question_id": 3784,
-   "sha256_16": "e16d154503a782af"
-  },
-  {
    "question_id": 3785,
    "sha256_16": "ded378c1c2f054a4"
   },
   {
-   "question_id": 3786,
-   "sha256_16": "60c4827895e1f8f6"
-  },
-  {
    "question_id": 3787,
    "sha256_16": "9d5c03b5f8221a2c"
-  },
-  {
-   "question_id": 3788,
-   "sha256_16": "daeb75c5a12c601f"
-  },
-  {
-   "question_id": 3789,
-   "sha256_16": "60a0fdf5acc01777"
   },
   {
    "question_id": 3790,
@@ -13134,84 +12734,16 @@
    "sha256_16": "a0c2fca1e1824d55"
   },
   {
-   "question_id": 3806,
-   "sha256_16": "4ae67485690edb56"
-  },
-  {
-   "question_id": 3807,
-   "sha256_16": "0f961851190a2baa"
-  },
-  {
-   "question_id": 3808,
-   "sha256_16": "ad3793cf67f6d29f"
-  },
-  {
    "question_id": 3809,
    "sha256_16": "56e75bcb3dd732d9"
-  },
-  {
-   "question_id": 3810,
-   "sha256_16": "3b8333bbe4aa7c03"
-  },
-  {
-   "question_id": 3811,
-   "sha256_16": "73a7e1864044cffc"
-  },
-  {
-   "question_id": 3812,
-   "sha256_16": "d29ae99e6181b35a"
   },
   {
    "question_id": 3813,
    "sha256_16": "847c068492544623"
   },
   {
-   "question_id": 3814,
-   "sha256_16": "05ca95e93b22d9ba"
-  },
-  {
-   "question_id": 3815,
-   "sha256_16": "ce2b86ab0934a137"
-  },
-  {
-   "question_id": 3816,
-   "sha256_16": "1229a26af5230e31"
-  },
-  {
-   "question_id": 3817,
-   "sha256_16": "23e09d2e2f3d4c2b"
-  },
-  {
-   "question_id": 3818,
-   "sha256_16": "3bd8edb03fa231bd"
-  },
-  {
-   "question_id": 3819,
-   "sha256_16": "a226752bf2d23811"
-  },
-  {
    "question_id": 3820,
    "sha256_16": "64da8cca0123649d"
-  },
-  {
-   "question_id": 3821,
-   "sha256_16": "143c35cd42983817"
-  },
-  {
-   "question_id": 3822,
-   "sha256_16": "4b73252aefee662a"
-  },
-  {
-   "question_id": 3823,
-   "sha256_16": "98b4c4dac499155a"
-  },
-  {
-   "question_id": 3824,
-   "sha256_16": "50cfbd4716b80d17"
-  },
-  {
-   "question_id": 3825,
-   "sha256_16": "f254ddd430e7d10b"
   },
   {
    "question_id": 3826,
@@ -13222,24 +12754,12 @@
    "sha256_16": "f855868edfb2c64d"
   },
   {
-   "question_id": 3828,
-   "sha256_16": "1cbe54a7b970493f"
-  },
-  {
    "question_id": 3829,
    "sha256_16": "6812c87af65c5689"
   },
   {
    "question_id": 3830,
    "sha256_16": "c1903cf3247b6f6d"
-  },
-  {
-   "question_id": 3831,
-   "sha256_16": "fa77c91b5884360d"
-  },
-  {
-   "question_id": 3832,
-   "sha256_16": "8935c096afec447d"
   },
   {
    "question_id": 3833,
@@ -13270,92 +12790,20 @@
    "sha256_16": "6c9b14d6e89aa61f"
   },
   {
-   "question_id": 3840,
-   "sha256_16": "5e8caeea089c37f8"
-  },
-  {
    "question_id": 3841,
    "sha256_16": "0a57b105dae795dd"
-  },
-  {
-   "question_id": 3842,
-   "sha256_16": "d075d712812492e1"
   },
   {
    "question_id": 3843,
    "sha256_16": "a0f6165d3d8f7cf2"
   },
   {
-   "question_id": 3844,
-   "sha256_16": "0a344ab0d9cca002"
-  },
-  {
-   "question_id": 3845,
-   "sha256_16": "333e715b0eee90fa"
-  },
-  {
-   "question_id": 3846,
-   "sha256_16": "06a723bf854c5894"
-  },
-  {
    "question_id": 3847,
    "sha256_16": "580ec45f115f5291"
   },
   {
-   "question_id": 3848,
-   "sha256_16": "47771cc7b271ad2c"
-  },
-  {
-   "question_id": 3849,
-   "sha256_16": "2c20d5cf2ade60ca"
-  },
-  {
-   "question_id": 3850,
-   "sha256_16": "a55fca0a689670f2"
-  },
-  {
-   "question_id": 3851,
-   "sha256_16": "148d6d0b813ab525"
-  },
-  {
-   "question_id": 3852,
-   "sha256_16": "b42409cb36bd4db9"
-  },
-  {
-   "question_id": 3853,
-   "sha256_16": "6bb17db1a9f7b5f2"
-  },
-  {
-   "question_id": 3854,
-   "sha256_16": "f48aa607dbda88d5"
-  },
-  {
-   "question_id": 3855,
-   "sha256_16": "725c6850ad3bba6d"
-  },
-  {
-   "question_id": 3856,
-   "sha256_16": "0a5d4a0d8905cdfe"
-  },
-  {
-   "question_id": 3857,
-   "sha256_16": "3374cca309aa0c68"
-  },
-  {
    "question_id": 3858,
    "sha256_16": "a9f867c9aa52cfd0"
-  },
-  {
-   "question_id": 3859,
-   "sha256_16": "852c0c944c3b808d"
-  },
-  {
-   "question_id": 3860,
-   "sha256_16": "d0702a8fb69715be"
-  },
-  {
-   "question_id": 3861,
-   "sha256_16": "2463aac08f8a57e2"
   },
   {
    "question_id": 3862,
@@ -13382,32 +12830,8 @@
    "sha256_16": "c925753f7ae74efe"
   },
   {
-   "question_id": 3868,
-   "sha256_16": "3a7c7f6429852236"
-  },
-  {
-   "question_id": 3869,
-   "sha256_16": "0a0c48b69667e1cf"
-  },
-  {
-   "question_id": 3870,
-   "sha256_16": "6dd0cef632e1a490"
-  },
-  {
    "question_id": 3871,
    "sha256_16": "52baed7a95364abb"
-  },
-  {
-   "question_id": 3872,
-   "sha256_16": "73d7ace427fbb3ab"
-  },
-  {
-   "question_id": 3873,
-   "sha256_16": "bac87d31c77f0e98"
-  },
-  {
-   "question_id": 3874,
-   "sha256_16": "4a32ddb68955a6d6"
   },
   {
    "question_id": 3875,
@@ -13444,10 +12868,6 @@
   {
    "question_id": 3883,
    "sha256_16": "58fb958fba3554a3"
-  },
-  {
-   "question_id": 3884,
-   "sha256_16": "3234667037d146f4"
   },
   {
    "question_id": 3885,
@@ -13968,10 +13388,6 @@
   {
    "question_id": 4014,
    "sha256_16": "c2983a68524cfe3f"
-  },
-  {
-   "question_id": 4015,
-   "sha256_16": "53c06a3793c450be"
   },
   {
    "question_id": 4016,
@@ -14534,16 +13950,8 @@
    "sha256_16": "247bd36ed3c653ad"
   },
   {
-   "question_id": 4156,
-   "sha256_16": "4dfba0852fd032d3"
-  },
-  {
    "question_id": 4157,
    "sha256_16": "dac771b1e7a06494"
-  },
-  {
-   "question_id": 4158,
-   "sha256_16": "96b805ab5c20af5c"
   },
   {
    "question_id": 4159,
@@ -17320,6 +16728,970 @@
   {
    "question_id": 4852,
    "sha256_16": "1bd1630a2a97e808"
+  },
+  {
+   "question_id": 4853,
+   "sha256_16": "cce9c9eeb4041f4f"
+  },
+  {
+   "question_id": 4854,
+   "sha256_16": "c16efeeb18a6be94"
+  },
+  {
+   "question_id": 4855,
+   "sha256_16": "92e7c81e9ac9ce0a"
+  },
+  {
+   "question_id": 4856,
+   "sha256_16": "92d0a2fea936d0c2"
+  },
+  {
+   "question_id": 4857,
+   "sha256_16": "60d1813aee311db1"
+  },
+  {
+   "question_id": 4858,
+   "sha256_16": "2bd1e077e42136a7"
+  },
+  {
+   "question_id": 4859,
+   "sha256_16": "79c98ee9b5707f28"
+  },
+  {
+   "question_id": 4860,
+   "sha256_16": "eab7069350c0a6fb"
+  },
+  {
+   "question_id": 4861,
+   "sha256_16": "f14faaca8f0baac4"
+  },
+  {
+   "question_id": 4862,
+   "sha256_16": "ae5bf06c7cb76e3a"
+  },
+  {
+   "question_id": 4863,
+   "sha256_16": "1945c36afb8709a3"
+  },
+  {
+   "question_id": 4864,
+   "sha256_16": "e2157dcad44705ce"
+  },
+  {
+   "question_id": 4865,
+   "sha256_16": "4da3901510ef51e7"
+  },
+  {
+   "question_id": 4866,
+   "sha256_16": "98c45b6ea357e577"
+  },
+  {
+   "question_id": 4867,
+   "sha256_16": "72c77416e03721d9"
+  },
+  {
+   "question_id": 4868,
+   "sha256_16": "cc620fe69bb5ca36"
+  },
+  {
+   "question_id": 4869,
+   "sha256_16": "a3e68e087f807baa"
+  },
+  {
+   "question_id": 4870,
+   "sha256_16": "d9a7a847553a7806"
+  },
+  {
+   "question_id": 4871,
+   "sha256_16": "5a0ff9922bc04cc0"
+  },
+  {
+   "question_id": 4872,
+   "sha256_16": "db33addabed4920d"
+  },
+  {
+   "question_id": 4873,
+   "sha256_16": "3fca8cabe0522bd6"
+  },
+  {
+   "question_id": 4874,
+   "sha256_16": "9363f96c5e84dfe5"
+  },
+  {
+   "question_id": 4875,
+   "sha256_16": "8d9ef07037df16ad"
+  },
+  {
+   "question_id": 4876,
+   "sha256_16": "82f73850d852e57c"
+  },
+  {
+   "question_id": 4877,
+   "sha256_16": "cbcde7a3d1a3e3fd"
+  },
+  {
+   "question_id": 4878,
+   "sha256_16": "411ea4572ba45458"
+  },
+  {
+   "question_id": 4879,
+   "sha256_16": "504a3fbd63e14b13"
+  },
+  {
+   "question_id": 4880,
+   "sha256_16": "19725eaa21f03f11"
+  },
+  {
+   "question_id": 4881,
+   "sha256_16": "2737696c4feba618"
+  },
+  {
+   "question_id": 4882,
+   "sha256_16": "0e69e9983ec62b48"
+  },
+  {
+   "question_id": 4883,
+   "sha256_16": "b68a216800762545"
+  },
+  {
+   "question_id": 4884,
+   "sha256_16": "421bf738c85e64d5"
+  },
+  {
+   "question_id": 4885,
+   "sha256_16": "c838c9c20da4d800"
+  },
+  {
+   "question_id": 4886,
+   "sha256_16": "8cfa5e823db6efd6"
+  },
+  {
+   "question_id": 4887,
+   "sha256_16": "e61e59bd3a235450"
+  },
+  {
+   "question_id": 4888,
+   "sha256_16": "696827f5a4e4a1d9"
+  },
+  {
+   "question_id": 4889,
+   "sha256_16": "3c9fe0f0e3f020e9"
+  },
+  {
+   "question_id": 4890,
+   "sha256_16": "da791364649b093d"
+  },
+  {
+   "question_id": 4891,
+   "sha256_16": "8fbb52432606bca7"
+  },
+  {
+   "question_id": 4892,
+   "sha256_16": "378471579e2f250d"
+  },
+  {
+   "question_id": 4893,
+   "sha256_16": "6b702bd85957b768"
+  },
+  {
+   "question_id": 4894,
+   "sha256_16": "45c2970d9651bb79"
+  },
+  {
+   "question_id": 4895,
+   "sha256_16": "927e0592cccf6229"
+  },
+  {
+   "question_id": 4896,
+   "sha256_16": "2c8a263df93dfe49"
+  },
+  {
+   "question_id": 4897,
+   "sha256_16": "97c4c6075848eeb8"
+  },
+  {
+   "question_id": 4898,
+   "sha256_16": "ca954efda05c7b91"
+  },
+  {
+   "question_id": 4899,
+   "sha256_16": "1598c87097028923"
+  },
+  {
+   "question_id": 4900,
+   "sha256_16": "251b14281f5c83fc"
+  },
+  {
+   "question_id": 4901,
+   "sha256_16": "0d3995918f453b8f"
+  },
+  {
+   "question_id": 4902,
+   "sha256_16": "f4b815f5b18a4561"
+  },
+  {
+   "question_id": 4903,
+   "sha256_16": "ffb52e3ab6e8c6d0"
+  },
+  {
+   "question_id": 4904,
+   "sha256_16": "31ec741303ac3131"
+  },
+  {
+   "question_id": 4905,
+   "sha256_16": "91d64a2f93d20bc5"
+  },
+  {
+   "question_id": 4906,
+   "sha256_16": "a24d432f56fe2863"
+  },
+  {
+   "question_id": 4907,
+   "sha256_16": "46fa7c101596ea55"
+  },
+  {
+   "question_id": 4908,
+   "sha256_16": "42b3ae83c1b345c4"
+  },
+  {
+   "question_id": 4909,
+   "sha256_16": "c109227d356db886"
+  },
+  {
+   "question_id": 4910,
+   "sha256_16": "65d34aca6bc7b875"
+  },
+  {
+   "question_id": 4911,
+   "sha256_16": "405fe08f370cedc5"
+  },
+  {
+   "question_id": 4912,
+   "sha256_16": "7e0bf385e5b24f2b"
+  },
+  {
+   "question_id": 4913,
+   "sha256_16": "cf9138b552a897f6"
+  },
+  {
+   "question_id": 4914,
+   "sha256_16": "250c38902d9835a0"
+  },
+  {
+   "question_id": 4915,
+   "sha256_16": "875dce1b0dfb134e"
+  },
+  {
+   "question_id": 4916,
+   "sha256_16": "3ce67dde2f811169"
+  },
+  {
+   "question_id": 4917,
+   "sha256_16": "5bc7679f8d8cb392"
+  },
+  {
+   "question_id": 4918,
+   "sha256_16": "6dd8754a041410d4"
+  },
+  {
+   "question_id": 4919,
+   "sha256_16": "a9656e64571c1f5b"
+  },
+  {
+   "question_id": 4920,
+   "sha256_16": "42857b832741b1f6"
+  },
+  {
+   "question_id": 4921,
+   "sha256_16": "ceaa6404987ad6e0"
+  },
+  {
+   "question_id": 4922,
+   "sha256_16": "04265822d25783e5"
+  },
+  {
+   "question_id": 4923,
+   "sha256_16": "ef08eb1be0322a1b"
+  },
+  {
+   "question_id": 4924,
+   "sha256_16": "d4b3264a442354ad"
+  },
+  {
+   "question_id": 4925,
+   "sha256_16": "5c14ad4c8e39b0d7"
+  },
+  {
+   "question_id": 4926,
+   "sha256_16": "69bbaa488c38ed51"
+  },
+  {
+   "question_id": 4927,
+   "sha256_16": "86853e106681a605"
+  },
+  {
+   "question_id": 4928,
+   "sha256_16": "86612bedb71044f4"
+  },
+  {
+   "question_id": 4929,
+   "sha256_16": "d920d572182381b8"
+  },
+  {
+   "question_id": 4930,
+   "sha256_16": "f311109be3e32236"
+  },
+  {
+   "question_id": 4931,
+   "sha256_16": "d1e829cf0d9ad47a"
+  },
+  {
+   "question_id": 4932,
+   "sha256_16": "1a302ec11c0ef488"
+  },
+  {
+   "question_id": 4933,
+   "sha256_16": "77aad898f4fc37d6"
+  },
+  {
+   "question_id": 4934,
+   "sha256_16": "2018ad718495489c"
+  },
+  {
+   "question_id": 4935,
+   "sha256_16": "b1bb9630c4c59f0b"
+  },
+  {
+   "question_id": 4936,
+   "sha256_16": "2d9d687c5c6f2fc9"
+  },
+  {
+   "question_id": 4937,
+   "sha256_16": "4584f15acf1fa0dd"
+  },
+  {
+   "question_id": 4938,
+   "sha256_16": "572af040460ad2ea"
+  },
+  {
+   "question_id": 4939,
+   "sha256_16": "dfbbafc3336fb4ac"
+  },
+  {
+   "question_id": 4940,
+   "sha256_16": "ccbad49da70776ea"
+  },
+  {
+   "question_id": 4941,
+   "sha256_16": "e8594612b55e1c9f"
+  },
+  {
+   "question_id": 4942,
+   "sha256_16": "f21387edc95623da"
+  },
+  {
+   "question_id": 4943,
+   "sha256_16": "96c9a501f32e8489"
+  },
+  {
+   "question_id": 4944,
+   "sha256_16": "76a12f22a000b40a"
+  },
+  {
+   "question_id": 4945,
+   "sha256_16": "43a62ca9e059810b"
+  },
+  {
+   "question_id": 4946,
+   "sha256_16": "de1bbe7851d8e339"
+  },
+  {
+   "question_id": 4947,
+   "sha256_16": "59239b3437a475af"
+  },
+  {
+   "question_id": 4948,
+   "sha256_16": "0168c9fc4938f0ee"
+  },
+  {
+   "question_id": 4949,
+   "sha256_16": "87b0e87af19d635a"
+  },
+  {
+   "question_id": 4950,
+   "sha256_16": "d43b0c0841eb560b"
+  },
+  {
+   "question_id": 4951,
+   "sha256_16": "bf1af0ccca297f11"
+  },
+  {
+   "question_id": 4952,
+   "sha256_16": "895815216e32a6c3"
+  },
+  {
+   "question_id": 4953,
+   "sha256_16": "37f055d88ad9a7c2"
+  },
+  {
+   "question_id": 4954,
+   "sha256_16": "d1b561abcee44437"
+  },
+  {
+   "question_id": 4955,
+   "sha256_16": "5fed030257107360"
+  },
+  {
+   "question_id": 4956,
+   "sha256_16": "85d0663839571dc1"
+  },
+  {
+   "question_id": 4957,
+   "sha256_16": "e81f78309d07a497"
+  },
+  {
+   "question_id": 4958,
+   "sha256_16": "adf739ee714c6713"
+  },
+  {
+   "question_id": 4959,
+   "sha256_16": "43b30494b17f638a"
+  },
+  {
+   "question_id": 4960,
+   "sha256_16": "7b2426b406927854"
+  },
+  {
+   "question_id": 4961,
+   "sha256_16": "b9af4527b7f681c9"
+  },
+  {
+   "question_id": 4962,
+   "sha256_16": "c35ba4ebb318cca5"
+  },
+  {
+   "question_id": 4963,
+   "sha256_16": "91a7f90b0349acd7"
+  },
+  {
+   "question_id": 4964,
+   "sha256_16": "ab67f5ddccb4a3d5"
+  },
+  {
+   "question_id": 4965,
+   "sha256_16": "885c96045d0b1eee"
+  },
+  {
+   "question_id": 4966,
+   "sha256_16": "2024e144f4fc07e6"
+  },
+  {
+   "question_id": 4967,
+   "sha256_16": "011a11987f927eac"
+  },
+  {
+   "question_id": 4968,
+   "sha256_16": "67fbcd612e5b62ca"
+  },
+  {
+   "question_id": 4969,
+   "sha256_16": "1c7907c051dec542"
+  },
+  {
+   "question_id": 4970,
+   "sha256_16": "6c1560c3b5349e18"
+  },
+  {
+   "question_id": 4971,
+   "sha256_16": "76fd2db13089bffb"
+  },
+  {
+   "question_id": 4972,
+   "sha256_16": "cd26dd05b0e5945b"
+  },
+  {
+   "question_id": 4973,
+   "sha256_16": "492801746960c26b"
+  },
+  {
+   "question_id": 4974,
+   "sha256_16": "c0b627c8b716bab4"
+  },
+  {
+   "question_id": 4975,
+   "sha256_16": "6d38454feb38ba93"
+  },
+  {
+   "question_id": 4976,
+   "sha256_16": "6ce84edd06f3e70a"
+  },
+  {
+   "question_id": 4977,
+   "sha256_16": "3f9bb9f42711f824"
+  },
+  {
+   "question_id": 4978,
+   "sha256_16": "8f45cad105df7c05"
+  },
+  {
+   "question_id": 4979,
+   "sha256_16": "6060892eb1873a22"
+  },
+  {
+   "question_id": 4980,
+   "sha256_16": "af2190f6b621445e"
+  },
+  {
+   "question_id": 4981,
+   "sha256_16": "61ed7b3a2ab140e4"
+  },
+  {
+   "question_id": 4982,
+   "sha256_16": "6a83dcd8e0e2fa9d"
+  },
+  {
+   "question_id": 4983,
+   "sha256_16": "dfc3423e0d4a9ae7"
+  },
+  {
+   "question_id": 4984,
+   "sha256_16": "949d70f16bc78cb0"
+  },
+  {
+   "question_id": 4985,
+   "sha256_16": "fe9d844abec75324"
+  },
+  {
+   "question_id": 4986,
+   "sha256_16": "81db92296c924d80"
+  },
+  {
+   "question_id": 4987,
+   "sha256_16": "9e411c50b4750aff"
+  },
+  {
+   "question_id": 4988,
+   "sha256_16": "5327cea15895a2a3"
+  },
+  {
+   "question_id": 4989,
+   "sha256_16": "733d6accab51ceca"
+  },
+  {
+   "question_id": 4990,
+   "sha256_16": "ca45001cdb946359"
+  },
+  {
+   "question_id": 4991,
+   "sha256_16": "b77b95f373191e05"
+  },
+  {
+   "question_id": 4992,
+   "sha256_16": "3d9fe2d97fb58b19"
+  },
+  {
+   "question_id": 4993,
+   "sha256_16": "b525c2b561435454"
+  },
+  {
+   "question_id": 4994,
+   "sha256_16": "0af492f11002056e"
+  },
+  {
+   "question_id": 4995,
+   "sha256_16": "158479bf94ba50b4"
+  },
+  {
+   "question_id": 4996,
+   "sha256_16": "4a1f0686fe6dc1bc"
+  },
+  {
+   "question_id": 4997,
+   "sha256_16": "6624014f5b07cca9"
+  },
+  {
+   "question_id": 4998,
+   "sha256_16": "5081c8b7ca0121b8"
+  },
+  {
+   "question_id": 4999,
+   "sha256_16": "f9724ca2ced468b9"
+  },
+  {
+   "question_id": 5000,
+   "sha256_16": "7d83e0a42142d5c5"
+  },
+  {
+   "question_id": 5001,
+   "sha256_16": "d87e5a794798080d"
+  },
+  {
+   "question_id": 5002,
+   "sha256_16": "a321fc628bd79e67"
+  },
+  {
+   "question_id": 5003,
+   "sha256_16": "881b0d8f9ad7ed1a"
+  },
+  {
+   "question_id": 5004,
+   "sha256_16": "b4545b407075760e"
+  },
+  {
+   "question_id": 5005,
+   "sha256_16": "8d68c3bfb607dcab"
+  },
+  {
+   "question_id": 5006,
+   "sha256_16": "957d781c293ebdb3"
+  },
+  {
+   "question_id": 5007,
+   "sha256_16": "6105a76d897fe00f"
+  },
+  {
+   "question_id": 5008,
+   "sha256_16": "aa85564c2755594e"
+  },
+  {
+   "question_id": 5009,
+   "sha256_16": "2b9a428d6b2c8d87"
+  },
+  {
+   "question_id": 5010,
+   "sha256_16": "5cf2664b6a01b38b"
+  },
+  {
+   "question_id": 5011,
+   "sha256_16": "9709ba0c3858aec3"
+  },
+  {
+   "question_id": 5012,
+   "sha256_16": "d2875487adcbd635"
+  },
+  {
+   "question_id": 5013,
+   "sha256_16": "7c24ac2cd798f8d7"
+  },
+  {
+   "question_id": 5014,
+   "sha256_16": "c910e75579664272"
+  },
+  {
+   "question_id": 5015,
+   "sha256_16": "1ea07683c313edbc"
+  },
+  {
+   "question_id": 5016,
+   "sha256_16": "887388a4f52ecf2b"
+  },
+  {
+   "question_id": 5017,
+   "sha256_16": "d104f8b066534695"
+  },
+  {
+   "question_id": 5018,
+   "sha256_16": "78b609d6f106dea7"
+  },
+  {
+   "question_id": 5019,
+   "sha256_16": "a6e1c858167b112a"
+  },
+  {
+   "question_id": 5020,
+   "sha256_16": "b66755361796610b"
+  },
+  {
+   "question_id": 5021,
+   "sha256_16": "5f58365f9618ae49"
+  },
+  {
+   "question_id": 5022,
+   "sha256_16": "f45187bbd002dba6"
+  },
+  {
+   "question_id": 5023,
+   "sha256_16": "bdd30985577c329b"
+  },
+  {
+   "question_id": 5024,
+   "sha256_16": "24c61329099d40b3"
+  },
+  {
+   "question_id": 5025,
+   "sha256_16": "f37521c1ffa1a0cd"
+  },
+  {
+   "question_id": 5026,
+   "sha256_16": "c83660e8d09a0837"
+  },
+  {
+   "question_id": 5027,
+   "sha256_16": "7df20f4fe04c5a7f"
+  },
+  {
+   "question_id": 5028,
+   "sha256_16": "2017976d72b26e82"
+  },
+  {
+   "question_id": 5029,
+   "sha256_16": "0a6ee73d6c24acb0"
+  },
+  {
+   "question_id": 5030,
+   "sha256_16": "97cb9f1c2779dc17"
+  },
+  {
+   "question_id": 5031,
+   "sha256_16": "6fc11874cfede32a"
+  },
+  {
+   "question_id": 5032,
+   "sha256_16": "6e1d5c87b05e5685"
+  },
+  {
+   "question_id": 5033,
+   "sha256_16": "f93bf4496edad578"
+  },
+  {
+   "question_id": 5034,
+   "sha256_16": "108c7cdd98cf6cbb"
+  },
+  {
+   "question_id": 5035,
+   "sha256_16": "b4d6723e85349e53"
+  },
+  {
+   "question_id": 5036,
+   "sha256_16": "36e0f14f47845b5c"
+  },
+  {
+   "question_id": 5037,
+   "sha256_16": "f945ab090d6b3df9"
+  },
+  {
+   "question_id": 5038,
+   "sha256_16": "54e0d5e09e6dc4f0"
+  },
+  {
+   "question_id": 5039,
+   "sha256_16": "5c33f353a51fa568"
+  },
+  {
+   "question_id": 5040,
+   "sha256_16": "01c5252a7a71b21c"
+  },
+  {
+   "question_id": 5041,
+   "sha256_16": "a052ecc966459008"
+  },
+  {
+   "question_id": 5042,
+   "sha256_16": "41a643c65874e2ef"
+  },
+  {
+   "question_id": 5043,
+   "sha256_16": "72c3dab383bf74dd"
+  },
+  {
+   "question_id": 5044,
+   "sha256_16": "1879c54ce43fa330"
+  },
+  {
+   "question_id": 5045,
+   "sha256_16": "a110080e577ee61b"
+  },
+  {
+   "question_id": 5046,
+   "sha256_16": "8ad1c356749a08bd"
+  },
+  {
+   "question_id": 5047,
+   "sha256_16": "c34a92ecd2a49f9e"
+  },
+  {
+   "question_id": 5048,
+   "sha256_16": "163bcc990f5ab551"
+  },
+  {
+   "question_id": 5049,
+   "sha256_16": "60671aae954cf10f"
+  },
+  {
+   "question_id": 5050,
+   "sha256_16": "0f7430e083c8cd9e"
+  },
+  {
+   "question_id": 5051,
+   "sha256_16": "bd7534c60077839d"
+  },
+  {
+   "question_id": 5052,
+   "sha256_16": "883cfee2d021decd"
+  },
+  {
+   "question_id": 5053,
+   "sha256_16": "1257ec003f4f077f"
+  },
+  {
+   "question_id": 5054,
+   "sha256_16": "1a558b635db3e9de"
+  },
+  {
+   "question_id": 5055,
+   "sha256_16": "45e0ec2863f2d4d8"
+  },
+  {
+   "question_id": 5056,
+   "sha256_16": "43cc349067349777"
+  },
+  {
+   "question_id": 5057,
+   "sha256_16": "9b2fe76e722214a9"
+  },
+  {
+   "question_id": 5058,
+   "sha256_16": "a9eb0d6989b07463"
+  },
+  {
+   "question_id": 5059,
+   "sha256_16": "055f8f0509420407"
+  },
+  {
+   "question_id": 5060,
+   "sha256_16": "1bf66888405f7da6"
+  },
+  {
+   "question_id": 5061,
+   "sha256_16": "82a0865f6cb43105"
+  },
+  {
+   "question_id": 5062,
+   "sha256_16": "105a253752472f7d"
+  },
+  {
+   "question_id": 5063,
+   "sha256_16": "ff6f45c40dee292b"
+  },
+  {
+   "question_id": 5064,
+   "sha256_16": "cb82fe4d60b5276f"
+  },
+  {
+   "question_id": 5065,
+   "sha256_16": "65f1fca96f0aa277"
+  },
+  {
+   "question_id": 5066,
+   "sha256_16": "d8de00e2dbd51434"
+  },
+  {
+   "question_id": 5067,
+   "sha256_16": "d3c3461f59f50281"
+  },
+  {
+   "question_id": 5068,
+   "sha256_16": "941a57a7c0ae698b"
+  },
+  {
+   "question_id": 5069,
+   "sha256_16": "ca74e0bcfcc02c32"
+  },
+  {
+   "question_id": 5070,
+   "sha256_16": "51afe1a2754aea49"
+  },
+  {
+   "question_id": 5071,
+   "sha256_16": "97d7cb0ef77f9468"
+  },
+  {
+   "question_id": 5072,
+   "sha256_16": "457fbeef25850adf"
+  },
+  {
+   "question_id": 5073,
+   "sha256_16": "748afc446d6714c3"
+  },
+  {
+   "question_id": 5074,
+   "sha256_16": "b35738251345ad35"
+  },
+  {
+   "question_id": 5075,
+   "sha256_16": "283868cc39652d39"
+  },
+  {
+   "question_id": 5076,
+   "sha256_16": "7224560cea9e5bdb"
+  },
+  {
+   "question_id": 5077,
+   "sha256_16": "2eebb7443f972dae"
+  },
+  {
+   "question_id": 5078,
+   "sha256_16": "72d68f3011fa26a0"
+  },
+  {
+   "question_id": 5079,
+   "sha256_16": "77ab4a9fedde4536"
+  },
+  {
+   "question_id": 5080,
+   "sha256_16": "eab0465c02548b06"
+  },
+  {
+   "question_id": 5081,
+   "sha256_16": "9c44aa234356d61f"
+  },
+  {
+   "question_id": 5082,
+   "sha256_16": "f9eeb9aa5e76b49e"
+  },
+  {
+   "question_id": 5083,
+   "sha256_16": "3de5df9027a128c2"
+  },
+  {
+   "question_id": 5084,
+   "sha256_16": "aa7b43350aef73aa"
+  },
+  {
+   "question_id": 5085,
+   "sha256_16": "2b0dcce0a68b9fa1"
+  },
+  {
+   "question_id": 5086,
+   "sha256_16": "440fd6ae59877044"
+  },
+  {
+   "question_id": 5087,
+   "sha256_16": "c63b9155d81cb91d"
+  },
+  {
+   "question_id": 5088,
+   "sha256_16": "e260d67a1057c1a9"
+  },
+  {
+   "question_id": 5089,
+   "sha256_16": "30f9e1cb55e29c0d"
+  },
+  {
+   "question_id": 5090,
+   "sha256_16": "988795089fd6c629"
+  },
+  {
+   "question_id": 5091,
+   "sha256_16": "991128c3debc036e"
+  },
+  {
+   "question_id": 5092,
+   "sha256_16": "c6a5eb68fa49ff75"
+  },
+  {
+   "question_id": 5093,
+   "sha256_16": "4d913514c638b954"
   }
  ]
 }

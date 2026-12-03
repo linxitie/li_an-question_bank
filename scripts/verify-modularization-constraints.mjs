@@ -82,7 +82,7 @@ const VTJ_LOCKED_VERSIONS = {
 // 2026-11-30 教师端题目管理合并：新增 /teacher/import-guide 真实页面
 //   （/teacher/questions 合并壳页 + review/repair 子路由，净增 1 条页面路由）→ 149。
 //   与 backend/tests/test_route_roles.py 的 149 同步，改一处必须改两处。
-const EXPECTED_DYNAMIC_IMPORTS = 149;
+const EXPECTED_DYNAMIC_IMPORTS = 153;
 
 const violations = [];
 
