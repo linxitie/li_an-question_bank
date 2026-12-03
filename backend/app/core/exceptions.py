@@ -92,6 +92,23 @@ class RateLimitExceededError(BaseAPIException):
             details={"retry_after": retry_after}
         )
 
+class LoginThrottledError(BaseAPIException):
+    """登录闸门 429（P6）。
+
+    必须用 BaseAPIException 子类而不是裸 HTTPException：全局处理器只对
+    BaseAPIException 转发 headers，裸 HTTPException 的 Retry-After 会丢失，
+    前端/网关拿不到退避时间。detail 保持人话，error.code 给机器判断。
+    """
+
+    def __init__(self, retry_after: int):
+        super().__init__(
+            status_code=429,
+            message=f"登录尝试过于频繁，请在 {retry_after} 秒后重试",
+            code="LOGIN_THROTTLED",
+            details={"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
+        )
+
 class CircuitBreakerOpenError(BaseAPIException):
     def __init__(self, retry_after: int = 60):
         super().__init__(

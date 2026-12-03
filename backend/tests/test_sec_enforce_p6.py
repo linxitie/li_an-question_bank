@@ -154,6 +154,16 @@ def test_allowlist_exempts_known_egress(monkeypatch):
     assert E.check_request("10.10.1.2", None, "/api/x") is None
 
 
+def test_login_throttled_error_forwards_retry_after_header():
+    # 生产实测发现裸 HTTPException 的 headers 会被全局处理器丢弃；
+    # 这里锁住「429 必须带 Retry-After」这一契约。
+    from app.core.exceptions import LoginThrottledError
+    exc = LoginThrottledError(300)
+    assert exc.status_code == 429
+    assert exc.code == "LOGIN_THROTTLED"
+    assert exc.details["retry_after"] == 300
+    assert exc.headers["Retry-After"] == "300"
+
 def test_jwt_lookup_only_when_needed():
     assert E.needs_user_lookup() is False
     E._rate_rules = [{"action_id": 2, "key": "7", "kind": "user",

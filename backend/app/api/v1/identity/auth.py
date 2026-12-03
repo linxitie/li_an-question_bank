@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ....core.database import get_db, commit_with_retry
 from ....core.device_policy import denial, is_role_allowed_on_device
-from ....core.exceptions import DeviceForbiddenError
+from ....core.exceptions import DeviceForbiddenError, LoginThrottledError
 from ....models.models import SysUser, UserProfile
 from ....schemas.schemas import UserResponse, LoginResponse, TokenData
 from ....core.config import settings
@@ -154,11 +154,9 @@ async def login_for_access_token(
     guard_ip = get_client_ip(request) if request else None
     retry_after = sec_enforce.begin_login(guard_ip, form_data.username)
     if retry_after:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"登录尝试过于频繁，请在 {retry_after} 秒后重试",
-            headers={"Retry-After": str(retry_after)},
-        )
+        # 用 BaseAPIException 子类：裸 HTTPException 的 headers 会被全局处理器丢掉，
+        # 实测生产 429 响应缺 Retry-After（2026-12-03）。
+        raise LoginThrottledError(retry_after)
 
     # 账号标识三选一：登录名(username)、学号/工号(user_no)、手机号。
     # 加入 user_no 的原因：2026-11-01 教师账号 ycc5678 的 username 被改成中文姓名后，
