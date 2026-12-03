@@ -965,11 +965,17 @@ session_manager = SessionManager()
 # ================================= 工具函数=====================================
 generate_verify_code = lambda length=6: ''.join(__import__('random').choices('0123456789', k=length))
 def get_client_ip(request: Request) -> str:
-    """获取客户端IP地址"""
+    """获取可信客户端 IP（P6）。
+
+    只有当 TCP 对端属于 `SEC_TRUSTED_PROXIES`（默认本机）时才采信
+    `X-Forwarded-For`；否则一律用对端地址，防止伪造头绕过封禁/栽赃他人。
+    解析细节见 app/core/client_ip.py。
+    """
+    from .client_ip import resolve_client_ip
+
     forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else None
+    return resolve_client_ip(peer, forwarded)
 
 
 def generate_api_key(user_id: int, secret: str) -> str:

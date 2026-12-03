@@ -61,7 +61,7 @@ RULES: list[dict] = [
             WHERE event_time >= :since
               AND user_id IS NOT NULL
               AND method = 'GET'
-              AND path LIKE '/api/v1/questions%'
+              AND path LIKE '/api/questions%'
             GROUP BY user_id
             HAVING COUNT(*) >= :threshold
         """,
@@ -70,7 +70,7 @@ RULES: list[dict] = [
             SELECT path, COUNT(*) AS n, MAX(latency_ms) AS max_ms
             FROM sec_api_event
             WHERE event_time >= :since AND user_id = :subject
-              AND method = 'GET' AND path LIKE '/api/v1/questions%'
+              AND method = 'GET' AND path LIKE '/api/questions%'
             GROUP BY path ORDER BY n DESC LIMIT 5
         """,
     },
@@ -114,7 +114,8 @@ RULES: list[dict] = [
                         SELECT 1 FROM sec_login_event p
                         WHERE p.user_id = e.user_id AND p.ip = e.ip
                           AND p.result = 'success'
-                          AND p.event_time < :history_since
+                          AND p.event_time >= :history_since
+                          AND p.event_time < e.event_time
                    ) THEN 1 ELSE 0 END) AS new_ip_hits
             FROM sec_login_event e
             WHERE e.event_time >= :since

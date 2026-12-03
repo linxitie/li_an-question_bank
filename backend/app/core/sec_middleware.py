@@ -35,14 +35,10 @@ def _slow_ms() -> int:
 
 
 def _client_ip(scope) -> str:
-    headers = dict(scope.get("headers") or [])
-    forwarded = headers.get(b"x-forwarded-for")
-    if forwarded:
-        return forwarded.decode("latin-1").split(",")[0].strip()[:64]
-    client = scope.get("client")
-    if client:
-        return str(client[0])[:64]
-    return "unknown"
+    # P6：只信任本机/网桥代理发来的 XFF，避免伪造头污染事件与规则判定。
+    from .client_ip import from_scope
+
+    return from_scope(scope)
 
 
 def _decode_user_id(scope) -> tuple[int | None, str | None]:

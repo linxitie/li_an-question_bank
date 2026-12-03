@@ -32,6 +32,7 @@ def engine(tmp_path):
         E._revoked_users.clear()
         E._rate_rules.clear()
         E._rate_hits.clear()
+        E._login_failures.clear()
     yield eng
     eng.dispose()
 
@@ -72,30 +73,30 @@ def test_decide_system_subject_never_acts():
     assert P.decide(alert) is None
 
 
-def test_decide_login_flood_starts_with_rate_limit():
+def test_decide_login_flood_is_handled_by_precise_guard():
+    # P6：撞库不再由"告警 → IP 全局限流"处理（会误伤校园 NAT），
+    # 改由 auth.py 的 (IP, 账号) 失败计数闸门，策略层明确不动作。
     alert = {"alert_id": 1, "rule_id": "DET-2026-001", "severity": "high",
-             "dedup_key": "DET-2026-001:1.1.1.1", "detail": '{"hits": 40}'}
-    spec = P.decide(alert)
-    assert spec["action_type"] == "rate_limit"
-    assert spec["scope"] == "/api/v1/auth/login"
-    assert spec["limit"] == 30
+             "dedup_key": "DET-2026-001:1.1.1.1", "detail": '{"hits": 400}'}
+    assert P.decide(alert) is None
 
 
-def test_decide_login_flood_escalates_to_block():
-    alert = {"alert_id": 1, "rule_id": "DET-2026-001", "severity": "high",
-             "dedup_key": "DET-2026-001:1.1.1.1", "detail": '{"hits": 120}'}
-    spec = P.decide(alert)
-    assert spec["action_type"] == "block_ip"
-    assert spec["duration_s"] == 900
-
-
-def test_decide_probe_escalates_only_with_ratio_and_total():
-    low = {"alert_id": 1, "rule_id": "DET-2026-007", "severity": "medium",
-           "dedup_key": "DET-2026-007:2.2.2.2", "detail": '{"hits": 20, "total": 100}'}
-    assert P.decide(low) is None  # medium 不是可动作严重度
-    high = {"alert_id": 2, "rule_id": "DET-2026-007", "severity": "high",
+def test_decide_probe_requires_three_thresholds():
+    weak = {"alert_id": 1, "rule_id": "DET-2026-007", "severity": "medium",
             "dedup_key": "DET-2026-007:2.2.2.2", "detail": '{"hits": 40, "total": 60}'}
-    assert P.decide(high)["action_type"] == "block_ip"
+    assert P.decide(weak) is None
+    strong = {"alert_id": 2, "rule_id": "DET-2026-007", "severity": "medium",
+              "dedup_key": "DET-2026-007:2.2.2.2",
+              "detail": '{"hits": 180, "total": 210}'}
+    spec = P.decide(strong)
+    assert spec["action_type"] == "block_ip" and spec["duration_s"] == 1800
+
+
+def test_decide_batch_pull_targets_actual_questions_path():
+    alert = {"alert_id": 3, "rule_id": "DET-2026-003", "severity": "high",
+             "dedup_key": "DET-2026-003:7", "detail": '{"hits": 400}'}
+    spec = P.decide(alert)
+    assert spec["target_kind"] == "user" and spec["scope"] == "/api/questions"
 
 
 # ------------------------------- 执行器 -------------------------------
@@ -181,7 +182,8 @@ def _tiny_app() -> FastAPI:
 
 def test_middleware_blocks_and_skips_health(engine):
     E.apply_action(engine, _block_spec(), actor="test")
-    client = TestClient(_tiny_app())
+    # 显式声明 TCP 对端为 127.0.0.1（可信代理），这样 XFF 才会被采信。
+    client = TestClient(_tiny_app(), client=("127.0.0.1", 50000))
     r = client.get("/api/hello", headers={"X-Forwarded-For": "9.9.9.9"})
     assert r.status_code == 403
     assert r.json()["code"] == "SEC_BLOCKED"
@@ -201,13 +203,14 @@ def test_force_logout_returns_401(engine):
 
 # ------------------------------- 策略→动作 -------------------------------
 
-def _seed_alert(engine, dedup="DET-2026-001:1.1.1.1", hits=40):
+def _seed_alert(engine, dedup="DET-2026-003:7", hits=400,
+                 rule_id="DET-2026-003"):
     with engine.begin() as conn:
         conn.execute(
             text("INSERT INTO sec_alert (rule_id, severity, title, detail, dedup_key, "
                  "status, hit_count, first_seen, last_seen) VALUES "
-                 "('DET-2026-001', 'high', '撞库', :d, :k, 'open', 1, :t, :t)"),
-            {"d": '{"hits": %d}' % hits, "k": dedup, "t": datetime.now()},
+                 "(:r, 'high', '批量拉题', :d, :k, 'open', 1, :t, :t)"),
+            {"r": rule_id, "d": '{"hits": %d}' % hits, "k": dedup, "t": datetime.now()},
         )
 
 
@@ -216,7 +219,7 @@ def test_propose_dry_run_only_observes(engine, monkeypatch):
     _seed_alert(engine)
     result = P.propose_from_alerts(engine)
     assert result["observed"] == 1 and result["applied"] == 0
-    assert E.check_request("1.1.1.1", None, "/api/x") is None
+    assert E.check_request("1.1.1.1", 7, "/api/x") is None
     with engine.connect() as conn:
         assert conn.execute(text("SELECT status FROM sec_action")).scalar() == "observed"
 
@@ -227,8 +230,8 @@ def test_propose_limited_applies_and_dedups(engine):
     assert first["applied"] == 1
     with engine.connect() as conn:
         row = conn.execute(text("SELECT action_type, target_value, status FROM sec_action")).first()
-    assert tuple(row) == ("rate_limit", "1.1.1.1", "active")
+    assert tuple(row) == ("rate_limit", "7", "active")
     # 限流是"超过窗口次数才 429"，不是一上来就拦
-    assert E.check_request("1.1.1.1", None, "/api/v1/auth/login") is None
+    assert E.check_request("1.1.1.1", 7, "/api/questions/list") is None
     second = P.propose_from_alerts(engine)
     assert second["applied"] == 0  # 已有 live action，不重复生成

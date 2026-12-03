@@ -30,6 +30,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime, timedelta
+from functools import lru_cache
 
 from sqlalchemy import text
 
@@ -52,6 +53,58 @@ _rate_rules: list[dict] = []             # [{key, limit, window_s, scope, retry}
 _rate_hits: dict[str, deque] = {}
 _loaded_at = 0.0
 _last_load_error: str | None = None
+_next_prune = 0.0
+
+# 登录失败计数（P6）：只对 limited 生效，按 (IP, 账号) 精准拦截，
+# 避免像"IP 全局限流"那样在校园 NAT 出口误伤整片正常用户。
+LOGIN_PAIR_LIMIT = 10          # 同一 IP + 同一账号 5 分钟内失败上限
+LOGIN_IP_LIMIT = 120           # 同一 IP 5 分钟内失败上限（分布式撞库的兜底）
+LOGIN_WINDOW_S = 300
+LOGIN_LOCK_S = 300
+_MAX_LOGIN_KEYS = 20000
+_login_failures: dict[str, deque] = {}
+_login_pruned_at = 0.0
+
+
+def _allowed_networks() -> tuple:
+    """SEC_ENFORCE_ALLOW_IPS 允许列表（CIDR），用于校园出口/监控探针等可信来源。"""
+    from .client_ip import parse_networks
+
+    raw = (os.environ.get("SEC_ENFORCE_ALLOW_IPS", "") or "").strip()
+    return _allowed_cached(raw)
+
+
+@lru_cache(maxsize=8)
+def _allowed_cached(raw: str) -> tuple:
+    from .client_ip import parse_networks
+
+    return parse_networks(raw)
+
+
+def is_allowlisted(ip: str | None) -> bool:
+    if not ip or ip == "unknown":
+        return False
+    import ipaddress
+
+    nets = _allowed_networks()
+    if not nets:
+        return False
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(addr in net for net in nets)
+
+
+def needs_user_lookup() -> bool:
+    """中间件用：只有存在 force_logout 或 user 维度限流时才需要解 JWT。
+
+    绝大多数时间（尤其 off/仅有 IP 规则）可以省掉每请求一次 JWT 验签。
+    """
+    with _lock:
+        if _revoked_users:
+            return True
+        return any(rule.get("kind") == "user" for rule in _rate_rules)
 
 
 def current_mode() -> str:
@@ -152,7 +205,14 @@ def load_active(engine, *, force: bool = False) -> dict:
         _revoked_users.clear()
         _revoked_users.update(revoked)
         _rate_rules = rate_rules
-        _rate_hits.clear()
+        # P6 修复：**不再清空 _rate_hits**。旧实现每 60 秒的 tick 会 force 重载
+        # 并清空计数，等于把 "300 次/10 分钟" 的窗口截断成 "每 60 秒重新计数"，
+        # 持续攻击只要贴着节拍就能永久绕过。现在只清理已失效动作的键。
+        active_ids = {str(rule["action_id"]) for rule in rate_rules}
+        for key in list(_rate_hits):
+            head = key.split(":", 1)[0]
+            if head not in active_ids:
+                _rate_hits.pop(key, None)
         _loaded_at = now
         _last_load_error = error
     return stats()
@@ -166,12 +226,18 @@ def stats() -> dict:
             "blocked_ips": sum(1 for exp in _blocked_ips.values() if exp > now),
             "revoked_users": sum(1 for exp in _revoked_users.values() if exp > now),
             "rate_rules": len(_rate_rules),
+            "login_failure_keys": len(_login_failures),
             "loaded_at": _loaded_at,
             "load_error": _last_load_error,
         }
 
 
 def _prune_locked(now: float) -> None:
+    """清理到期封禁与空限流队列。由 check_request 节流调用（默认 5 秒一次）。
+
+    旧实现每个请求都用 any() 扫一遍 200 条封禁表；在高并发下这是白白的
+    O(n) 开销。现在只在到期检查时按时间节流清理，单请求恢复成 O(1)。
+    """
     for mapping in (_blocked_ips, _revoked_users):
         for key in [k for k, exp in mapping.items() if exp and exp <= now]:
             mapping.pop(key, None)
@@ -192,26 +258,148 @@ def _rate_allow(key: str, limit: int, window_s: int) -> tuple[bool, int]:
         return True, 0
 
 
+def _prune_login_locked(now: float) -> None:
+    """登录失败计数清理：容量上限 + 30 秒节流，防止伪造用户名撑爆内存。"""
+    global _login_pruned_at
+    if now - _login_pruned_at < 30 and len(_login_failures) <= _MAX_LOGIN_KEYS:
+        return
+    cutoff = now - LOGIN_WINDOW_S
+    for key in list(_login_failures):
+        dq = _login_failures[key]
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        if not dq:
+            _login_failures.pop(key, None)
+    if len(_login_failures) > _MAX_LOGIN_KEYS:
+        # 极端情况下按最旧时间淘汰，保住内存上限。
+        for key, _ in sorted(_login_failures.items(), key=lambda kv: kv[1][-1] if kv[1] else 0)[: len(_login_failures) - _MAX_LOGIN_KEYS]:
+            _login_failures.pop(key, None)
+    _login_pruned_at = now
+
+
+def _login_keys(ip: str, name: str) -> tuple[str, str]:
+    return f"pair:{ip}|{name}", f"ip:{ip}"
+
+
+def _bump_login_locked(key: str, now: float) -> None:
+    dq = _login_failures.setdefault(key, deque())
+    dq.append(now)
+    # 单键长度兜底：即使清理没到节拍，也不让队列无限增长。
+    cap = LOGIN_IP_LIMIT * 2 if key.startswith("ip:") else LOGIN_PAIR_LIMIT * 2
+    while len(dq) > cap:
+        dq.popleft()
+
+
+def _login_counts_locked(ip: str, name: str, now: float) -> tuple[int, int]:
+    cutoff = now - LOGIN_WINDOW_S
+    pair_key, ip_key = _login_keys(ip, name)
+    pair = _login_failures.get(pair_key)
+    ipq = _login_failures.get(ip_key)
+    pair_n = sum(1 for t in (pair or ()) if t >= cutoff)
+    ip_n = sum(1 for t in (ipq or ()) if t >= cutoff)
+    return pair_n, ip_n
+
+
+def _login_gate(ip: str | None, username: str) -> tuple[str, str] | None:
+    """闸门公共前置：返回 (ip, name)，None 表示不启用/不计数。"""
+    if current_mode() != "limited":
+        return None
+    ip = (ip or "").strip()
+    if not ip or ip == "unknown" or is_allowlisted(ip):
+        return None
+    name = (username or "").strip().lower()[:64]
+    if not name:
+        return None
+    return ip, name
+
+
+def begin_login(ip: str | None, username: str) -> int:
+    """原子地「检查 + 占用一次尝试」，返回需等待秒数。
+
+    为什么必须原子：P5 的做法是"先查计数、失败后再 +1"，并发 30 个请求会全部
+    通过前置检查再各自 +1，闸门形同虚设。这里在同一把锁内完成检查与入队，
+    保证同一 (IP, 账号) 5 分钟内恰好放行 LOGIN_PAIR_LIMIT 次。
+    """
+    keys = _login_gate(ip, username)
+    if keys is None:
+        return 0
+    real_ip, name = keys
+    now = time.time()
+    with _lock:
+        _prune_login_locked(now)
+        pair_n, ip_n = _login_counts_locked(real_ip, name, now)
+        if pair_n >= LOGIN_PAIR_LIMIT or ip_n >= LOGIN_IP_LIMIT:
+            return LOGIN_LOCK_S
+        _bump_login_locked(_login_keys(real_ip, name)[0], now)
+    return 0
+
+
+def record_login_failure(ip: str | None, username: str) -> None:
+    """记录一次登录失败（no_user / bad_password），只用于 IP 级兜底计数。
+
+    账号级计数由 begin_login 在请求进入时就占用（含结果未知的尝试），
+    避免"先查后加"的并发窗口；这里只累加 IP 维度，用于识别
+    "一个出口 IP 轮着猜大量账号"的分布式撞库。
+    """
+    keys = _login_gate(ip, username)
+    if keys is None:
+        return
+    real_ip, name = keys
+    now = time.time()
+    with _lock:
+        _prune_login_locked(now)
+        _bump_login_locked(_login_keys(real_ip, name)[1], now)
+
+
+def clear_login_failures(ip: str | None, username: str) -> None:
+    """登录成功后清掉 (IP, 账号) 计数；IP 总计数保留（避免用单账号洗白整台机器）。"""
+    ip = (ip or "").strip()
+    name = (username or "").strip().lower()[:64]
+    if not ip or not name:
+        return
+    with _lock:
+        _login_failures.pop(f"pair:{ip}|{name}", None)
+
+
+def login_retry_after(ip: str | None, username: str) -> int:
+    """登录前置闸门：返回需等待秒数，0 表示放行。只在 limited 模式生效。"""
+    if current_mode() != "limited":
+        return 0
+    ip = (ip or "").strip()
+    if not ip or ip == "unknown" or is_allowlisted(ip):
+        return 0
+    name = (username or "").strip().lower()[:64]
+    now = time.time()
+    with _lock:
+        pair_n, ip_n = _login_counts_locked(ip, name, now)
+    if pair_n >= LOGIN_PAIR_LIMIT or ip_n >= LOGIN_IP_LIMIT:
+        return LOGIN_LOCK_S
+    return 0
+
+
 def check_request(ip: str | None, user_id, path: str) -> dict | None:
     """请求前置检查。返回 {kind, retry_after, action_id} 或 None。
 
     这是每次请求唯一新增的开销：off 模式或内存表为空时是一次空判断。
     """
+    global _next_prune
     if current_mode() == "off":
         return None
     now = time.time()
     ip = (ip or "").strip()
+    if is_allowlisted(ip):
+        return None
     uid = str(user_id) if user_id is not None else None
     with _lock:
-        expired = any(exp and exp <= now for exp in _blocked_ips.values()) or any(
-            exp and exp <= now for exp in _revoked_users.values()
-        )
-        if expired:
+        if now >= _next_prune:
             _prune_locked(now)
-        if ip and ip in _blocked_ips:
-            return {"kind": "block_ip", "retry_after": int(_blocked_ips[ip] - now)}
-        if uid and uid in _revoked_users:
-            return {"kind": "force_logout", "retry_after": int(_revoked_users[uid] - now)}
+            _next_prune = now + 5.0
+        exp = _blocked_ips.get(ip) if ip else None
+        if exp is not None and exp > now:
+            return {"kind": "block_ip", "retry_after": int(exp - now)}
+        exp = _revoked_users.get(uid) if uid else None
+        if exp is not None and exp > now:
+            return {"kind": "force_logout", "retry_after": int(exp - now)}
         rules = list(_rate_rules)
     for rule in rules:
         if rule["kind"] == "ip" and rule["key"] != ip:

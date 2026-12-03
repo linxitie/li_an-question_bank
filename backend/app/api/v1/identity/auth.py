@@ -106,17 +106,26 @@ def _record_login_event(request: Request, client_type: str, username: str,
     绝不改变登录响应 —— 采集是旁路证据，不是业务结果。
     """
     try:
+        from ....core import sec_enforce
         from ....core.sec_events import emit_login
 
+        ip = get_client_ip(request) if request is not None else None
         emit_login(
             username=username,
             user_id=user_id,
             result=result,
             reason=reason,
-            ip=get_client_ip(request) if request is not None else None,
+            ip=ip,
             user_agent=request.headers.get("user-agent") if request is not None else None,
             client_type=client_type,
         )
+        # P6：账号级尝试计数已在 begin_login（请求进入时）原子占用，
+        # 这里只补记"失败"用于 IP 级兜底；成功则清掉该 (IP, 账号) 计数。
+        # off/dry_run 模式下这两个调用都是空操作，零行为差异。
+        if result in ("no_user", "bad_password"):
+            sec_enforce.record_login_failure(ip, username)
+        elif result == "success":
+            sec_enforce.clear_login_failures(ip, username)
     except Exception:  # noqa: BLE001 - 留证失败不影响登录
         pass
 
@@ -136,6 +145,20 @@ async def login_for_access_token(
     - 记录登录日志
     """
     logger = logging.getLogger(__name__)
+
+    # P6 登录前置闸门：同一 IP + 同一账号 5 分钟最多 10 次尝试，检查与占位原子完成，
+    # 并发下也精确（P5 的"先查后加"会被并发穿透）。
+    # 为什么不做 IP 全局限流：校园/单位共享出口下会把整片正常用户一起 429。
+    # 仅 SEC_ENFORCE_MODE=limited 生效；off/dry_run 返回 0，零行为变化。
+    from ....core import sec_enforce
+    guard_ip = get_client_ip(request) if request else None
+    retry_after = sec_enforce.begin_login(guard_ip, form_data.username)
+    if retry_after:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"登录尝试过于频繁，请在 {retry_after} 秒后重试",
+            headers={"Retry-After": str(retry_after)},
+        )
 
     # 账号标识三选一：登录名(username)、学号/工号(user_no)、手机号。
     # 加入 user_no 的原因：2026-11-01 教师账号 ycc5678 的 username 被改成中文姓名后，

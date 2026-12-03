@@ -1,10 +1,15 @@
-"""阻断中间件（P5，2026-12-02）。
+"""阻断中间件（P5，2026-12-02；P6 性能与可信 IP 加固）。
 
 放在安全事件采集中间件**内层**：被拦截的请求仍然会被 sec_api_event 记成
 403/429，规则因此能看到"封禁是否在持续命中"，而不是被封后静默消失。
 
 跳过探针与静态资源：/health、/readyz、/static、/uploads 永不拦截 ——
 否则一次误封会连运维健康检查一起打掉，无法恢复。
+
+P6 改动：
+1. off 模式在解析 IP/解 JWT **之前**直接放行 —— 关闭时零新增开销；
+2. 客户端 IP 走 trusted-proxy 解析（client_ip.py），不再无条件相信 XFF；
+3. 只有存在 user 维度规则/强制下线时才解 JWT（needs_user_lookup）。
 """
 from __future__ import annotations
 
@@ -12,17 +17,10 @@ import json
 
 from starlette.responses import JSONResponse
 
+from .client_ip import from_scope
+
 _SKIP_PREFIXES = ("/health", "/readyz", "/static/", "/uploads/", "/docs",
                   "/redoc", "/openapi.json", "/metrics")
-
-
-def _client_ip(scope) -> str:
-    headers = dict(scope.get("headers") or [])
-    forwarded = headers.get(b"x-forwarded-for")
-    if forwarded:
-        return forwarded.decode("latin-1").split(",")[0].strip()[:64]
-    client = scope.get("client")
-    return str(client[0])[:64] if client else "unknown"
 
 
 def _user_id(scope):
@@ -51,9 +49,13 @@ class SecurityEnforceMiddleware:
         if path.startswith(_SKIP_PREFIXES):
             return await self.app(scope, receive, send)
         try:
-            from .sec_enforce import check_request
+            from .sec_enforce import check_request, current_mode, needs_user_lookup
 
-            verdict = check_request(_client_ip(scope), _user_id(scope), path)
+            # 关闭态先判断，避免无谓的 header 解析与 JWT 验签。
+            if current_mode() == "off":
+                return await self.app(scope, receive, send)
+            uid = _user_id(scope) if needs_user_lookup() else None
+            verdict = check_request(from_scope(scope), uid, path)
         except Exception:  # noqa: BLE001 - 检查失败一律放行（可用性优先）
             verdict = None
         if not verdict:
@@ -78,7 +80,7 @@ class SecurityEnforceMiddleware:
 
                 emit_audit(action="sec.denied", method=scope.get("method", ""), path=path,
                            status=status, actor_id=None, actor_role=None,
-                           ip=_client_ip(scope), user_agent=None,
+                           ip=from_scope(scope), user_agent=None,
                            detail=json.dumps({"kind": verdict["kind"]}, ensure_ascii=False))
             except Exception:  # noqa: BLE001
                 pass

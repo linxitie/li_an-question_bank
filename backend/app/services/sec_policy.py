@@ -1,11 +1,16 @@
-"""告警 → 阻断动作的策略层（P5，2026-12-02）。
+"""告警 → 阻断动作的策略层（P5，2026-12-02；P6 精准化）。
 
 设计原则（与 v4.0 §7.6 的可逆执行骨架对齐）：
 
 1. **只有"高置信 + 可定位主体"的规则才准转动作**。DET-012（新 IP/深夜登录）
    是弱信号，误封代价高（出差、手机切网），策略层明确不动作，只留告警。
-2. **动作幅度与证据强度挂钩**：先限流、再短期封禁；超过阈值才升级。
-   任何情况下 force_logout 都要人工批准。
+2. **精度优先于力度**：
+   - 登录撞库不再由"告警 → IP 全局限流"处理（校园 NAT 一限就是一片），
+     改由 `auth.py` 调 `sec_enforce.login_retry_after` 做 **(IP, 账号) 精准闸门**，
+     策略层对 DET-001 明确不动作；
+   - DET-007（403/404 探测）不再默认限流，必须同时满足
+     总量/占比/命中数三重门槛才直接短期封 IP；
+   - DET-003 只限"该账号"的题目接口，不动 IP。
 3. **熔断优先于自动化**：10 分钟内自动封了 ≥5 个不同 IP，说明更可能是
    代理池/NAT 或规则失准，此时停止自动封禁、转人工 —— 宁可漏拦，不可误伤一片。
 4. **同一主体 24h 内最多 3 次**：策略层先查，apply_action 再兜底强制。
@@ -24,35 +29,37 @@ logger = logging.getLogger(__name__)
 
 AUTO_BLOCK_BREAKER = 5          # 10 分钟内自动封禁不同 IP 上限
 BREAKER_MINUTES = 10
-ELIGIBLE_SEVERITIES = ("critical", "high")
 
-# 规则 → 动作模板。None 表示"明确不动作"（弱信号或无法定位主体）。
+# 默认只接受 high/critical；个别规则（越权探测）告警级别是 medium，
+# 但用下方的三重门槛保证"够格才动作"，而不是放宽全局严重度。
+DEFAULT_SEVERITIES = ("critical", "high")
+SEVERITY_BY_RULE: dict[str, tuple[str, ...]] = {
+    "DET-2026-007": ("medium", "critical", "high"),
+}
+
+# 规则 → 动作模板。None 表示"明确不动作"（弱信号或已由更精准的机制处理）。
 POLICY: dict[str, dict | None] = {
-    # 撞库：先限流登录接口；≥120 次才短期封 IP。登录是最容易被 NAT 共享的入口，
-    # 直接封 IP 会误伤整栋楼，因此阈值设得比告警阈值高 4 倍。
-    "DET-2026-001": {
-        "action_type": "rate_limit", "target_kind": "ip",
-        "scope": "/api/v1/auth/login", "limit": 30, "window_s": 60,
-        "duration_s": 900,
-        "escalate": {"hits": 120, "action_type": "block_ip", "duration_s": 900},
-    },
+    # 撞库：由 auth.py 的 (IP, 账号) 失败计数闸门处理，见 sec_enforce.login_retry_after。
+    # 这里不再生成 IP 级动作，避免校园共享出口被一刀切。
+    "DET-2026-001": None,
     # 单账号批量拉题：只限该账号的题目接口，不动 IP（可能是共享出口）。
     "DET-2026-003": {
         "action_type": "rate_limit", "target_kind": "user",
-        "scope": "/api/v1/questions", "limit": 300, "window_s": 600,
+        "scope": "/api/questions", "limit": 120, "window_s": 60,
         "duration_s": 1800,
     },
-    # 403/404 越权探测：默认限流；占比与总量都高才封禁 30 分钟。
+    # 403/404 越权探测：必须同时达到 总量 ≥200、占比 ≥0.8、命中 ≥150，
+    # 才直接封 IP 30 分钟。达不到就只留告警（宁可漏拦，不可误伤）。
     "DET-2026-007": {
-        "action_type": "rate_limit", "target_kind": "ip",
-        "scope": "/api", "limit": 60, "window_s": 60,
-        "duration_s": 900,
-        "escalate": {"ratio": 0.6, "total": 60, "action_type": "block_ip", "duration_s": 1800},
+        "action_type": "block_ip", "target_kind": "ip",
+        "duration_s": 1800,
+        "require": {"total": 200, "ratio": 0.8, "hits": 150},
     },
     # 弱信号 / 无主体 / 系统级：明确不动作。
     "DET-2026-012": None,
     "DET-2026-011": None,
     "DET-2026-009": None,
+    "DET-2026-008": None,
 }
 
 
@@ -78,13 +85,26 @@ def decide(alert: dict) -> dict | None:
     template = POLICY.get(rule_id)
     if not template:
         return None
-    if str(alert.get("severity") or "").lower() not in ELIGIBLE_SEVERITIES:
+    allowed = SEVERITY_BY_RULE.get(rule_id, DEFAULT_SEVERITIES)
+    if str(alert.get("severity") or "").lower() not in allowed:
         return None
     subject = _subject(alert).strip()
     if not subject or subject == "system" or subject == "unknown":
         return None
     detail = _parse_detail(alert.get("detail"))
     hits = int(detail.get("hits") or 0)
+    total = int(detail.get("total") or 0)
+    ratio = (hits / total) if total else 0.0
+
+    # 三重门槛：任何一项不达标就不生成动作（避免"30 次 404 就封整台 NAT"）。
+    require = template.get("require") or {}
+    if require:
+        if hits < int(require.get("hits", 0)):
+            return None
+        if total < int(require.get("total", 0)):
+            return None
+        if ratio < float(require.get("ratio", 0.0)):
+            return None
 
     spec = {
         "action_type": template["action_type"],
@@ -97,21 +117,9 @@ def decide(alert: dict) -> dict | None:
         "scope": template.get("scope"),
         "limit": template.get("limit"),
         "window_s": template.get("window_s"),
-        "detail": {"hits": hits, "window_min": detail.get("window_min")},
+        "detail": {"hits": hits, "total": total, "ratio": round(ratio, 3),
+                   "window_min": detail.get("window_min")},
     }
-    esc = template.get("escalate")
-    if esc:
-        escalate = False
-        if "hits" in esc and hits >= int(esc["hits"]):
-            escalate = True
-        if "ratio" in esc:
-            total = int(detail.get("total") or 0)
-            ratio = (hits / total) if total else 0.0
-            escalate = escalate or (total >= int(esc["total"]) and ratio >= float(esc["ratio"]))
-        if escalate:
-            spec.update({"action_type": esc["action_type"], "duration_s": esc["duration_s"],
-                         "scope": "/api", "limit": None, "window_s": None})
-            spec["detail"]["escalated"] = True
     return spec
 
 
