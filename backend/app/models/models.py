@@ -2450,7 +2450,7 @@ class EssayQuote(Base):
     quote_id = Column(Integer, primary_key=True, autoincrement=True, comment="金句ID")
     content = Column(Text, nullable=False, comment="金句内容")
     source = Column(String(200), comment="来源")
-    category = Column(String(50), comment="分类: 哲理/治国/民生/法治/品德")
+    category = Column(String(50), comment="分类（8类唯一）: 公安专题/政治/法治/民生/文化/生态/经济/古典名言")
     author = Column(String(100), comment="作者")
     create_time = Column(DateTime, default=datetime.now, comment="创建时间")
     status = Column(Integer, default=1, comment="状态 1正常/0禁用")

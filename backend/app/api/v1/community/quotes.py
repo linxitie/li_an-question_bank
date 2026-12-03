@@ -26,6 +26,9 @@ from ....core.config import settings
 from ....core.security import get_current_user, get_optional_user
 from ....models.models import EssayQuote, QuoteFavorite, SysUser
 from ....services import daily_quote_service, quote_filter_service
+from ....services.taxonomy.quote_taxonomy import (
+    QUOTE_CATEGORIES, classify_quote, normalize_category,
+)
 
 router = APIRouter(prefix="/api/quotes", tags=["申论金句"])
 logger = logging.getLogger(__name__)
@@ -234,7 +237,9 @@ async def get_daily_quote(
 
 @router.get("", summary="金句列表")
 async def get_quotes(
-    category: Optional[str] = Query(None, description="分类筛选: 哲理/治国/民生/法治/品德"),
+    category: Optional[str] = Query(
+        None, description="分类筛选: 公安专题/政治/法治/民生/文化/生态/经济/古典名言"
+    ),
     topic: Optional[str] = Query(None, description="主题 slug 或名称"),
     q: Optional[str] = Query(None, description="金句内容模糊搜索"),
     page: int = Query(1, ge=1),
@@ -242,10 +247,16 @@ async def get_quotes(
     current_user: SysUser = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """分页获取金句列表"""
+    """分页获取金句列表（分类白名单只认 8 类）"""
     query = db.query(EssayQuote).filter(EssayQuote.status == 1)
     if category:
-        query = query.filter(EssayQuote.category == category)
+        normalized = normalize_category(category)
+        if not normalized:
+            raise HTTPException(
+                status_code=400,
+                detail="金句分类必须是：" + "/".join(QUOTE_CATEGORIES),
+            )
+        query = query.filter(EssayQuote.category == normalized)
     if topic or q:
         ids = quote_filter_service.filter_quote_ids(db, topic=topic, q=q)
         query = query.filter(EssayQuote.quote_id.in_(ids))
@@ -371,10 +382,23 @@ async def create_quote(
     if not content:
         raise HTTPException(status_code=400, detail="金句内容不能为空")
 
+    raw_category = payload.get('category', '')
+    category = normalize_category(raw_category)
+    if raw_category and not category:
+        raise HTTPException(
+            status_code=400,
+            detail="金句分类必须是：" + "/".join(QUOTE_CATEGORIES),
+        )
+    if not category:
+        # 新金句没填分类时，用同一套规则自动归类，避免又出现旧 5 类/空分类。
+        category, _reason = classify_quote(
+            content, payload.get('source', ''), payload.get('author', '')
+        )
+
     quote = EssayQuote(
         content=content,
         source=payload.get('source', ''),
-        category=payload.get('category', ''),
+        category=category,
         author=payload.get('author', ''),
     )
     db.add(quote)

@@ -8,49 +8,165 @@
 依赖方向单向：本模块只依赖 models / question_classifier / text_parser / .tags，
 **不反向依赖 api.v1.question_import**，故 `question_ingest/__init__.py` 可直接 eager re-export。
 """
+import json
 import logging
 
 from fastapi import HTTPException
 from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
-from ...models.models import QuestionKnowledge, QuestionSubject, QuestionType
-from ..question_classifier import QuestionClassifier
+from ...models.models import QuestionGroup, QuestionKnowledge, QuestionSubject, QuestionType
 from .tags import SUBJECT_NAME_MAP
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 
-def _link_knowledge_points(db: Session, questions) -> int:
-    """对导入的题目运行分类引擎并建立考点关联（幂等、异常不阻断导入）。
+def _sc_id_for(subject_id: int, name: str) -> Optional[int]:
+    """把 sub_categories 名称映射为规范 ID；名称不合法返回 None。"""
+    try:
+        from ..taxonomy.canonical import sub_categories
+        for sc in sub_categories().values():
+            if int(sc.get("subject_id") or 0) == int(subject_id) and str(sc.get("name") or "") == str(name or ""):
+                return int(sc["id"])
+    except Exception:
+        return None
+    return None
 
-    仅 db.add 关联，不 commit，由调用方在合适时机提交。
+
+def _canonical_sc_name(question) -> str:
+    """从 question_bank 的三个子科目文本列取当前科目对应的名称。"""
+    sid = int(getattr(question, "subject_id", 0) or 0)
+    field_name = {1: "xingce_subcategory", 2: "shenlun_subcategory", 3: "gongzhuan_subcategory"}.get(sid)
+    return str(getattr(question, field_name, "") or "") if field_name else ""
+
+
+def _fallback_point(subject_id: Optional[int], sub_category_id: Optional[int]) -> Optional[dict]:
+    """分类器完全无信号时的收容：先同知识点第一个考点，再同科目第一个考点。
+
+    只作为 need_review=1 的临时落点，避免学生端出现「未分类」；
+    审计里必须留下 source=fallback，禁止当成已判定。
+    """
+    try:
+        from ..taxonomy.canonical import by_subject, children_of_subcategory
+        pool = children_of_subcategory(int(sub_category_id)) if sub_category_id else []
+        if not pool and subject_id:
+            pool = by_subject(int(subject_id))
+        return pool[0] if pool else None
+    except Exception:
+        return None
+
+
+def _link_knowledge_points(db: Session, questions, stats: Optional[dict] = None) -> int:
+    """对导入题目运行三层分类 v3，写 point_id/sub_category_id/need_review。
+
+    与旧实现的关键差异（P3 导入闸门）：
+      · 不再只写 QuestionKnowledge —— 学生在题库/练习页读的是
+        question_bank.point_id + sub_category_id，只写关联表等于没分类；
+      · 低置信（review/blocked）**仍然落 best 考点**，但 need_review=1，
+        既不把题静默塞进「其他」，也不因分类不确定就丢题；
+      · 完全无信号时按知识点/科目兜底，保证 0 未分类，审计 source=fallback。
+
+    仅 db.add / 字段赋值，不 commit，由调用方提交。
     返回成功建立考点关联的题目数。
     """
     if not questions:
         return 0
+    try:
+        from ..taxonomy.classifier_v3 import default_classifier
+        from ..taxonomy.canonical import by_subject, children_of_subcategory
+        classifier = default_classifier()
+    except Exception as e:
+        logger.warning(f"classifier_v3 不可用，回退旧分类器: {e}")
+        classifier = None
+
+    if stats is not None:
+        stats.setdefault("tier", {})
+        stats.setdefault("source", {})
+
     linked = 0
-    classifier = QuestionClassifier()
     for q in questions:
         try:
-            result = classifier.classify_with_db(
-                q.question_content or "", q.subject_id, db
-            )
-            if result.knowledge_point_id:
-                existing = db.query(QuestionKnowledge).filter(
-                    QuestionKnowledge.question_id == q.question_id,
-                    QuestionKnowledge.knowledge_point_id == result.knowledge_point_id
-                ).first()
-                if not existing:
-                    db.add(QuestionKnowledge(
-                        question_id=q.question_id,
-                        knowledge_point_id=result.knowledge_point_id
-                    ))
-                    linked += 1
+            sc_id = getattr(q, "sub_category_id", None)
+            sc_name_text = _canonical_sc_name(q)
+            if not sc_id and sc_name_text:
+                sc_id = _sc_id_for(int(q.subject_id or 0), sc_name_text)
+
+            context_text = ""
+            if getattr(q, "group_id", None):
+                group = db.get(QuestionGroup, int(q.group_id))
+                context_text = str(getattr(group, "shared_content", "") or "")
+
+            result = None
+            if classifier is not None:
+                options_text = json.dumps(q.options, ensure_ascii=False) if q.options else None
+                result = classifier.classify(
+                    question_text=q.question_content or "",
+                    subject_id=q.subject_id,
+                    sub_category_id=sc_id,
+                    options_text=options_text,
+                    context_text=context_text,
+                )
+
+            source = "classifier"
+            if not result or not result.get("point_id"):
+                fb = _fallback_point(q.subject_id, sc_id)
+                if not fb:
+                    q.need_review = 1
+                    if stats is not None:
+                        stats["tier"]["blocked"] = stats["tier"].get("blocked", 0) + 1
+                        stats["source"]["unclassified"] = stats["source"].get("unclassified", 0) + 1
+                    continue
+                result = {
+                    "point_id": int(fb["id"]),
+                    "sub_category_id": int(fb["sub_category_id"]),
+                    "tier": "blocked",
+                    "score": 0.0,
+                    "reason": "无文本信号，按知识点兜底",
+                }
+                source = "fallback"
+
+            q.point_id = int(result["point_id"])
+            q.sub_category_id = int(result["sub_category_id"])
+            if result.get("tier") != "auto":
+                q.need_review = 1
+
+            # 旧字段同步：三端旧页面仍读 xingce/shenlun/gongzhuan_subcategory
+            try:
+                from ..taxonomy.canonical import sc_name as _sc_name
+                new_name = _sc_name(q.sub_category_id)
+                if new_name:
+                    if int(q.subject_id) == 1:
+                        q.xingce_subcategory = new_name
+                    elif int(q.subject_id) == 2:
+                        q.shenlun_subcategory = new_name
+                    elif int(q.subject_id) == 3:
+                        q.gongzhuan_subcategory = new_name
+            except Exception:
+                pass
+
+            existing = db.query(QuestionKnowledge).filter(
+                QuestionKnowledge.question_id == q.question_id,
+                QuestionKnowledge.knowledge_point_id == q.point_id,
+            ).first()
+            if not existing:
+                db.add(QuestionKnowledge(
+                    question_id=q.question_id,
+                    knowledge_point_id=q.point_id,
+                ))
+                linked += 1
+
+            if stats is not None:
+                tier = str(result.get("tier") or "blocked")
+                stats["tier"][tier] = stats["tier"].get(tier, 0) + 1
+                stats["source"][source] = stats["source"].get(source, 0) + 1
         except Exception as e:
             logger.warning(f"考点关联失败 question_id={getattr(q, 'question_id', None)}: {e}")
+            try:
+                q.need_review = 1
+            except Exception:
+                pass
     return linked
-
 
 def _get_or_create_subject(db: Session, name: str) -> QuestionSubject:
     """获取或创建科目（强制使用预定义 subject_id 映射）"""

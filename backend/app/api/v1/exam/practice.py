@@ -231,6 +231,11 @@ async def get_practice_records(
         for sc_id, name in db.query(SubCategory.id, SubCategory.name).all()
         if sc_id is not None
     }
+    subject_names = {
+        int(sid): str(name)
+        for sid, name in db.query(QuestionSubject.subject_id, QuestionSubject.subject_name).all()
+        if sid is not None
+    }
 
     items = []
     for r in records:
@@ -240,10 +245,25 @@ async def get_practice_records(
         if not scope_name:
             scope_name = getattr(getattr(q, "point", None), "point_name", None)
         sub_category_id = r.sub_category_id or (q.sub_category_id if q else None)
+        subject_name = subject_names.get(int(r.subject_id)) if r.subject_id else None
+        subcat_name = subcat_names.get(int(sub_category_id)) if sub_category_id else None
+        # 历史记录只存了考点名，这里补成「科目 · 知识点 · 考点」；
+        # 新记录（practice_grading）已经是完整路径，避免重复拼接。
+        # 历史记录可能存的是「其他（未细分）」这类旧兜底名；题目主考点已在
+        # V3 回填中归到规范考点，展示层优先用题目的真实考点替换，避免继续暴露「其他」。
+        if scope_name and "其他" in str(scope_name):
+            real_point = getattr(getattr(q, "point", None), "point_name", None)
+            if real_point and "其他" not in str(real_point):
+                scope_name = " · ".join(
+                    [x for x in (subject_name, subcat_name, str(real_point)) if x]
+                )
+        if scope_name and " · " not in scope_name:
+            scope_name = " · ".join([x for x in (subject_name, subcat_name, scope_name) if x])
         items.append({
             "record_id": r.record_id,
             "question_id": r.question_id,
             "subject_id": r.subject_id,
+            "subject_name": subject_name,
             "type_id": r.type_id,
             "is_correct": bool(r.is_correct),
             "time_spent": r.time_spent,
@@ -257,7 +277,7 @@ async def get_practice_records(
             "scope_id": r.scope_id,
             "scope_name": scope_name,
             "sub_category_id": sub_category_id,
-            "sub_category_name": subcat_names.get(int(sub_category_id)) if sub_category_id else None,
+            "sub_category_name": subcat_name,
         })
 
     # 每日统计

@@ -101,7 +101,7 @@ FTS_SPECS = (
             "ai_exam_points, business_category, region, content) "
             "VALUES (new.news_id, new.title, COALESCE(new.source, ''), COALESCE(new.summary, ''), "
             "COALESCE(new.ai_summary, ''), COALESCE(new.ai_exam_points, ''), "
-            "'', '', COALESCE(new.content, '')); "
+            "COALESCE(new.business_category, ''), COALESCE(new.region, ''), COALESCE(new.content, '')); "
             "END",
             "CREATE TRIGGER IF NOT EXISTS news_fts_2_0_ad AFTER DELETE ON news_article BEGIN "
             "DELETE FROM news_fts_2_0 WHERE news_id = old.news_id; END",
@@ -111,7 +111,7 @@ FTS_SPECS = (
             "ai_exam_points, business_category, region, content) "
             "VALUES (new.news_id, new.title, COALESCE(new.source, ''), COALESCE(new.summary, ''), "
             "COALESCE(new.ai_summary, ''), COALESCE(new.ai_exam_points, ''), "
-            "'', '', COALESCE(new.content, '')); "
+            "COALESCE(new.business_category, ''), COALESCE(new.region, ''), COALESCE(new.content, '')); "
             "END",
         ),
         "insert": (
@@ -121,7 +121,7 @@ FTS_SPECS = (
         "select": (
             "SELECT news_id, title, COALESCE(source, ''), COALESCE(summary, ''), "
             "COALESCE(ai_summary, ''), COALESCE(ai_exam_points, ''), "
-            "'', '', COALESCE(content, '') "
+            "COALESCE(business_category, ''), COALESCE(region, ''), COALESCE(content, '') "
             "FROM news_article"
         ),
     },

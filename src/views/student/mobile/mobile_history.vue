@@ -51,7 +51,9 @@
         </div>
         <div class="r-meta">
           <span class="tag">{{ r.source || '练习' }}</span>
-          <span class="time">{{ (r.practice_time || '').slice(0, 16) }}</span>
+          <span class="tag tag--scope" v-if="scopeText(r)">{{ scopeText(r) }}</span>
+          <span class="time">{{ formatTime(r.practice_time) }}</span>
+          <span :class="['r-status', r.is_correct ? 'is-ok' : 'is-err']">{{ r.is_correct ? '答对' : '答错' }}</span>
         </div>
         <div v-if="expandedId === r.record_id" class="r-detail" @click.stop>
           <div class="detail-row"><b>你的答案：</b>{{ r.user_answer || '未答' }}</div>
@@ -102,6 +104,18 @@ const goBack = () => {
 const toggleDetail = (id: number) => {
   expandedId.value = expandedId.value === id ? null : id;
 };
+
+/** 练习记录口径：科目 · 知识点 · 考点；后端已写好就直接用，缺字段时降级。 */
+function scopeText(r: any): string {
+  if (r.scope_name) return String(r.scope_name);
+  return [r.subject_name, r.sub_category_name].filter(Boolean).join(' · ');
+}
+
+/** 日期精确到小时，避免只显示日期看不出先后。 */
+function formatTime(raw?: string | null): string {
+  if (!raw) return '';
+  return String(raw).slice(0, 13).replace('T', ' ') + ':00';
+}
 
 function loadMore() {
   void recordsStore.loadMore();
@@ -221,9 +235,13 @@ onBeforeUnmount(() => {
 .r-flag.ok { background: #f0fdf4; color: #22c55e; }
 .r-flag.err { background: #fef2f2; color: #ef4444; }
 .r-content { flex: 1; font-size: 14px; color: #1a2b5f; line-height: 1.5; }
-.r-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.r-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tag { font-size: 11px; color: #5a6488; background: #f0f3f7; padding: 2px 8px; border-radius: 6px; }
-.time { font-size: 11px; color: #8899aa; }
+.tag--scope { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1A365D; background: #eef3ff; }
+.time { font-size: 11px; color: #8899aa; margin-left: auto; }
+.r-status { font-size: 11px; padding: 2px 7px; border-radius: 999px; }
+.r-status.is-ok { color: #15803d; background: #eafaf0; }
+.r-status.is-err { color: #c41e3a; background: #fff1f0; }
 .r-detail { margin-top: 10px; padding-top: 10px; border-top: 1px solid #f0f2f5; }
 .detail-row { font-size: 13px; color: #5a6488; line-height: 1.6; }
 .detail-row b { color: #1a2b5f; }

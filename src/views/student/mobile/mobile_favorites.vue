@@ -3,8 +3,8 @@
   <div class="page">
     <header class="topbar">
       <button class="back-btn" @click="goBack" aria-label="返回">←</button>
-      <h1 class="title">收藏与笔记</h1>
-      <button class="notes-link" @click="router.push('/mobile/notes')">我的笔记</button>
+      <h1 class="title">我的收藏</h1>
+      <span class="topbar-spacer" aria-hidden="true"></span>
     </header>
 
     <!-- 类型分类：后端已把新闻收藏(NewsFavorite)与典题收藏(FavoriteQuestion)分表存储，
@@ -18,25 +18,41 @@
       >{{ t.name }}</div>
     </div>
 
+    <!-- 金句分类筛选：只在金句 tab 出现，避免和新闻/典题混排时误筛选 -->
+    <div v-if="currentType === 'quote'" class="quote-filter">
+      <button
+        v-for="c in QUOTE_CATEGORIES"
+        :key="c"
+        type="button"
+        :class="['quote-chip', { active: quoteFilter === c }]"
+        @click="quoteFilter = c"
+      >{{ c }}</button>
+    </div>
+
     <main class="list">
       <div
         v-for="item in filteredItems"
         :key="item.key"
         class="card"
-        :class="{ 'is-clickable': item.type === 'news' }"
-        :role="item.type === 'news' ? 'button' : undefined"
-        :tabindex="item.type === 'news' ? 0 : undefined"
+        :class="{ 'is-clickable': item.type === 'news' || item.type === 'question' }"
+        :role="item.type === 'news' || item.type === 'question' ? 'button' : undefined"
+        :tabindex="item.type === 'news' || item.type === 'question' ? 0 : undefined"
         @click="openItem(item)"
         @keydown.enter="openItem(item)"
       >
         <div class="q-title">{{ item.title }}</div>
-        <span v-if="item.type === 'news'" class="card-arrow" aria-hidden="true">›</span>
-        <div class="q-meta" v-if="item.metaTags.length">
+        <span v-if="item.type === 'news' || item.type === 'question'" class="card-arrow" aria-hidden="true">›</span>
+        <div v-if="item.type === 'quote'" class="quote-meta">
+          <QuoteCategoryTag :category="item.quoteCategory || ''" />
+          <span v-if="item.quoteSource" class="quote-source">{{ item.quoteSource }}</span>
+          <span v-if="item.quoteAuthor" class="quote-author">— {{ item.quoteAuthor }}</span>
+        </div>
+        <div class="q-meta" v-if="item.type !== 'quote' && item.metaTags.length">
           <span class="tag" :class="{ news: item.type === 'news' }">{{ item.typeLabel }}</span>
           <span class="tag" v-for="(t, i) in item.metaTags" :key="i">{{ t }}</span>
         </div>
         <div class="q-answer" v-if="item.answer">答案：{{ item.answer }}</div>
-        <div class="card-metrics" v-if="item.readingSeconds || item.noteCount">
+        <div class="card-metrics" v-if="item.type !== 'quote' && (item.readingSeconds || item.noteCount)">
           <span>{{ item.type === 'news' ? '阅读' : '作答' }} {{ formatDuration(item.readingSeconds) }}</span>
           <span class="dot">·</span>
           <span>{{ item.noteCount || 0 }} 条笔记</span>
@@ -54,21 +70,30 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { renderQuestionSummary } from '@/utils/questionRender';
 import { useNotesStore } from '@/modules/notes/store';
+import QuoteCategoryTag from '@/components/quotes/QuoteCategoryTag.vue';
 
 const router = useRouter();
+const route = useRoute();
+const devicePrefix = computed(() => (route.path.startsWith('/tablet') ? '/tablet' : '/mobile'));
 const store = useNotesStore();
 
-const loading = computed(() => store.loading);
-const currentType = ref<'news' | 'question' | 'all'>('all');
+const quoteLoading = ref(false);
+const loading = computed(() => store.loading || quoteLoading.value);
+const currentType = ref<'news' | 'question' | 'quote' | 'all'>('all');
+
+// 金句 8 类与后端 quote_taxonomy.QUOTE_CATEGORIES 保持一致
+const QUOTE_CATEGORIES = ['全部分类', '公安专题', '政治', '法治', '民生', '文化', '生态', '经济', '古典名言'] as const;
+const quoteFilter = ref<(typeof QUOTE_CATEGORIES)[number]>('全部分类');
+const quoteItems = ref<FavItem[]>([]);
 
 // 新闻收藏与典题收藏是后端两张不同的表，字段结构也不同，
 // 这里归一化成同一形状供列表渲染，避免模板里到处做类型判断。
 type FavItem = {
   key: string;
-  type: 'news' | 'question';
+  type: 'news' | 'question' | 'quote';
   typeLabel: string;
   favId: number;
   title: string;
@@ -76,8 +101,13 @@ type FavItem = {
   answer?: string;
   createTime: string;
   newsId?: number;
+  questionId?: number;
   readingSeconds?: number;
   noteCount?: number;
+  quoteId?: number;
+  quoteCategory?: string;
+  quoteSource?: string;
+  quoteAuthor?: string;
 };
 
 const newsItems = computed<FavItem[]>(() =>
@@ -103,6 +133,7 @@ const questionItems = computed<FavItem[]>(() =>
     type: 'question' as const,
     typeLabel: '典题',
     favId: it.fav_id,
+    questionId: Number(it.question_id || 0),
     title: renderQuestionSummary(it.question_content),
     metaTags: [it.subject_name, it.subcategory].filter(Boolean) as string[],
     answer: it.answer || '',
@@ -113,15 +144,22 @@ const questionItems = computed<FavItem[]>(() =>
 );
 
 const TYPE_TABS = [
+  { key: 'quote', name: '金句收藏' },
   { key: 'news', name: '新闻收藏' },
   { key: 'question', name: '典题收藏' },
   { key: 'all', name: '全部' },
 ] as const;
 
+const visibleQuotes = computed<FavItem[]>(() => {
+  if (quoteFilter.value === '全部分类') return quoteItems.value;
+  return quoteItems.value.filter((it) => it.quoteCategory === quoteFilter.value);
+});
+
 const filteredItems = computed<FavItem[]>(() => {
   if (currentType.value === 'news') return newsItems.value;
   if (currentType.value === 'question') return questionItems.value;
-  return [...newsItems.value, ...questionItems.value].sort((a, b) =>
+  if (currentType.value === 'quote') return visibleQuotes.value;
+  return [...newsItems.value, ...questionItems.value, ...quoteItems.value].sort((a, b) =>
     String(b.createTime).localeCompare(String(a.createTime))
   );
 });
@@ -129,6 +167,9 @@ const filteredItems = computed<FavItem[]>(() => {
 const emptyText = computed(() => {
   if (currentType.value === 'news') return '暂无新闻收藏';
   if (currentType.value === 'question') return '暂无典题收藏';
+  if (currentType.value === 'quote') {
+    return quoteFilter.value === '全部分类' ? '暂无金句收藏' : '暂无「' + quoteFilter.value + '」类金句收藏';
+  }
   return '暂无收藏';
 });
 
@@ -148,23 +189,55 @@ const formatDate = (raw: string) => {
 };
 
 const openItem = (item: FavItem) => {
-  // 典题暂不单独跳题（手机端没有独立题目详情路由），新闻直接进正文
-  if (item.type !== 'news' || !item.newsId) return;
-  router.push('/mobile/news/' + item.newsId);
+  if (item.type === 'news' && item.newsId) {
+    router.push(devicePrefix.value + '/news/' + item.newsId + '?from=favorites');
+    return;
+  }
+  if (item.type === 'question' && item.questionId) {
+    router.push(devicePrefix.value + '/answer?question_id=' + item.questionId);
+  }
 };
 
 const goBack = () => {
-  if (window.history.length > 1) router.back();
-  else router.push('/mobile/home');
+  router.push(devicePrefix.value + '/home');
 };
 
-const selectType = (key: 'news' | 'question' | 'all') => {
+const selectType = (key: 'news' | 'question' | 'quote' | 'all') => {
   currentType.value = key;
+};
+
+// 金句收藏不在 notes store 里（新闻/典题是两张表），单独走 quotes 域接口。
+const fetchQuoteFavorites = async () => {
+  quoteLoading.value = true;
+  try {
+    const auth = (window as any).__VTJ_AUTH__;
+    if (!auth?.apiFetch) return;
+    const res = await auth.apiFetch('/api/quotes/favorites?page=1&page_size=100');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.detail || '金句收藏读取失败');
+    quoteItems.value = (data.items || []).map((it: any): FavItem => ({
+      key: 'qt_' + it.fav_id,
+      type: 'quote',
+      typeLabel: '金句',
+      favId: it.fav_id,
+      title: it.content || '',
+      metaTags: [],
+      createTime: it.create_time || '',
+      quoteId: Number(it.quote_id || 0),
+      quoteCategory: it.category || '',
+      quoteSource: it.source || '',
+      quoteAuthor: it.author || '',
+    }));
+  } catch (e) {
+    console.error('获取金句收藏失败:', e);
+  } finally {
+    quoteLoading.value = false;
+  }
 };
 
 const fetchFavorites = async () => {
   try {
-    await store.loadFavorites();
+    await Promise.all([store.loadFavorites(), fetchQuoteFavorites()]);
     if (store.error) console.error('获取收藏失败:', store.error);
   } catch (e) {
     console.error('获取收藏失败:', e);
@@ -172,6 +245,20 @@ const fetchFavorites = async () => {
 };
 
 const removeFav = async (item: FavItem) => {
+  if (item.type === 'quote') {
+    if (!item.quoteId) return;
+    try {
+      const auth = (window as any).__VTJ_AUTH__;
+      const res = await auth.apiFetch('/api/quotes/' + item.quoteId + '/favorite', {
+        method: 'POST'
+      });
+      if (!res.ok) throw new Error('取消收藏失败');
+      quoteItems.value = quoteItems.value.filter((q) => q.key !== item.key);
+    } catch (e) {
+      console.error('取消金句收藏失败:', e);
+    }
+    return;
+  }
   try {
     await store.removeFavorite(item.favId, item.type);
   } catch (e) {
@@ -204,11 +291,20 @@ onMounted(fetchFavorites);
 }
 .back-btn { background: none; border: none; font-size: 22px; color: #1a2b5f; cursor: pointer; padding: 4px 8px; }
 .title { font-size: 16px; font-weight: 600; color: #1a2b5f; margin: 0; }
-.notes-link { border: 0; background: none; font-size: 12px; color: #1d4ed8; padding: 6px 4px; }
+.topbar-spacer { width: 44px; flex: 0 0 44px; }
 
-.type-tabs { display: flex; gap: 8px; padding: 12px 12px 0; }
+.type-tabs { display: flex; gap: 8px; padding: 12px 12px 0; overflow-x: auto; scrollbar-width: none; }
+.type-tabs::-webkit-scrollbar { display: none; }
 .type-tab { flex-shrink: 0; padding: 6px 14px; font-size: 13px; color: #5a6488; background: #fff; border-radius: 16px; cursor: pointer; }
 .type-tab.active { background: #1A365D; color: #fff; }
+
+.quote-filter { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+.quote-chip { padding: 5px 12px; border: 1px solid #e2e8f2; border-radius: 999px; background: #fff; color: #5a6488; font-size: 12px; cursor: pointer; }
+.quote-chip.active { border-color: #1A365D; background: #eef3ff; color: #1A365D; font-weight: 600; }
+
+.quote-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.quote-source { font-size: 12px; color: #5a6488; }
+.quote-author { font-size: 12px; color: #8b99ad; }
 
 .list { flex: 1; padding: 12px; }
 .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(26, 54, 95, 0.04); }
