@@ -1,0 +1,85 @@
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at <QuestionSearchOverlay>
+warn$1 @ :9527/node_modules/.….js?v=ff094bee:2405
+ [砺安题库] 前后端版本一致 v2.0.0（前端 26077705 / 后端 26077705）
+:9527/api/v1/growth/focus/heatmap?weeks=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+:9527/api/auth/refresh:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at :9527/<QuestionSearchOverlay>
+warn$1 @ :9527/node_modules/.….js?v=ff094bee:2405
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+main.7ee886d8.js:1 Uncaught TypeError: v[w] is not a function
+    at a.onload (main.7ee886d8.js:1:96133)
+a.onload @ main.7ee886d8.js:1
+ [砺安题库] 前后端版本一致 v2.0.0（前端 26077705 / 后端 26077705）
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at :9527/<QuestionSearchOverlay>
+warn$1 @ :9527/node_modules/.….js?v=ff094bee:2405
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+ [砺安题库] 前后端版本一致 v2.0.0（前端 26077705 / 后端 26077705）
+main.7ee886d8.js:1 Uncaught TypeError: v[w] is not a function
+    at a.onload (main.7ee886d8.js:1:96133)
+a.onload @ main.7ee886d8.js:1
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at :9527/<QuestionSearchOverlay>
+warn$1 @ :9527/node_modules/.….js?v=ff094bee:2405
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+main.7ee886d8.js:1 Uncaught TypeError: v[w] is not a function
+    at a.onload (main.7ee886d8.js:1:96133)
+a.onload @ main.7ee886d8.js:1
+ [砺安题库] 前后端版本一致 v2.0.0（前端 26077705 / 后端 26077705）
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at :9527/<QuestionSearchOverlay>
+warn$1 @ :9527/node_modules/.….js?v=ff094bee:2405
+ [砺安题库] 前后端版本一致 v2.0.0（前端 26077705 / 后端 26077705）
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+:9527/api/notifications?unread_only=true&page=1&page_size=1:1  Failed to load resource: the server responded with a status of 401 (Unauthorized)
+ [Vue warn]: Property "Check" was accessed during render but is not defined on instance. 
+  at <QuestionImport onVnodeUnmounted=fn<onVnodeUnmounted> ref=Ref< Proxy(Object) > > 
+  at <RouterView key="/question-import" > 
+  at <XContainer class="x-mask__content" overflow="auto" flex=false  ... > 
+  at <Content key=1 createView=fn<f> exclude= Array(0)  ... > 
+  at <XContainer class="x-mask is-disabled" fit="" > 
+  at <XMask title="VTJ.PRO Web 项目模版" logo="data:image/svg+xml,%3csvg%20width='200'%20height='200'%20xmlns='http://www.w3.org/2000/svg'%20version='1.1'%3e%3ctitle%3eicon-code%3c/title%3e%3cdefs%3e%3clinearGradient%20id='linearGradient-1'%20y2='100%25'%20x2='50%25'%20y1='0%25'%20x1='50%25'%3e%3cstop%20offset='19.9502158%25'%20stop-color='%2300339A'/%3e%3cstop%20offset='100%25'%20stop-color='%23125DF6'/%3e%3c/linearGradient%3e%3c/defs%3e%3cg%3e%3ctitle%3eLayer%201%3c/title%3e%3cg%20stroke='null'%20fill-rule='evenodd'%20fill='none'%20id='2023'%3e%3cg%20stroke='null'%20id='Artboard'%3e%3cg%20stroke='null'%20id='icon-code'%3e%3crect%20stroke='null'%20height='198.00002'%20width='198.00002'%20y='2'%20x='2'%20id='bound'/%3e%3cpath%20stroke='null'%20fill='url(%23linearGradient-1)'%20id='Rectangle-Copy'%20d='m21.29593,80.5259c10.50068,-12.51426%2029.15798,-14.14652%2041.67224,-3.64584l71.21409,59.75575c12.51426,10.50068%2014.14652,29.15798%203.64584,41.67216c-10.50068,12.51426%20-29.15798,14.14661%20-41.67224,3.64584l-71.21409,-59.75566c-12.51426,-10.50077%20-14.14652,-29.15806%20-3.64584,-41.67224z'/%3e%3cpath%20stroke='null'%20fill='%23125DF6'%20id='Rectangle'%20d='m24.9845,76.92667l71.21409,-59.75575c12.51426,-10.50068%2031.17155,-8.86842%2041.67224,3.64584c10.50068,12.51426%208.86842,31.17156%20-3.64584,41.67224l-71.21409,59.75575c-12.51426,10.50068%20-31.17155,8.86834%20-41.67224,-3.64584c-10.50068,-12.51426%20-8.86842,-31.17156%203.64584,-41.67224z'/%3e%3cpath%20stroke='null'%20fill-rule='nonzero'%20fill='%234DE1BB'%20id='Path'%20d='m134.93754,101.03301c0,14.00248%2011.35118,25.35374%2025.35365,25.35374c14.0024,0%2025.35365,-11.35126%2025.35365,-25.35374c0,-14.0024%20-11.35126,-25.35365%20-25.35365,-25.35365c-14.00248,0%20-25.35365,11.35126%20-25.35365,25.35365z'/%3e%3c/g%3e%3c/g%3e%3c/g%3e%3c/g%3e%3c/svg%3e" menus= Array(50)  ... > 
+  at <VtjErrorBoundary> 
+  at <ElConfigProvider locale= Object > 
+  at <App>
+warn$1 @ :9527/node_modules/.….js?v=ff094bee:2405
+ [Vue warn]: Property "Check" was accessed during render but is not defined on instance. 
+  at <QuestionImport onVnodeUnmounted=fn<onVnodeUnmounted> ref=Ref< Proxy(Object) > > 
+  at <RouterView key="/question-import" > 
+  at <XContainer class="x-mask__content" overflow="auto" flex=false  ... > 
+  at <Content key=1 createView=fn<f> exclude= Array(0)  ... > 
+  at <XContainer class="x-mask is-disabled" fit="" > 
+  at <XMask title="VTJ.PRO Web 项目模版" logo="data:image/svg+xml,%3csvg%20width='200'%20height='200'%20xmlns='http://www.w3.org/2000/svg'%20version='1.1'%3e%3ctitle%3eicon-code%3c/title%3e%3cdefs%3e%3clinearGradient%20id='linearGradient-1'%20y2='100%25'%20x2='50%25'%20y1='0%25'%20x1='50%25'%3e%3cstop%20offset='19.9502158%25'%20stop-color='%2300339A'/%3e%3cstop%20offset='100%25'%20stop-color='%23125DF6'/%3e%3c/linearGradient%3e%3c/defs%3e%3cg%3e%3ctitle%3eLayer%201%3c/title%3e%3cg%20stroke='null'%20fill-rule='evenodd'%20fill='none'%20id='2023'%3e%3cg%20stroke='null'%20id='Artboard'%3e%3cg%20stroke='null'%20id='icon-code'%3e%3crect%20stroke='null'%20height='198.00002'%20width='198.00002'%20y='2'%20x='2'%20id='bound'/%3e%3cpath%20stroke='null'%20fill='url(%23linearGradient-1)'%20id='Rectangle-Copy'%20d='m21.29593,80.5259c10.50068,-12.51426%2029.15798,-14.14652%2041.67224,-3.64584l71.21409,59.75575c12.51426,10.50068%2014.14652,29.15798%203.64584,41.67216c-10.50068,12.51426%20-29.15798,14.14661%20-41.67224,3.64584l-71.21409,-59.75566c-12.51426,-10.50077%20-14.14652,-29.15806%20-3.64584,-41.67224z'/%3e%3cpath%20stroke='null'%20fill='%23125DF6'%20id='Rectangle'%20d='m24.9845,76.92667l71.21409,-59.75575c12.51426,-10.50068%2031.17155,-8.86842%2041.67224,3.64584c10.50068,12.51426%208.86842,31.17156%20-3.64584,41.67224l-71.21409,59.75575c-12.51426,10.50068%20-31.17155,8.86834%20-41.67224,-3.64584c-10.50068,-12.51426%20-8.86842,-31.17156%203.64584,-41.67224z'/%3e%3cpath%20stroke='null'%20fill-rule='nonzero'%20fill='%234DE1BB'%20id='Path'%20d='m134.93754,101.03301c0,14.00248%2011.35118,25.35374%2025.35365,25.35374c14.0024,0%2025.35365,-11.35126%2025.35365,-25.35374c0,-14.0024%20-11.35126,-25.35365%20-25.35365,-25.35365c-14.00248,0%20-25.35365,11.35126%20-25.35365,25.35365z'/%3e%3c/g%3e%3c/g%3e%3c/g%3e%3c/g%3e%3c/svg%3e" menus= Array(50)  ... > 
+  at <VtjErrorBoundary> 
+  at <ElConfigProvider locale= Object > 
+  at <App>
+warn$1 @ :9527/node_modules/.….js?v=ff094bee:2405
+ [VtjErrorBoundary] 捕获到组件错误: TypeError: (list || []).forEach is not a function
+    at Proxy.gateBlocksFor (question_import.vue:584:22)
+    at refreshComputed (:9527/node_modules/.…s?v=ff094bee:862:29)
+    at get value (:9527/node_modules/.…s?v=ff094bee:2117:5)
+    at Object.get [as gateBlocksFor] (:9527/node_modules/.…?v=ff094bee:6201:22)
+    at Object.get (:9527/node_modules/.…?v=ff094bee:5744:19)
+    at Proxy.importAllParsedQuestions (question_import.vue:2722:31)
+    at callWithErrorHandling (:9527/node_modules/.…?v=ff094bee:2552:19)
+    at callWithAsyncErrorHandling (:9527/node_modules/.…?v=ff094bee:2559:17)
+    at emit (:9527/node_modules/.…s?v=ff094bee:6812:5)
+    at _createElementVNode.onClick._cache.<computed>._cache.<computed> (question_preview_list.vue:124:43)
+(anonymous) @ :9527/src/components…rrorBoundary.vue:22
+ [VtjErrorBoundary] 错误信息: component event handler
+(anonymous) @ :9527/src/components…rrorBoundary.vue:23

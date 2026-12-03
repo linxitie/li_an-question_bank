@@ -1,0 +1,31 @@
+aegisInject.3033925e.js:1 Connecting to 'https://rumt-zh.com/collect/pv?originFrom=http%3A%2F%2Flocalhost%3A9527%2F%…%2Flocalhost%3A9527%2F%23%2Flogin&referer=http%3A%2F%2Flocalhost%3A9527%2F' violates the following Content Security Policy directive: "connect-src 'self' ws: wss:". The action has been blocked.
+aegisInject.3033925e.js:1 Connecting to 'https://rumt-zh.com/collect/whitelist?id=nGp0ycKWRnaOEGGwQW&uin=&version=1.…%2Flocalhost%3A9527%2F%23%2Flogin&referer=http%3A%2F%2Flocalhost%3A9527%2F' violates the following Content Security Policy directive: "connect-src 'self' ws: wss:". The action has been blocked.
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at <QuestionSearchOverlay>
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at :9527/<QuestionSearchOverlay>
+main.7ee886d8.js:1 Uncaught TypeError: v[w] is not a function
+    at a.onload (main.7ee886d8.js:1:96133)
+ <Suspense> is an experimental feature and its API will likely change.
+ [砺安题库] 前端 v2.0.0 构建 26077705 @ 2026-12-01T10:23:58.412Z
+ [Vue warn]: injection "Symbol(router)" not found. 
+  at :9527/<QuestionSearchOverlay>
+ [砺安题库] 前后端版本一致 v2.0.0（前端 26077705 / 后端 26077705）
+:9527/api/notificati…age=1&page_size=1:1 
+ Failed to load resource: the server responded with a status of 401 (Unauthorized)
+:9527/api/auth/login:1 
+ Failed to load resource: the server responded with a status of 401 (Unauthorized)
+:9527/api/materials/…ge=1&page_size=20:1 
+ Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+:9527/api/materials/…ge=1&page_size=20:1 
+ Failed to load resource: the server responded with a status of 500 (Internal Server Error)
+ [ECharts] Instance ec_1796121795842 has been disposed
+outputLog @ :9527/node_modules/.….js?v=ff094bee:7535
+ [ECharts] Instance ec_1796121795843 has been disposed
+outputLog @ :9527/node_modules/.….js?v=ff094bee:7535
+ [ECharts] Instance ec_1796121795844 has been disposed﻿
+

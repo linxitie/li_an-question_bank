@@ -450,7 +450,7 @@ import { createRecruitmentRefresher } from '@/utils/recruitmentRefresh';
 
   /* 招考卡片 — 纯白底色 */
   .recruit-card {
-    min-width: 0;
+    min-width: 100px;
     background: #ffffff; border-radius: 14px; padding: 18px;
     box-shadow: 0 1px 8px rgba(26,43,95,0.04); border: 1px solid #f0f2f5;
     transition: all 0.3s; display: flex; flex-direction: column;
