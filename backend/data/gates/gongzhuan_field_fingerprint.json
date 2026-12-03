@@ -1,8 +1,8 @@
 {
  "meta": {
-  "generated_at": "2026-12-03 16:01:08",
+  "generated_at": "2026-12-03 16:14:47",
   "generated_by": "scripts/gates/gate_l1g_field_fingerprint.py --rebaseline",
-  "reason": "v17 去重：删除 148 道无引用重复题并软隐藏 333 道有引用重复题，公专题量下降属数据清理预期",
+  "reason": "v17 最终完整性修复：1831/1832 多选补图选项，2264 题干与解析不匹配已隐藏",
   "scope": "现行题库全量逐字段指纹（subject_id/type_id/options/answer/answer_analysis）",
   "expected_total": 4419,
   "expected_counts": {
@@ -5135,11 +5135,11 @@
   },
   {
    "question_id": 1831,
-   "sha256_16": "0a573e217af97524"
+   "sha256_16": "b4d510cffc1bb854"
   },
   {
    "question_id": 1832,
-   "sha256_16": "e813dab4c4b18bb3"
+   "sha256_16": "058428e62c395adb"
   },
   {
    "question_id": 1833,
