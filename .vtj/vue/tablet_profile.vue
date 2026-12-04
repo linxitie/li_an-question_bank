@@ -443,7 +443,7 @@ export default defineComponent({
     const goToDownloads = () => router.push('/materials/xingce');
     const goToFeedback = () => router.push('/feedback');
     const goToHelp = () => router.push('/help');
-    const goToAbout = () => router.push('/tablet/profile');
+    const goToAbout = () => router.push('/page/about');
     
     const handleLogout = () => {
       if (window.__VTJ_AUTH__) window.__VTJ_AUTH__.logout();

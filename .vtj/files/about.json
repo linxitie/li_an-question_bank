@@ -1,1 +1,859 @@
-{"id":"about","css":".about-page {\n  min-height: 100vh;\n  background: linear-gradient(180deg, #f8f9fc 0%, #f1f3f8 100%);\n  font-family: \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif;\n}\n.about-main {\n  max-width: 1200px;\n  margin: 0 auto;\n  padding: 24px 32px 40px;\n}\n/* Hero */\n.hero-section {\n  background: linear-gradient(135deg, #1a2b5f 0%, #1e3470 50%, #1a2b5f 100%);\n  border-radius: 24px;\n  padding: 60px 40px;\n  margin-bottom: 40px;\n  position: relative;\n  overflow: hidden;\n  text-align: center;\n}\n.hero-section::before {\n  content: \"\";\n  position: absolute;\n  top: -50%;\n  left: -50%;\n  width: 200%;\n  height: 200%;\n  background: radial-gradient(circle, rgba(196, 30, 58, 0.1) 0%, transparent 50%);\n}\n.hero-overlay {\n  position: relative;\n  z-index: 1;\n}\n.hero-title {\n  font-size: 52px;\n  font-weight: 900;\n  color: #ffffff;\n  margin: 0;\n  letter-spacing: 6px;\n  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);\n}\n.hero-subtitle {\n  font-size: 18px;\n  color: rgba(255, 255, 255, 0.8);\n  margin: 12px 0 32px;\n  letter-spacing: 2px;\n}\n.hero-stats {\n  display: flex;\n  justify-content: center;\n  gap: 60px;\n}\n.hero-stat {\n  text-align: center;\n}\n.hs-number {\n  display: block;\n  font-size: 36px;\n  font-weight: 900;\n  color: #ffd700;\n  font-family: \"DIN Alternate\", \"SF Pro Display\", sans-serif;\n}\n.hs-label {\n  font-size: 13px;\n  color: rgba(255, 255, 255, 0.7);\n  margin-top: 4px;\n}\n/* Features */\n.section-title {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 20px;\n  font-weight: 800;\n  color: #1a2b5f;\n  margin: 0 0 24px;\n}\n.feature-grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 20px;\n  margin-bottom: 40px;\n}\n.feature-card {\n  background: #ffffff;\n  border-radius: 16px;\n  padding: 28px;\n  box-shadow: 0 2px 12px rgba(26, 43, 95, 0.05);\n  transition: all 0.3s;\n}\n.feature-card:hover {\n  transform: translateY(-3px);\n  box-shadow: 0 6px 24px rgba(26, 43, 95, 0.1);\n}\n.feat-icon {\n  width: 52px;\n  height: 52px;\n  border-radius: 14px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  font-size: 24px;\n  margin-bottom: 16px;\n}\n.feature-card h3 {\n  font-size: 17px;\n  font-weight: 700;\n  color: #1a2b5f;\n  margin: 0 0 8px;\n}\n.feature-card p {\n  font-size: 13px;\n  color: #5a6488;\n  line-height: 1.6;\n  margin: 0;\n}\n/* Advantages */\n.adv-grid {\n  display: grid;\n  grid-template-columns: repeat(2, 1fr);\n  gap: 16px;\n  margin-bottom: 40px;\n}\n.adv-card {\n  background: #ffffff;\n  border-radius: 16px;\n  padding: 24px;\n  display: flex;\n  gap: 20px;\n  box-shadow: 0 2px 10px rgba(26, 43, 95, 0.04);\n}\n.adv-num {\n  font-size: 32px;\n  font-weight: 900;\n  color: #c41e3a;\n  line-height: 1;\n  min-width: 50px;\n}\n.adv-content h4 {\n  font-size: 16px;\n  font-weight: 700;\n  color: #1a2b5f;\n  margin: 0 0 6px;\n}\n.adv-content p {\n  font-size: 13px;\n  color: #5a6488;\n  margin: 0;\n  line-height: 1.5;\n}\n/* Team */\n.team-section {\n  margin-bottom: 40px;\n}\n.team-content {\n  background: #ffffff;\n  border-radius: 16px;\n  padding: 28px;\n  box-shadow: 0 2px 12px rgba(26, 43, 95, 0.04);\n}\n.team-content p {\n  font-size: 14px;\n  color: #333;\n  line-height: 1.8;\n  margin: 0 0 12px;\n}\n.team-content p:last-child {\n  margin-bottom: 0;\n}\n/* Footer */\n.about-footer {\n  text-align: center;\n  padding: 20px 0 0;\n  border-top: 1px solid #e8eaf0;\n}\n.about-footer p {\n  font-size: 12px;\n  color: #8a8faa;\n  margin: 0;\n}","name":"About","emits":[],"nodes":[{"id":"270wjveuxoh","from":"","name":"div","props":{"class":"about-page"},"events":{},"locked":false,"children":[{"id":"270xjveuxoh","from":{"id":"navbar","type":"Schema"},"name":"NavBar","props":{},"events":{},"locked":false,"children":[],"invisible":false,"directives":[]},{"id":"270yjveuxoh","from":"","name":"main","props":{"class":"about-main"},"events":{},"locked":false,"children":[{"id":"271pjveuxrt","from":"","name":"div","props":{"class":"hero-section"},"events":{},"locked":false,"children":[{"id":"271qjveuxrt","from":"","name":"div","props":{"class":"hero-overlay"},"events":{},"locked":false,"children":[{"id":"271rjveuxrt","from":"","name":"h1","props":{"class":"hero-title"},"events":{},"locked":false,"children":"砺安题库","invisible":false,"directives":[]},{"id":"271sjveuxrt","from":"","name":"p","props":{"class":"hero-subtitle"},"events":{},"locked":false,"children":"专注公安联考 · 助力警官梦","invisible":false,"directives":[]},{"id":"271tjveuxrt","from":"","name":"div","props":{"class":"hero-stats"},"events":{},"locked":false,"children":[{"id":"271ujveuxrt","from":"","name":"div","props":{"class":"hero-stat"},"events":{},"locked":false,"children":[{"id":"271vjveuxrt","from":"","name":"span","props":{"class":"hs-number"},"events":{},"locked":false,"children":"50,000+","invisible":false,"directives":[]},{"id":"271wjveuxrt","from":"","name":"span","props":{"class":"hs-label"},"events":{},"locked":false,"children":"精选题库","invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"271xjveuxrt","from":"","name":"div","props":{"class":"hero-stat"},"events":{},"locked":false,"children":[{"id":"271yjveuxrt","from":"","name":"span","props":{"class":"hs-number"},"events":{},"locked":false,"children":"10,000+","invisible":false,"directives":[]},{"id":"271zjveuxrt","from":"","name":"span","props":{"class":"hs-label"},"events":{},"locked":false,"children":"注册学员","invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"2720jveuxrt","from":"","name":"div","props":{"class":"hero-stat"},"events":{},"locked":false,"children":[{"id":"2721jveuxrt","from":"","name":"span","props":{"class":"hs-number"},"events":{},"locked":false,"children":"98.5%","invisible":false,"directives":[]},{"id":"2722jveuxrt","from":"","name":"span","props":{"class":"hs-label"},"events":{},"locked":false,"children":"好评率","invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"270zjveuxoi","from":"","name":"section","props":{"class":"feature-section"},"events":{},"locked":false,"children":[{"id":"2710jveuxoi","from":"","name":"h2","props":{"class":"section-title"},"events":{},"locked":false,"children":[{"id":"2711jveuxoi","from":"@vtj/ui","name":"XIcon","props":{"icon":{"type":"JSExpression","value":"this.$libs.VtjIcons.StarFilled"},"size":{"type":"JSExpression","value":"22"},"color":"#c41e3a"},"events":{},"locked":false,"children":[],"invisible":false,"directives":[]},{"id":"2723jveuxrt","from":"","name":"span","props":{},"events":{},"locked":false,"children":" 核心功能 ","invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"2712jveuxoi","from":"","name":"div","props":{"class":"feature-grid"},"events":{},"locked":false,"children":[{"id":"2713jveuxoi","from":"","name":"div","props":{"key":{"type":"JSExpression","value":"this.context.feat.title"},"class":"feature-card"},"events":{},"locked":false,"children":[{"id":"2714jveuxoi","from":"","name":"div","props":{"class":"feat-icon","style":{"type":"JSExpression","value":"({ background: this.context.feat.bg })"}},"events":{},"locked":false,"children":[{"id":"2715jveuxoi","from":"","name":"span","props":{},"events":{},"locked":false,"children":{"type":"JSExpression","value":"this.context.feat.emoji"},"invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"2716jveuxoi","from":"","name":"h3","props":{},"events":{},"locked":false,"children":{"type":"JSExpression","value":"this.context.feat.title"},"invisible":false,"directives":[]},{"id":"2717jveuxoi","from":"","name":"p","props":{},"events":{},"locked":false,"children":{"type":"JSExpression","value":"this.context.feat.desc"},"invisible":false,"directives":[]}],"invisible":false,"directives":[{"id":"2724jveuxrt","name":"vFor","value":{"type":"JSExpression","value":"this.features.value"},"iterator":{"item":"feat","index":"index"}}]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"2718jveuxoi","from":"","name":"section","props":{"class":"advantage-section"},"events":{},"locked":false,"children":[{"id":"2719jveuxoi","from":"","name":"h2","props":{"class":"section-title"},"events":{},"locked":false,"children":[{"id":"271ajveuxoi","from":"@vtj/ui","name":"XIcon","props":{"icon":{"type":"JSExpression","value":"this.$libs.VtjIcons.TrophyBase"},"size":{"type":"JSExpression","value":"22"},"color":"#c41e3a"},"events":{},"locked":false,"children":[],"invisible":false,"directives":[]},{"id":"2725jveuxrt","from":"","name":"span","props":{},"events":{},"locked":false,"children":" 为什么选择砺安题库 ","invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"271bjveuxoi","from":"","name":"div","props":{"class":"adv-grid"},"events":{},"locked":false,"children":[{"id":"271cjveuxoi","from":"","name":"div","props":{"key":{"type":"JSExpression","value":"this.context.adv.title"},"class":"adv-card"},"events":{},"locked":false,"children":[{"id":"271djveuxoi","from":"","name":"div","props":{"class":"adv-num"},"events":{},"locked":false,"children":{"type":"JSExpression","value":"this.context.adv.num"},"invisible":false,"directives":[]},{"id":"271ejveuxoi","from":"","name":"div","props":{"class":"adv-content"},"events":{},"locked":false,"children":[{"id":"271fjveuxoi","from":"","name":"h4","props":{},"events":{},"locked":false,"children":{"type":"JSExpression","value":"this.context.adv.title"},"invisible":false,"directives":[]},{"id":"271gjveuxoi","from":"","name":"p","props":{},"events":{},"locked":false,"children":{"type":"JSExpression","value":"this.context.adv.desc"},"invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[{"id":"2726jveuxrt","name":"vFor","value":{"type":"JSExpression","value":"this.advantages.value"},"iterator":{"item":"adv","index":"index"}}]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"271hjveuxoi","from":"","name":"section","props":{"class":"team-section"},"events":{},"locked":false,"children":[{"id":"271ijveuxoi","from":"","name":"h2","props":{"class":"section-title"},"events":{},"locked":false,"children":[{"id":"271jjveuxoi","from":"@vtj/ui","name":"XIcon","props":{"icon":{"type":"JSExpression","value":"this.$libs.VtjIcons.UserFilled"},"size":{"type":"JSExpression","value":"22"},"color":"#c41e3a"},"events":{},"locked":false,"children":[],"invisible":false,"directives":[]},{"id":"2727jveuxrt","from":"","name":"span","props":{},"events":{},"locked":false,"children":" 关于我们 ","invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"271kjveuxoi","from":"","name":"div","props":{"class":"team-content"},"events":{},"locked":false,"children":[{"id":"271ljveuxoi","from":"","name":"p","props":{},"events":{},"locked":false,"children":"砺安题库由资深公安教育专家和一线民警联合打造，致力于为广大警校生和社招考生提供专业、精准、高效的公安联考备考服务。我们深谙公安考试命题规律，持续更新题库内容，确保每一道题目都贴近真实考情。","invisible":false,"directives":[]},{"id":"271mjveuxoi","from":"","name":"p","props":{},"events":{},"locked":false,"children":"我们的使命：用科技赋能公安教育，让每一位怀揣警官梦想的考生都能得到最优质的备考资源。","invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]},{"id":"271njveuxoi","from":"","name":"footer","props":{"class":"about-footer"},"events":{},"locked":false,"children":[{"id":"271ojveuxoi","from":"","name":"p","props":{},"events":{},"locked":false,"children":"© 2025 砺安题库 · 联系方式：service@lianzhi.com · 客服热线：400-000-0000","invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"invisible":false,"directives":[]}],"props":[],"slots":[],"state":{},"watch":[],"expose":[],"inject":[],"locked":false,"methods":{},"computed":{"features":{"type":"JSFunction","value":"() => {\n  return [\n    {\n      title: '智能组卷',\n      desc: '基于AI算法，根据个人薄弱点智能生成专属试卷，高效提分。',\n      emoji: '🤖',\n      bg: '#eff6ff'\n    },\n    {\n      title: '全真模考',\n      desc: '还原真实机考环境，计时计分，实战演练，提前适应考场节奏。',\n      emoji: '💻',\n      bg: '#fef2f2'\n    },\n    {\n      title: '错题分析',\n      desc: '自动归纳错题，知识点分类统计，精准推送同类题目强化训练。',\n      emoji: '📊',\n      bg: '#fffbeb'\n    },\n    {\n      title: '阶梯刷题',\n      desc: '按难度分级，从基础到冲刺，循序渐进提升做题能力。',\n      emoji: '🪜',\n      bg: '#f0fdf4'\n    },\n    {\n      title: '备考资料',\n      desc: '行测/申论/公专精品课程，视频讲解与文档分析结合。',\n      emoji: '📚',\n      bg: '#ede9fe'\n    },\n    {\n      title: '学习记录',\n      desc: '详细记录每日学习情况，打卡签到激励，可视化成长轨迹。',\n      emoji: '📅',\n      bg: '#fdf2f8'\n    }\n  ];\n}"},"advantages":{"type":"JSFunction","value":"() => {\n  return [\n    {\n      num: '01',\n      title: '权威题库',\n      desc: '资深公安教育专家团队精心编纂，紧贴考试大纲。'\n    },\n    {\n      num: '02',\n      title: '实时更新',\n      desc: '考题资源动态更新，第一时间反映最新命题趋势。'\n    },\n    {\n      num: '03',\n      title: '精准解析',\n      desc: '每道题目附带详细解析，知其然更知其所以然。'\n    },\n    {\n      num: '04',\n      title: '个性化推荐',\n      desc: 'AI算法分析薄弱环节，智能推送针对性训练。'\n    }\n  ];\n}"}},"lifeCycles":{},"__VERSION__":"1778919070888","dataSources":{},"__VTJ_BLOCK__":true}
+{
+  "name": "About",
+  "locked": false,
+  "inject": [],
+  "state": {
+    "stats": {
+      "type": "JSExpression",
+      "value": "({ questions: '--', knowledge: '--', news: '--', asOf: '' })"
+    }
+  },
+  "lifeCycles": {
+    "mounted": {
+      "type": "JSFunction",
+      "value": "() => {\n  this.loadStats();\n}"
+    }
+  },
+  "methods": {
+    "openFeature": {
+      "type": "JSFunction",
+      "value": "(feat) => {\n  if (!feat || !feat.to) return;\n  const auth = window.__VTJ_AUTH__;\n  const role =\n    auth && typeof auth.getUserRole === 'function'\n      ? auth.getUserRole()\n      : 'student';\n  if (feat.roles && feat.roles.indexOf(role) === -1) {\n    this.$libs.ElementPlus.ElMessage.info('该功能面向学生端');\n    return;\n  }\n  if (this.$router) this.$router.push(feat.to);\n}"
+    },
+    "loadStats": {
+      "type": "JSFunction",
+      "value": "async () => {\n  try {\n    const res = await fetch('/api/site/stats', { cache: 'no-store' });\n    if (!res.ok) throw new Error('HTTP ' + res.status);\n    const data = await res.json();\n    const counts = data && data.counts ? data.counts : {};\n    this.state.stats.questions = String(counts.questions ?? '--');\n    this.state.stats.knowledge = String(counts.knowledge_points ?? '--');\n    this.state.stats.news = String(counts.news ?? '--');\n    this.state.stats.asOf = data && data.as_of ? String(data.as_of) : '';\n  } catch (e) {\n    console.warn('关于页真实统计加载失败', e);\n  }\n}"
+    }
+  },
+  "computed": {
+    "features": {
+      "type": "JSFunction",
+      "value": "() => {\n  return [\n    {\n      title: '联考小智',\n      desc: 'AI 备考助手，答疑、心理调适、复习建议，支持连续对话与记忆管理。',\n      emoji: '🧠',\n      bg: '#eff6ff',\n      to: '/ai-assistant'\n    },\n    {\n      title: '智能组卷',\n      desc: '按科目、知识点、难度和题量生成专属试卷，结果可编辑后使用。',\n      emoji: '🤖',\n      bg: '#f5f3ff',\n      to: '/smart-exam',\n      roles: ['student']\n    },\n    {\n      title: '历年真题与模考',\n      desc: '模拟卷、真题卷按年份与类型归档，计时作答、自动判分。',\n      emoji: '📋',\n      bg: '#fef2f2',\n      to: '/student/papers'\n    },\n    {\n      title: '快速练习',\n      desc: '按行测、申论、公专考点即时刷题，练完即看解析。',\n      emoji: '⚡',\n      bg: '#fffbeb',\n      to: '/practice-center'\n    },\n    {\n      title: '错题分析',\n      desc: '自动归集错题，按知识点统计薄弱项，推送同类强化练习。',\n      emoji: '📊',\n      bg: '#f0fdf4',\n      to: '/wrong-questions',\n      roles: ['student']\n    },\n    {\n      title: '学习计划',\n      desc: '结合考试日期与每日可用时长生成计划，任务完成自动打卡。',\n      emoji: '📅',\n      bg: '#eff6ff',\n      to: '/study-plan'\n    },\n    {\n      title: '备考资料',\n      desc: '行测、申论、公专讲义与真题解析，支持在线阅读与进度记录。',\n      emoji: '📚',\n      bg: '#ede9fe',\n      to: '/materials/xingce'\n    },\n    {\n      title: '学习记录',\n      desc: '打卡、专注时长与学习热力图，按日/周回看成长轨迹。',\n      emoji: '🔥',\n      bg: '#fdf2f8',\n      to: '/home'\n    },\n    {\n      title: '知识图谱',\n      desc: '以图谱呈现知识点关联与掌握度，快速定位薄弱链路。',\n      emoji: '🕸️',\n      bg: '#ecfeff',\n      to: '/student/knowledge/graph'\n    },\n    {\n      title: '成绩分析',\n      desc: '模考与试卷成绩趋势、正确率和知识点得分一页看清。',\n      emoji: '📈',\n      bg: '#f0fdf4',\n      to: '/student/exam-report'\n    },\n    {\n      title: '招考雷达',\n      desc: '汇集公安联考公告与岗位信息，按地区、学历、专业匹配提醒。',\n      emoji: '📡',\n      bg: '#eef2ff',\n      to: '/recruitment/radar'\n    },\n    {\n      title: '时政热点',\n      desc: '每日时政新闻与考点解读，支持收藏和阅读记录。',\n      emoji: '📰',\n      bg: '#fff7ed',\n      to: '/news'\n    },\n    {\n      title: '每日金句',\n      desc: '申论素材与金句日更，可收藏、可回顾。',\n      emoji: '✨',\n      bg: '#fefce8',\n      to: '/quotes'\n    },\n    {\n      title: '学习社区',\n      desc: '发帖、评论、收藏与举报，和同届考生交流备考经验。',\n      emoji: '💬',\n      bg: '#f0f9ff',\n      to: '/forum'\n    },\n    {\n      title: '成长激励',\n      desc: '打卡、成就与金币激励，学习行为即时反馈。',\n      emoji: '🏅',\n      bg: '#fdf4ff',\n      to: '/achievements'\n    }\n  ];\n}"
+    },
+    "advantages": {
+      "type": "JSFunction",
+      "value": "() => {\n  return [\n    {\n      num: '01',\n      title: '权威题库',\n      desc: '资深公安教育专家团队精心编纂，紧贴考试大纲。'\n    },\n    {\n      num: '02',\n      title: '实时更新',\n      desc: '考题资源动态更新，第一时间反映最新命题趋势。'\n    },\n    {\n      num: '03',\n      title: '精准解析',\n      desc: '每道题目附带详细解析，知其然更知其所以然。'\n    },\n    {\n      num: '04',\n      title: '个性化推荐',\n      desc: 'AI算法分析薄弱环节，智能推送针对性训练。'\n    },\n    {\n      num: '05',\n      title: '专家资料',\n      desc: '由公安教育专家与一线民警组成教研团队，资料经命题研究、交叉校对与版本留痕后发布。'\n    },\n    {\n      num: '06',\n      title: '实时追踪学习情况',\n      desc: '练习、模考、资料阅读与专注时长统一记录，生成周报与薄弱点提醒。'\n    }\n  ];\n}"
+    }
+  },
+  "watch": [],
+  "css": ".about-page {\n  min-height: 100vh;\n  background: linear-gradient(180deg, #f8f9fc 0%, #f1f3f8 100%);\n  font-family: \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif;\n}\n.about-main {\n  max-width: 1200px;\n  margin: 0 auto;\n  padding: 24px 32px 40px;\n}\n/* Hero */\n.hero-section {\n  background: linear-gradient(135deg, #1a2b5f 0%, #1e3470 50%, #1a2b5f 100%);\n  border-radius: 24px;\n  padding: 60px 40px;\n  margin-bottom: 40px;\n  position: relative;\n  overflow: hidden;\n  text-align: center;\n}\n.hero-section::before {\n  content: \"\";\n  position: absolute;\n  top: -50%;\n  left: -50%;\n  width: 200%;\n  height: 200%;\n  background: radial-gradient(circle, rgba(196, 30, 58, 0.1) 0%, transparent 50%);\n}\n.hero-overlay {\n  position: relative;\n  z-index: 1;\n}\n.hero-title {\n  font-size: 52px;\n  font-weight: 900;\n  color: #ffffff;\n  margin: 0;\n  letter-spacing: 6px;\n  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);\n}\n.hero-subtitle {\n  font-size: 18px;\n  color: rgba(255, 255, 255, 0.8);\n  margin: 12px 0 32px;\n  letter-spacing: 2px;\n}\n.hero-stats {\n  display: flex;\n  justify-content: center;\n  gap: 60px;\n}\n.hero-stat {\n  text-align: center;\n}\n.hs-number {\n  display: block;\n  font-size: 36px;\n  font-weight: 900;\n  color: #ffd700;\n  font-family: \"DIN Alternate\", \"SF Pro Display\", sans-serif;\n  font-variant-numeric: tabular-nums;\n}\n.hs-label {\n  font-size: 13px;\n  color: rgba(255, 255, 255, 0.7);\n  margin-top: 4px;\n}\n/* Features */\n.section-title {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 20px;\n  font-weight: 800;\n  color: #1a2b5f;\n  margin: 0 0 24px;\n}\n.advantage-section .section-title {\n  margin-bottom: 8px;\n}\n.section-subtitle {\n  font-size: 14px;\n  color: #5a6488;\n  margin: 0 0 20px;\n}\n.feature-grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 20px;\n  margin-bottom: 40px;\n}\n.feature-card {\n  background: #ffffff;\n  border-radius: 16px;\n  padding: 28px;\n  box-shadow: 0 2px 12px rgba(26, 43, 95, 0.05);\n  transition: all 0.3s;\n}\n.feature-card.is-clickable {\n  cursor: pointer;\n}\n.feature-card:hover {\n  transform: translateY(-3px);\n  box-shadow: 0 6px 24px rgba(26, 43, 95, 0.1);\n}\n.feature-card:focus-visible {\n  outline: 2px solid #c41e3a;\n  outline-offset: 2px;\n}\n.feat-icon {\n  width: 52px;\n  height: 52px;\n  border-radius: 14px;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  font-size: 24px;\n  margin-bottom: 16px;\n}\n.feature-card h3 {\n  font-size: 17px;\n  font-weight: 700;\n  color: #1a2b5f;\n  margin: 0 0 8px;\n}\n.feature-card p {\n  font-size: 13px;\n  color: #5a6488;\n  line-height: 1.6;\n  margin: 0;\n}\n/* Advantages */\n.adv-grid {\n  display: grid;\n  grid-template-columns: repeat(2, 1fr);\n  gap: 16px;\n  margin-bottom: 40px;\n}\n.adv-card {\n  background: #ffffff;\n  border-radius: 16px;\n  padding: 24px;\n  display: flex;\n  gap: 20px;\n  box-shadow: 0 2px 10px rgba(26, 43, 95, 0.04);\n}\n.adv-num {\n  font-size: 32px;\n  font-weight: 900;\n  color: #c41e3a;\n  line-height: 1;\n  min-width: 50px;\n}\n.adv-content h4 {\n  font-size: 16px;\n  font-weight: 700;\n  color: #1a2b5f;\n  margin: 0 0 6px;\n}\n.adv-content p {\n  font-size: 13px;\n  color: #5a6488;\n  margin: 0;\n  line-height: 1.5;\n}\n/* Team */\n.team-section {\n  margin-bottom: 40px;\n}\n.team-content {\n  background: #ffffff;\n  border-radius: 16px;\n  padding: 28px;\n  box-shadow: 0 2px 12px rgba(26, 43, 95, 0.04);\n}\n.team-content p {\n  font-size: 14px;\n  color: #333;\n  line-height: 1.8;\n  margin: 0 0 12px;\n}\n.team-content p:last-child {\n  margin-bottom: 0;\n}\n/* Footer */\n.about-footer {\n  text-align: center;\n  padding: 20px 0 0;\n  border-top: 1px solid #e8eaf0;\n}\n.about-footer-links {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  gap: 12px;\n  margin-bottom: 10px;\n}\n.about-footer-links a {\n  font-size: 12px;\n  color: #8a8faa;\n  text-decoration: none;\n  transition: color 0.2s;\n}\n.about-footer-links a:hover {\n  color: #c41e3a;\n}\n.about-footer p {\n  font-size: 12px;\n  color: #8a8faa;\n  margin: 0;\n}\n/* Responsive */\n@media (max-width: 1024px) {\n  .about-main {\n    padding: 20px 24px 32px;\n  }\n  .hero-section {\n    padding: 48px 32px;\n  }\n  .hero-stats {\n    gap: 40px;\n  }\n  .feature-grid {\n    grid-template-columns: repeat(2, 1fr);\n  }\n}\n@media (max-width: 768px) {\n  .about-main {\n    padding: 16px;\n  }\n  .hero-section {\n    padding: 40px 20px;\n    border-radius: 20px;\n  }\n  .hero-title {\n    font-size: 38px;\n    letter-spacing: 3px;\n  }\n  .hero-subtitle {\n    font-size: 15px;\n    margin-bottom: 24px;\n  }\n  .feature-grid {\n    grid-template-columns: 1fr;\n    gap: 16px;\n  }\n  .adv-grid {\n    grid-template-columns: 1fr;\n    gap: 12px;\n  }\n  .feature-card {\n    padding: 22px;\n  }\n  .section-title {\n    font-size: 18px;\n  }\n  .about-footer-links {\n    gap: 8px 12px;\n  }\n}\n@media (max-width: 480px) {\n  .hero-title {\n    font-size: 32px;\n  }\n  .hero-stats {\n    gap: 16px;\n  }\n  .hs-number {\n    font-size: 26px;\n  }\n  .hs-label {\n    font-size: 12px;\n  }\n}",
+  "props": [],
+  "emits": [],
+  "expose": [],
+  "slots": [],
+  "dataSources": {},
+  "__VTJ_BLOCK__": true,
+  "__VERSION__": "1796395604744",
+  "id": "about",
+  "nodes": [
+    {
+      "id": "1rwfxndr",
+      "name": "div",
+      "from": "",
+      "invisible": false,
+      "locked": false,
+      "children": [
+        {
+          "id": "2rwfxnds",
+          "name": "NavBar",
+          "from": {
+            "type": "Schema",
+            "id": "navbar"
+          },
+          "invisible": false,
+          "locked": false,
+          "children": [],
+          "props": {},
+          "directives": [],
+          "events": {}
+        },
+        {
+          "id": "3rwfxnds",
+          "name": "main",
+          "from": "",
+          "invisible": false,
+          "locked": false,
+          "children": [
+            {
+              "id": "4rwfxnds",
+              "name": "div",
+              "from": "",
+              "invisible": false,
+              "locked": false,
+              "children": [
+                {
+                  "id": "5rwfxnds",
+                  "name": "div",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "6rwfxnds",
+                      "name": "h1",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": "砺安题库",
+                      "props": {
+                        "class": "hero-title"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "7rwfxnds",
+                      "name": "p",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": "专注公安联考 · 助力警官梦",
+                      "props": {
+                        "class": "hero-subtitle"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "8rwfxndt",
+                      "name": "div",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": [
+                        {
+                          "id": "9rwfxndt",
+                          "name": "div",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": [
+                            {
+                              "id": "arwfxndt",
+                              "name": "span",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": {
+                                "type": "JSExpression",
+                                "value": "this.state.stats.questions"
+                              },
+                              "props": {
+                                "class": "hs-number"
+                              },
+                              "directives": [],
+                              "events": {}
+                            },
+                            {
+                              "id": "brwfxndt",
+                              "name": "span",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": " 题库题目",
+                              "props": {
+                                "class": "hs-label"
+                              },
+                              "directives": [],
+                              "events": {}
+                            }
+                          ],
+                          "props": {
+                            "class": "hero-stat"
+                          },
+                          "directives": [],
+                          "events": {}
+                        },
+                        {
+                          "id": "crwfxndt",
+                          "name": "div",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": [
+                            {
+                              "id": "drwfxndt",
+                              "name": "span",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": {
+                                "type": "JSExpression",
+                                "value": "this.state.stats.knowledge"
+                              },
+                              "props": {
+                                "class": "hs-number"
+                              },
+                              "directives": [],
+                              "events": {}
+                            },
+                            {
+                              "id": "erwfxndt",
+                              "name": "span",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": " 覆盖知识点",
+                              "props": {
+                                "class": "hs-label"
+                              },
+                              "directives": [],
+                              "events": {}
+                            }
+                          ],
+                          "props": {
+                            "class": "hero-stat"
+                          },
+                          "directives": [],
+                          "events": {}
+                        },
+                        {
+                          "id": "frwfxndt",
+                          "name": "div",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": [
+                            {
+                              "id": "grwfxndt",
+                              "name": "span",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": {
+                                "type": "JSExpression",
+                                "value": "this.state.stats.news"
+                              },
+                              "props": {
+                                "class": "hs-number"
+                              },
+                              "directives": [],
+                              "events": {}
+                            },
+                            {
+                              "id": "hrwfxndt",
+                              "name": "span",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": " 时政资讯",
+                              "props": {
+                                "class": "hs-label"
+                              },
+                              "directives": [],
+                              "events": {}
+                            }
+                          ],
+                          "props": {
+                            "class": "hero-stat"
+                          },
+                          "directives": [],
+                          "events": {}
+                        }
+                      ],
+                      "props": {
+                        "class": "hero-stats",
+                        "title": {
+                          "type": "JSExpression",
+                          "value": "this.state.stats.asOf ? '数据截至 ' + this.state.stats.asOf : '数据加载中'"
+                        }
+                      },
+                      "directives": [],
+                      "events": {}
+                    }
+                  ],
+                  "props": {
+                    "class": "hero-overlay"
+                  },
+                  "directives": [],
+                  "events": {}
+                }
+              ],
+              "props": {
+                "class": "hero-section"
+              },
+              "directives": [],
+              "events": {}
+            },
+            {
+              "id": "irwfxndt",
+              "name": "section",
+              "from": "",
+              "invisible": false,
+              "locked": false,
+              "children": [
+                {
+                  "id": "jrwfxndt",
+                  "name": "h2",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "krwfxndt",
+                      "name": "XIcon",
+                      "from": "@vtj/ui",
+                      "invisible": false,
+                      "locked": false,
+                      "children": [],
+                      "props": {
+                        "icon": {
+                          "type": "JSExpression",
+                          "value": "this.$libs.VtjIcons.StarFilled"
+                        },
+                        "size": {
+                          "type": "JSExpression",
+                          "value": "22"
+                        },
+                        "color": "#c41e3a"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "lrwfxndt",
+                      "name": "span",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": " 核心功能",
+                      "props": {},
+                      "directives": [],
+                      "events": {}
+                    }
+                  ],
+                  "props": {
+                    "class": "section-title"
+                  },
+                  "directives": [],
+                  "events": {}
+                },
+                {
+                  "id": "mrwfxndt",
+                  "name": "div",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "nrwfxndt",
+                      "name": "div",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": [
+                        {
+                          "id": "2714jveuxoi",
+                          "name": "div",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": [
+                            {
+                              "id": "orwfxndt",
+                              "name": "span",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": {
+                                "type": "JSExpression",
+                                "value": "this.context.feat.emoji"
+                              },
+                              "props": {},
+                              "directives": [],
+                              "events": {}
+                            }
+                          ],
+                          "props": {
+                            "class": "feat-icon",
+                            "style": {
+                              "type": "JSExpression",
+                              "value": "({ background: this.context.feat.bg })"
+                            }
+                          },
+                          "directives": [],
+                          "events": {}
+                        },
+                        {
+                          "id": "prwfxndt",
+                          "name": "h3",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": {
+                            "type": "JSExpression",
+                            "value": "this.context.feat.title"
+                          },
+                          "props": {},
+                          "directives": [],
+                          "events": {}
+                        },
+                        {
+                          "id": "qrwfxndt",
+                          "name": "p",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": {
+                            "type": "JSExpression",
+                            "value": "this.context.feat.desc"
+                          },
+                          "props": {},
+                          "directives": [],
+                          "events": {}
+                        }
+                      ],
+                      "props": {
+                        "key": {
+                          "type": "JSExpression",
+                          "value": "this.context.feat.title"
+                        },
+                        "class": {
+                          "type": "JSExpression",
+                          "value": "Object.assign(\n  { 'feature-card': true },\n  { 'is-clickable': !!this.context.feat.to }\n)"
+                        },
+                        "role": {
+                          "type": "JSExpression",
+                          "value": "this.context.feat.to ? 'link' : undefined"
+                        },
+                        "tabindex": {
+                          "type": "JSExpression",
+                          "value": "this.context.feat.to ? 0 : undefined"
+                        }
+                      },
+                      "directives": [
+                        {
+                          "id": "19rwfxnjr",
+                          "name": "vFor",
+                          "value": {
+                            "type": "JSExpression",
+                            "value": "this.features.value"
+                          },
+                          "iterator": {
+                            "item": "feat",
+                            "index": "index"
+                          }
+                        }
+                      ],
+                      "events": {
+                        "click": {
+                          "name": "click",
+                          "handler": {
+                            "type": "JSExpression",
+                            "value": "this.openFeature(this.context.feat)"
+                          },
+                          "modifiers": {}
+                        },
+                        "keydown": {
+                          "name": "keydown",
+                          "handler": {
+                            "type": "JSExpression",
+                            "value": "this.openFeature(this.context.feat)"
+                          },
+                          "modifiers": {
+                            "space": true,
+                            "prevent": true
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "props": {
+                    "class": "feature-grid"
+                  },
+                  "directives": [],
+                  "events": {}
+                }
+              ],
+              "props": {
+                "class": "feature-section"
+              },
+              "directives": [],
+              "events": {}
+            },
+            {
+              "id": "rrwfxndt",
+              "name": "section",
+              "from": "",
+              "invisible": false,
+              "locked": false,
+              "children": [
+                {
+                  "id": "srwfxndt",
+                  "name": "h2",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "trwfxndt",
+                      "name": "XIcon",
+                      "from": "@vtj/ui",
+                      "invisible": false,
+                      "locked": false,
+                      "children": [],
+                      "props": {
+                        "icon": {
+                          "type": "JSExpression",
+                          "value": "this.$libs.VtjIcons.TrophyBase"
+                        },
+                        "size": {
+                          "type": "JSExpression",
+                          "value": "22"
+                        },
+                        "color": "#c41e3a"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "urwfxndt",
+                      "name": "span",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": " 为什么选择砺安题库",
+                      "props": {},
+                      "directives": [],
+                      "events": {}
+                    }
+                  ],
+                  "props": {
+                    "class": "section-title"
+                  },
+                  "directives": [],
+                  "events": {}
+                },
+                {
+                  "id": "vrwfxndu",
+                  "name": "p",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": "从内容生产到学习过程，每一步都有据可查",
+                  "props": {
+                    "class": "section-subtitle"
+                  },
+                  "directives": [],
+                  "events": {}
+                },
+                {
+                  "id": "wrwfxndu",
+                  "name": "div",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "xrwfxndu",
+                      "name": "div",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": [
+                        {
+                          "id": "yrwfxndu",
+                          "name": "div",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": {
+                            "type": "JSExpression",
+                            "value": "this.context.adv.num"
+                          },
+                          "props": {
+                            "class": "adv-num"
+                          },
+                          "directives": [],
+                          "events": {}
+                        },
+                        {
+                          "id": "zrwfxndu",
+                          "name": "div",
+                          "from": "",
+                          "invisible": false,
+                          "locked": false,
+                          "children": [
+                            {
+                              "id": "10rwfxndu",
+                              "name": "h4",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": {
+                                "type": "JSExpression",
+                                "value": "this.context.adv.title"
+                              },
+                              "props": {},
+                              "directives": [],
+                              "events": {}
+                            },
+                            {
+                              "id": "11rwfxndu",
+                              "name": "p",
+                              "from": "",
+                              "invisible": false,
+                              "locked": false,
+                              "children": {
+                                "type": "JSExpression",
+                                "value": "this.context.adv.desc"
+                              },
+                              "props": {},
+                              "directives": [],
+                              "events": {}
+                            }
+                          ],
+                          "props": {
+                            "class": "adv-content"
+                          },
+                          "directives": [],
+                          "events": {}
+                        }
+                      ],
+                      "props": {
+                        "key": {
+                          "type": "JSExpression",
+                          "value": "this.context.adv.title"
+                        },
+                        "class": "adv-card"
+                      },
+                      "directives": [
+                        {
+                          "id": "1arwfxnjr",
+                          "name": "vFor",
+                          "value": {
+                            "type": "JSExpression",
+                            "value": "this.advantages.value"
+                          },
+                          "iterator": {
+                            "item": "adv",
+                            "index": "index"
+                          }
+                        }
+                      ],
+                      "events": {}
+                    }
+                  ],
+                  "props": {
+                    "class": "adv-grid"
+                  },
+                  "directives": [],
+                  "events": {}
+                }
+              ],
+              "props": {
+                "class": "advantage-section"
+              },
+              "directives": [],
+              "events": {}
+            },
+            {
+              "id": "12rwfxndu",
+              "name": "section",
+              "from": "",
+              "invisible": false,
+              "locked": false,
+              "children": [
+                {
+                  "id": "13rwfxndu",
+                  "name": "h2",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "14rwfxndu",
+                      "name": "XIcon",
+                      "from": "@vtj/ui",
+                      "invisible": false,
+                      "locked": false,
+                      "children": [],
+                      "props": {
+                        "icon": {
+                          "type": "JSExpression",
+                          "value": "this.$libs.VtjIcons.UserFilled"
+                        },
+                        "size": {
+                          "type": "JSExpression",
+                          "value": "22"
+                        },
+                        "color": "#c41e3a"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "15rwfxndu",
+                      "name": "span",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": " 关于我们",
+                      "props": {},
+                      "directives": [],
+                      "events": {}
+                    }
+                  ],
+                  "props": {
+                    "class": "section-title"
+                  },
+                  "directives": [],
+                  "events": {}
+                },
+                {
+                  "id": "16rwfxndu",
+                  "name": "div",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "17rwfxndu",
+                      "name": "p",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": " 砺安题库由资深公安教育专家和一线民警联合打造，致力于为广大警校生和社招考生提供专业、精准、高效的公安联考备考服务。我们深谙公安考试命题规律，持续更新题库内容，确保每一道题目都贴近真实考情。 ",
+                      "props": {},
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "18rwfxndu",
+                      "name": "p",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": " 我们的使命：用科技赋能公安教育，让每一位怀揣警官梦想的考生都能得到最优质的备考资源。 ",
+                      "props": {},
+                      "directives": [],
+                      "events": {}
+                    }
+                  ],
+                  "props": {
+                    "class": "team-content"
+                  },
+                  "directives": [],
+                  "events": {}
+                }
+              ],
+              "props": {
+                "class": "team-section"
+              },
+              "directives": [],
+              "events": {}
+            },
+            {
+              "id": "1brwfxnjr",
+              "name": "footer",
+              "from": "",
+              "invisible": false,
+              "locked": false,
+              "children": [
+                {
+                  "id": "1crwfxnjr",
+                  "name": "div",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": [
+                    {
+                      "id": "1drwfxnjr",
+                      "name": "a",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": "用户协议",
+                      "props": {
+                        "href": "#/legal/user-agreement",
+                        "target": "_blank",
+                        "rel": "noopener noreferrer"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "1erwfxnjr",
+                      "name": "a",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": "隐私政策",
+                      "props": {
+                        "href": "#/legal/privacy",
+                        "target": "_blank",
+                        "rel": "noopener noreferrer"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "1frwfxnjr",
+                      "name": "a",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": "法律声明",
+                      "props": {
+                        "href": "#/legal/notice",
+                        "target": "_blank",
+                        "rel": "noopener noreferrer"
+                      },
+                      "directives": [],
+                      "events": {}
+                    },
+                    {
+                      "id": "1grwfxnjr",
+                      "name": "a",
+                      "from": "",
+                      "invisible": false,
+                      "locked": false,
+                      "children": "联系我们",
+                      "props": {
+                        "href": "#/legal/contact",
+                        "target": "_blank",
+                        "rel": "noopener noreferrer"
+                      },
+                      "directives": [],
+                      "events": {}
+                    }
+                  ],
+                  "props": {
+                    "class": "about-footer-links"
+                  },
+                  "directives": [],
+                  "events": {}
+                },
+                {
+                  "id": "1hrwfxnjr",
+                  "name": "p",
+                  "from": "",
+                  "invisible": false,
+                  "locked": false,
+                  "children": "© 2026 砺安题库 · 专注公安联考备考",
+                  "props": {},
+                  "directives": [],
+                  "events": {}
+                }
+              ],
+              "props": {
+                "class": "about-footer"
+              },
+              "directives": [],
+              "events": {}
+            }
+          ],
+          "props": {
+            "class": "about-main"
+          },
+          "directives": [],
+          "events": {}
+        }
+      ],
+      "props": {
+        "class": "about-page"
+      },
+      "directives": [],
+      "events": {}
+    }
+  ]
+}

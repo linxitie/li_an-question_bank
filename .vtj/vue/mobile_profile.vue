@@ -598,7 +598,7 @@ export default defineComponent({
     const goToGoldPurchase = () => router.push('/mobile/gold-purchase');
     const goToFeedback = () => router.push('/mobile/feedback');
     const goToHelp = () => router.push('/mobile/help');
-    const goToAbout = () => router.push('/mobile/profile');
+    const goToAbout = () => router.push('/page/about');
     
     const handleLogout = () => {
       if (window.__VTJ_AUTH__) window.__VTJ_AUTH__.logout();

@@ -15,6 +15,15 @@
           <div class="faq-a">{{ item.a }}</div>
         </div>
       </div>
+
+      <footer class="help-legal">
+        <a href="#/page/about">关于砺安题库</a>
+        <span class="help-legal-sep">·</span>
+        <a href="#/legal/user-agreement" target="_blank" rel="noopener noreferrer">用户协议</a>
+        <a href="#/legal/privacy" target="_blank" rel="noopener noreferrer">隐私政策</a>
+        <a href="#/legal/notice" target="_blank" rel="noopener noreferrer">法律声明</a>
+        <a href="#/legal/contact" target="_blank" rel="noopener noreferrer">联系我们</a>
+      </footer>
     </main>
   </div>
 </template>
@@ -60,4 +69,18 @@ onMounted(async () => {
 .faq-item { background: #fff; border-radius: 12px; padding: 16px 20px; margin-bottom: 10px; box-shadow: 0 2px 10px rgba(26, 43, 95, 0.04); }
 .faq-q { font-size: 14px; font-weight: 700; color: #1a2b5f; margin-bottom: 8px; }
 .faq-a { font-size: 13px; color: #5a6488; line-height: 1.7; }
+.help-legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #e8eaf0;
+  font-size: 12px;
+}
+.help-legal a { color: #5a6488; text-decoration: none; }
+.help-legal a:hover { color: #c41e3a; }
+.help-legal-sep { color: #d1d5db; }
 </style>

@@ -61,6 +61,31 @@ const routes: RouteRecordRaw[] = [
     name: 'Unauthorized',
     component: () => import('@/views/system/shared/unauthorized.vue')
   },
+  // ==================== 法务中心（公开只读） ====================
+  {
+    path: '/legal/user-agreement',
+    name: 'LegalUserAgreement',
+    component: () => import('@/views/legal/LegalDocument.vue'),
+    meta: { public: true, docId: 'user-agreement', title: '用户协议' }
+  },
+  {
+    path: '/legal/privacy',
+    name: 'LegalPrivacy',
+    component: () => import('@/views/legal/LegalDocument.vue'),
+    meta: { public: true, docId: 'privacy', title: '隐私政策' }
+  },
+  {
+    path: '/legal/notice',
+    name: 'LegalNotice',
+    component: () => import('@/views/legal/LegalDocument.vue'),
+    meta: { public: true, docId: 'notice', title: '法律声明' }
+  },
+  {
+    path: '/legal/contact',
+    name: 'LegalContact',
+    component: () => import('@/views/legal/LegalDocument.vue'),
+    meta: { public: true, docId: 'contact', title: '联系我们' }
+  },
 
   // ==================== 学生端路由 ====================
   {
@@ -1247,6 +1272,11 @@ router.beforeEach((to, _from, next) => {
   }
 
   // 3) PC 设备：公开路由直接放行（论坛允许游客浏览，互动仍由接口校验登录）
+  // 法务中心：公开只读，未登录也可通过新标签页直达
+  if (to.path.startsWith('/legal/')) {
+    return next();
+  }
+
   // 资料内容验收页：只读公开接口（/api/materials 游客可访问），允许未登录查看
   if (to.path === '/materials-preview') {
     return next();

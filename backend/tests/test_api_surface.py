@@ -83,6 +83,8 @@ KNOWN_EXTRA_OPERATIONS = {
     ("POST", "/api/admin/forum/ai-titles/backfill"),
     ("GET", "/api/admin/feedback"),
     ("POST", "/api/admin/feedback/{feedback_id}/reply"),
+    # 2026-12-04：关于页真实统计（公开只读，仅内容计数）
+    ("GET", "/api/site/stats"),
     ("GET", "/health"),
     ("GET", "/metrics"),
     ("GET", "/metrics/endpoints"),

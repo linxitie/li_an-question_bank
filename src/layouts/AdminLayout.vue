@@ -59,6 +59,7 @@
               <a class="dropdown-item" @click="$router.push('/admin/settings')">⚙️ 系统设置</a>
               <a class="dropdown-item" @click="$router.push('/admin/logs')">📝 我的操作日志</a>
               <a class="dropdown-item" href="https://help.example.com" target="_blank">📖 帮助文档</a>
+              <a class="dropdown-item" @click="$router.push('/page/about')">📄 关于与法务</a>
               <div class="dropdown-divider"></div>
               <a class="dropdown-item logout-item" @click="confirmLogout">🚪 退出登录</a>
             </div>

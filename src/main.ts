@@ -35,6 +35,7 @@ import { installAdminImportTypeFix } from './utils/adminImportTypeFix';  // 旧�
 import { installQuestionSearchEntry } from './utils/questionSearchEntry';  // 题库检索面板（D22，DOM 注入）
 import { installExamResumeEntry } from './utils/examResumeEntry';  // 考试页暂退续考（T62，DOM 注入）
 import { installA11yFormFields } from './utils/a11yFormFields';  // 表单元素补 id/name（.vtj 模板不能改，走 DOM 注入）
+import { installLegalFooterLinks } from './utils/legalFooterLinks';  // 首页页脚法务链接（home_page 无法 parseVue 回写，走 DOM 补丁）
 
 // 注册全局图片重试函数（第9层防线）
 registerImageRetry();
@@ -163,6 +164,8 @@ onReady(async () => {
   installExamResumeEntry();
   // Chrome Issues「表单字段缺 id/name」兜底：VTJ 页模板不能改，运行时补（只补缺失的）
   installA11yFormFields();
+  // 首页/平板首页页脚：五链接改为真实法务 URL（「加入我们」按用户决定指向首页）
+  installLegalFooterLinks();
 });
 
 if (process.env.NODE_ENV === 'production') {

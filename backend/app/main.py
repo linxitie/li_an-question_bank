@@ -48,6 +48,7 @@ from .api.v1.library import materials
 from .api.v1.identity import auth_qrcode
 from .api.v1.identity import devices
 from .api.v1.platform import feedback, notifications
+from .api.v1.platform import site as site_api
 from .api.v1.growth import achievements, checkin
 from .api.v1.growth import study_plan
 from .api.v1.growth import profile
@@ -637,6 +638,7 @@ app.include_router(decoration.router)
 app.include_router(profile.router)
 app.include_router(goals.router)
 app.include_router(stats.router)
+app.include_router(site_api.router)
 app.include_router(exam_records.router, tags=["成绩记录"])
 app.include_router(media.router)
 # 论坛/反馈图片上传（POST /api/media/image）。
