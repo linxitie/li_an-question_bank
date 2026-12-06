@@ -17,6 +17,7 @@
 
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
+| `superpowers/specs/题目导入五项问题修复设计方案_v1.1.md` | v1.1 | 🟡 6 项决策已拍板，待开工确认 | 五项问题统一方案：复核持久化 16 类原因+状态机（确认/误判/重算，申论不再被科目低置信误标）；材料预览对象与编辑（按 group_id 原地更新）；图片 marker 端到端不变量 + DOCX 全容器 + PDF 矢量图区域裁剪 + 二维码/收款码过滤；下划线按区段分层；解析行解卷与块级渲染；新增 `gate_import_fidelity` 防复发；**6 项决策已拍板（2026-12-06）**：批量仅 warn、复核复用内容修复/考点复核不建新 UI、EMF 三级回退+MinerU 扫描件、受控 staging、存量分批、无关图全自动过滤不建图片管理 |
 | `design/启动性能优化_实施报告_v1.md` | v1 | ✅ 已合并 main（2026-12-01，`90ba664e`） | 启动慢真因=每次启动全量重建两张 trigram FTS（63 153 ms）+ lifespan 内嵌 26 ALTER/21 get_columns/6 create_all；端到端 46.46 s → 7.66 s；新增 schema_version 签名闸门、`/readyz`、`app.cli`（fts-check/fts-rebuild/schema-status/migrate）、`measure_startup.py` 预算门禁 |
 | `design/启动性能优化_P2实施报告_v1.md` | v1 | ✅ 已合并 main（2026-12-01，`1932ec88`） | 修掉 P1 签名闸门隐性失效（`source_signature` 误命中调用参数字面量 → 块体改代码签名不变，迁移永不重跑；实测 6e891e52… 不变 vs 修后 428343e5…）；删除与 `ensure_model_columns` 重复的斩题字段迁移块（删列自愈实测证明安全）；题型客观性 + `exam_record` 枚举改签名闸门 → 稳态启动**零写库**；用实测驳倒「合并 create_all」（31 ms）与「路由惰性导入」（破 R11）两个候选 |
 | `design/安全事件采集与规则影子运行_P3实施报告_v1.md` | v1 | ✅ 已合并 main + 已生产落地（2026-12-01，`e78fa1a6`） | P3 把「安全屏障能实战」的卡点从「没数据」变成「有数据」：新增 `sec_login_event`/`sec_api_event`/`sec_audit`/`sec_alert` 四表（append-only；不复用 `sys_login_log`——其 `user_id` NOT NULL 外键装不下「用户名不存在」，且全仓 0 写入点）+ 内存队列采集器（单事件 1.03 µs）+ 纯 ASGI 采样中间件（只记异常/写/慢）+ 5 条可执行 SQL 规则（13 条中 5 条可跑、8 条显式登记缺扫描器）+ 每 10 分钟影子运行与每日分档清理；实测 3 条规则命中、告警按 dedup_key 合并（35→70 / 300→600 / 20→40，仍 3 行）、ready 1 787 ms、稳态 5.97 s、门禁 4/4；反序 A/B 差 −3.9 ms（噪声，无回归）；回滚 `SEC_EVENTS_ENABLED=0` |
@@ -1431,5 +1432,6 @@ erify_admin_answer_flow 顺手删 1 条）待单独立项。报告：docs/superp
 
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
-| `superpowers/specs/题目导入五项问题修复设计方案_v1.1.md` | v1.1 | ✅ 已批准执行 | 六项决策 D1–D6；批量只 warn、blocker 逐题并留审计；复核并入现有页签不新建 UI；EMF 三级回退；staging 受控；分批迁移；无图片管理 |
-| `design/题目导入五项问题修复_T1-T3实施报告_v1.md` | v1 | 🟡 已实施，待批准提交与生产回填（`feat/import-fixes`，基线 `758da166`） | 18 个原因码 + 状态机；QuestionBank 6 个可空列（schema_heal 自动补列）；导入确认重算；内容修复页「待复核」筛选与批量确认（blocker 服务端硬拒）；`review-backfill` 默认 dry-run。实测 18 passed、build 成功、gate 4/4；确认/误判/重新体检三动作并写 sys_operation_log；副本 115→104、11 清零、blocker 102/warn 2；T3 验收 Q5094–5100 清零、Q3316–3318 保持 pending 且为 ANSWER_PLACEHOLDER；**未写生产库** |
+| `superpowers/specs/题目导入五项问题修复设计方案_v1.1.md` | v1.1 | ✅ 已批准执行 | 6 项决策写入 §决策记录与 §13：批量仅 warn；复核复用「内容修复/考点复核」不新建 UI；LibreOffice 可选 + Pillow/MinerU 三级回退；预览受控 staging；存量分批迁移；无关图全自动过滤不建图片管理。新增 §6.9 MinerU 扫描件增强、A11–A13 验收；估算 23 人日 |
+| `design/题目导入五项问题修复_T1-T3实施报告_v1.md` | v1 | ✅ 已合并 main（`b217a527`）+ 已生产落地（2026-12-06） | 18 个原因码 + 状态机；QuestionBank 6 个可空列（schema_heal 自动补列）；导入确认重算；内容修复页「待复核」筛选与批量确认（blocker 服务端硬拒）；`review-backfill` 默认 dry-run。实测 18 passed、build 成功、gate 4/4；确认/误判/重新体检三动作并写 sys_operation_log；生产库 115→104、11 清零、blocker 102/warn 2；T3 验收 Q5094–5100 清零、Q3316–3318 保持 pending 且为 ANSWER_PLACEHOLDER |
+| `design/题目导入五项问题修复_生产落地验收报告_v1.md` | v1 | ✅ 已落地（2026-12-06，`b217a527`） | 生产 `/health` revision=b217a527、ready 3103 ms；6 列由 schema_heal 补列；前端 `ContentRepair-CSfq0CAz.js` 已替换；`review-backfill --apply` 已写生产库（备份 603,660,288 B）；再次 dry-run 幂等；**104 道待人工复核（102 blocker / 2 warn），浏览器三动作点击待用户验收** |
