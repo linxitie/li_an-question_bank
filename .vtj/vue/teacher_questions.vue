@@ -335,6 +335,8 @@ const groupInfo: any = ref(null);  // B4: 题组聚合信息（共享材料）
     // 编辑弹窗
     const showEditModal = ref(false);
     const saving = ref(false);
+    // 当前编辑题的复核原因：列表接口已带结构化原因，编辑弹窗据此生成定位面板
+    const currentReviewReasons = ref<any[]>([]);
     const currentQuestionTypeName = ref('');
     // P0-2：编辑弹窗内的实时渲染预览开关（默认展开，含图题目直接可见）
     const editPreviewOpen = ref(true);
@@ -380,8 +382,51 @@ const groupInfo: any = ref(null);  // B4: 题组聚合信息（共享材料）
           questions.value = data.items || [];
           total.value = data.total;
           totalPages.value = Math.max(1, Math.ceil(data.total / pageSize));
+          nextTick(decorateReviewFlags);
         }
       } catch (e) { console.error('加载题目失败:', e); }
+    }
+
+    // 待复核徽标必须写清「哪几项不合格」，只显示「待复核」等于没给定位。
+    // 模板是 raw 页禁改区，故在列表渲染后用 DOM 补 title/文案，并支持点击直开编辑。
+    function reviewReasonsOf(q: any) {
+      const list = q && q.review_reasons;
+      return Array.isArray(list) ? list.filter(function (r) { return r && (r.label || r.code); }) : [];
+    }
+
+    function decorateReviewFlags() {
+      if (typeof document === 'undefined') return;
+      const rows = document.querySelectorAll('.data-table tbody tr');
+      for (let i = 0; i < rows.length; i++) {
+        const q: any = questions.value[i];
+        if (!q) continue;
+        const flag: any = rows[i].querySelector('.review-flag');
+        if (!flag) continue;
+        const reasons = reviewReasonsOf(q);
+        if (!reasons.length) {
+          flag.title = '待复核：库中未记录具体原因，请打开编辑逐项核对后保存（保存会重新体检）。';
+          continue;
+        }
+        const labels = reasons.map(function (r: any) { return String(r.label || r.code); });
+        const short = labels.slice(0, 2).join('、') + (labels.length > 2 ? ' 等' + labels.length + '项' : '');
+        flag.textContent = '⚠ 待复核 · ' + short;
+        const lines = reasons.map(function (r: any) {
+          let s = '· ' + String(r.label || r.code);
+          if (r.field) s += '（' + String(r.field) + '）';
+          if (r.hint) s += '：' + String(r.hint);
+          return s;
+        });
+        flag.title = '待复核原因：\n' + lines.join('\n') + '\n\n点击直接打开编辑';
+        if (!flag.dataset.reviewBound) {
+          flag.dataset.reviewBound = '1';
+          flag.style.cursor = 'pointer';
+          flag.addEventListener('click', function (e: any) {
+            e.stopPropagation();
+            const cur: any = questions.value[i];
+            if (cur) openEdit(cur);
+          });
+        }
+      }
     }
 
     // ========== 工具函数 ==========
@@ -799,6 +844,7 @@ const groupInfo: any = ref(null);  // B4: 题组聚合信息（共享材料）
         shared_content: full.shared_content || '',
         shared_content_images: full.shared_content_images || '',
       };
+      currentReviewReasons.value = reviewReasonsOf(full);
       showEditModal.value = true;
       nextTick(function () {
         refreshEditPreview();
@@ -806,11 +852,47 @@ const groupInfo: any = ref(null);  // B4: 题组聚合信息（共享材料）
       });
     }
 
+    function escapeReviewHtml(s: any) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // 编辑弹窗顶部注入复核原因面板：教师打开就能看到「缺什么、改哪里」，
+    // 修好保存后后端 review_rules 会重新体检并自动决定是否还挂待复核。
+    function injectReviewReasonsPanel(root: any) {
+      if (!root) return;
+      let panel: any = root.querySelector('.edit-review-reasons');
+      const reasons = currentReviewReasons.value || [];
+      if (!reasons.length) {
+        if (panel) panel.remove();
+        return;
+      }
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.className = 'edit-review-reasons';
+        panel.style.cssText = 'margin:10px 0 14px;padding:10px 12px;border:1px solid #fecaca;' +
+          'border-radius:8px;background:#fff7f7;color:#7f1d1d;font-size:13px;line-height:1.7;';
+        const h3 = root.querySelector('h3');
+        if (h3 && h3.parentNode) h3.parentNode.insertBefore(panel, h3.nextSibling);
+        else root.insertBefore(panel, root.firstChild);
+      }
+      const items = reasons.map(function (r: any) {
+        let s = '<strong>' + escapeReviewHtml(r.label || r.code) + '</strong>';
+        if (r.field) s += '（字段：' + escapeReviewHtml(r.field) + '）';
+        if (r.hint) s += '：' + escapeReviewHtml(r.hint);
+        return '<li>' + s + '</li>';
+      }).join('');
+      panel.innerHTML = '<div style="font-weight:600;margin-bottom:4px;">⚠ 待复核原因（修好后点保存会自动重新体检）</div>' +
+        '<ul style="margin:0;padding-left:18px;">' + items + '</ul>';
+    }
+
     // raw 页不能改 <template>：在脚本里把编辑弹窗的题组材料、选项、解析补成富文本预览。
     // 统一走 refreshEditPreviews -> renderQuestionContent，图片/表格/转义 HTML 都能正常显示。
     function refreshEditPreview() {
       const root = findEditModalRoot();
       if (!root) return;
+      injectReviewReasonsPanel(root);
       const opts = editForm.value.optionsParsed || {};
       refreshEditPreviews(root, {
         material: editForm.value.shared_content || '',

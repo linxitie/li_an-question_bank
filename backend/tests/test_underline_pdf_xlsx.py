@@ -10,7 +10,7 @@ import io
 import pytest
 
 from app.services.question_ingest.pdf_underline import (
-    apply_line_blanks, collect_h_segments, mark_page_blanks,
+    apply_line_blanks, apply_line_underlines, collect_h_segments, mark_page_blanks,
 )
 from app.services.question_ingest.xlsx_underline import cell_display_text
 
@@ -70,6 +70,17 @@ def test_pdf_table_grid_ignored():
     bbox = [(80, 280, 260, 340)]
     segs = collect_h_segments(_Page(), page_width=595, table_bboxes=bbox)
     assert segs == []
+
+
+def test_apply_line_underlines_keeps_underlined_text():
+    """答案/题本里的重点下划线有字，必须包 <u>，不能吃成 ____。"""
+    text = "很可能就变成了火气"
+    chars = [{"x0": i * 10, "x1": i * 10 + 9, "text": ch} for i, ch in enumerate(text)]
+    seg = {"cx": 12, "cy": 100, "x0": 0, "x1": 25, "top": 100, "bottom": 100.8}
+    out, n = apply_line_underlines(text, chars, [seg])
+    assert n == 1
+    assert out == "<u>很可能</u>就变成了火气"
+    assert "____" not in out
 
 
 def test_apply_line_blanks_keeps_text_when_already_marked():

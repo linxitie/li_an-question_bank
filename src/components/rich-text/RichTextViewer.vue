@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-// @ts-ignore TS7016: richText.js 为纯 JS 模块，按任务要求不额外提交 .d.ts
-import { sanitizeRichText } from '@/utils/richText';
+// @ts-ignore TS7016: questionRender.js 为纯 JS 模块，按任务要求不额外提交 .d.ts
+import { renderQuestionContent } from '@/utils/questionRender';
 
 const props = withDefaults(
   defineProps<{
@@ -12,8 +12,12 @@ const props = withDefaults(
   }
 );
 
-/** 统一走 richText 清洗：安全链接 + 图片懒加载 + XSS 白名单 */
-const html = computed(() => sanitizeRichText(props.content || ''));
+/**
+ * 统一走题目内容渲染：把 [IMAGE:key] 占位符还原成 <img>，再做 XSS 清洗。
+ * 只调 sanitizeRichText 会让导入预览里的图片 marker 原样显示、图片不出现
+ * （题干/选项/材料/答案/解析共用本组件，是单点修复）。
+ */
+const html = computed(() => renderQuestionContent(props.content || ''));
 </script>
 
 <template>
@@ -30,6 +34,9 @@ const html = computed(() => sanitizeRichText(props.content || ''));
 .rich-text-viewer :deep(img) {
   max-width: 100%;
   height: auto;
+  /* 行内公式图与文字同基线，避免图片把行高顶开、看起来像被切断 */
+  vertical-align: middle;
+  margin: 1px 2px;
 }
 
 .rich-text-viewer :deep(a) {

@@ -2006,7 +2006,12 @@ def _process_import_async(import_id: int, buf: bytes, filename: str, ext: str, f
                     f"累计图片 {imgs} 张")
                 _set_progress(10 + int(ratio * 50), 'EXTRACTING')
 
-            text = _extract_text_from_pdf(buf, progress_cb=_on_page)   # 含 md5 提取缓存
+            # 文档角色必须在提取前判定：答案/解析里的横线是「重点下划线」，
+            # 不能按题本的填空位替换成 ____。文件名是最早可得的信号。
+            _answer_like = bool(re.search(r'(答案|解析|answer|solution)', filename or '', re.I))
+            text = _extract_text_from_pdf(
+                buf, progress_cb=_on_page,
+                doc_role='answer' if _answer_like else 'question')   # 含 md5 提取缓存
             _set_progress(60, 'IMAGES')
             raw_questions = [{'type': 'pdf_text', 'content': text}]
 

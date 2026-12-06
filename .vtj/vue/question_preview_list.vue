@@ -254,12 +254,47 @@ export default defineComponent({
       subject: ''
     });
 
+    // 找到题目所属的复合题组：导入预览的 groups[] 里，小题对象可能没有
+    // question_number，因此 question_number 匹配不到时用题干原文兜底。
+    function findGroupForQuestion(q) {
+      if (!q) return null;
+      const qn = q.question_number;
+      const content = String(q.question_content || '').trim();
+      const groups = props.groups || [];
+      for (let i = 0; i < groups.length; i++) {
+        const g = groups[i] || {};
+        const members = g.questions || [];
+        for (let j = 0; j < members.length; j++) {
+          const m = members[j] || {};
+          if (qn != null && m.question_number != null && String(m.question_number) === String(qn)) return g;
+          if (content && String(m.question_content || '').trim() === content) return g;
+        }
+      }
+      if (props.group && (props.members || []).length > 1) return props.group;
+      return null;
+    }
+
+    // 复合题材料只挂在组上（常只在首题），小题自身 material_text 为空；
+    // 编辑时必须回退到组材料，否则 Q2–Q4 打开弹窗看到的是一片空白。
+    function materialForQuestion(q) {
+      if (!q) return '';
+      if (q.material_text != null && String(q.material_text).trim()) return String(q.material_text);
+      if (q.material != null && String(q.material).trim()) return String(q.material);
+      if (q.shared_content != null && String(q.shared_content).trim()) return String(q.shared_content);
+      const g = findGroupForQuestion(q);
+      if (g) {
+        if (g.material_text != null && String(g.material_text).trim()) return String(g.material_text);
+        if (g.shared_content != null && String(g.shared_content).trim()) return String(g.shared_content);
+      }
+      return '';
+    }
+
     // 打开编辑对话框（只读态直接拒绝：编辑弹窗由 editDialogVisible 控制，无需改模板即可隐藏）
     function openEditDialog(idx) {
       if (isReadonly.value) return;
       const q = props.questions[idx];
       editIndex.value = idx;
-      editForm.material = q.material_text || q.material || q.shared_content || '';
+      editForm.material = materialForQuestion(q);
       editForm.question_content = q.question_content || '';
       editForm.question_type_detail = q.question_type_detail || '单选题';
       editForm.difficulty = q.difficulty || '中等';
@@ -376,6 +411,53 @@ export default defineComponent({
       editIndex.value = -1;
     }
 
+    // 复合题材料编辑器：不改 <template>，脚本注入到「题干」之前。
+    // 原弹窗只有六个字段、没有材料输入框，导致「材料有数据、有预览，却无法编辑」。
+    function ensureMaterialEditor(body) {
+      if (!body) return;
+      const q = props.questions[editIndex.value] || {};
+      const group = findGroupForQuestion(q);
+      const isComposite = !!group || ((props.members || []).length > 1);
+      let field = body.querySelector('.edit-field[data-field="material"]');
+      if (!editForm.material && !isComposite) {
+        if (field) field.style.display = 'none';
+        return;
+      }
+      if (field) {
+        field.style.display = '';
+      } else {
+        field = document.createElement('div');
+        field.className = 'edit-field';
+        field.setAttribute('data-field', 'material');
+        field.innerHTML = '<label>题组材料：</label>' +
+          '<textarea rows="8" placeholder="复合题共用材料；支持直接粘贴图片，保存后同步到本组所有小题。"></textarea>' +
+          '<div class="edit-field-hint" style="color:#94a3b8;font-size:12px;margin-top:4px;">' +
+          '材料由本组小题共用，保存时整组同步。</div>';
+        let before = null;
+        const fields = body.querySelectorAll('.edit-field');
+        for (let i = 0; i < fields.length; i++) {
+          const label = fields[i].querySelector('label');
+          if (label && String(label.textContent || '').indexOf('题干') >= 0) {
+            before = fields[i];
+            break;
+          }
+        }
+        body.insertBefore(field, before || body.firstChild);
+        const input = field.querySelector('textarea');
+        input.addEventListener('input', function () {
+          editForm.material = input.value;
+        });
+        // 材料里粘贴图片：与题干同一套 data URI 方案，入库时统一落盘
+        input.addEventListener('paste', function (event) {
+          handleEditPaste('material', event);
+        });
+      }
+      const input = field.querySelector('textarea');
+      if (input && document.activeElement !== input) {
+        input.value = editForm.material || '';
+      }
+    }
+
     // 教师端同样不改 <template>：把“申论要求”输入框插入选项之前，
     // 解决“解析器已提取要求、教师却无法核对/修正”的断点。
     function ensureRequirementsEditor(body) {
@@ -424,6 +506,7 @@ export default defineComponent({
       if (!editDialogVisible.value || typeof document === 'undefined') return;
       const body = document.querySelector('.edit-dialog-overlay .edit-dialog-body');
       if (!body) return;
+      ensureMaterialEditor(body);
       ensureRequirementsEditor(body);
       let panel = body.querySelector('.edit-live-preview');
       if (!panel) {
@@ -515,6 +598,7 @@ export default defineComponent({
       
       // 更新本地数据
       const q = props.questions[editIndex.value];
+      const material = editForm.material || '';
       q.question_content = editForm.question_content;
       q.question_type_detail = editForm.question_type_detail;
       q.difficulty = editForm.difficulty;
@@ -522,7 +606,18 @@ export default defineComponent({
       q.answer = editForm.answer;
       q.analysis = editForm.analysis;
       q.requirements = JSON.parse(JSON.stringify(editForm.requirements || []));
-      
+      q.material_text = material;
+      // 复合题材料整组一致：后端确认导入时按材料哈希重新分组，
+      // 若只改当前小题，整组会被拆成「有材料/无材料」两个组。
+      const group = findGroupForQuestion(q);
+      if (group) {
+        group.material_text = material;
+        group.material_length = material.length;
+        (group.questions || []).forEach(function (m) {
+          if (m && typeof m === 'object') m.material_text = material;
+        });
+      }
+
       // 通知父组件
       emitWrite('edit-question', {
         index: editIndex.value,
@@ -533,7 +628,8 @@ export default defineComponent({
           options: editForm.options,
           answer: editForm.answer,
           analysis: editForm.analysis,
-          requirements: editForm.requirements
+          requirements: editForm.requirements,
+          material_text: material
         }
       });
       
@@ -971,9 +1067,63 @@ export default defineComponent({
       document.head.appendChild(styleEl);
     }
 
+    // 组头材料在模板里是文本插值，图片 marker 会显示成 [IMAGE:key] 字面量。
+    // R3 禁止 AI 改 .vtj 模板，因此在脚本侧把组头材料按 renderQuestionContent 渲染成
+    // 真实 <img>；Vue 重渲染会覆盖该节点，MutationObserver 检测到后再补一次。
+    let materialObserver = null;
+    let materialRaf = 0;
+
+    function enhanceGroupMaterialImages() {
+      const root = (instance && instance.proxy && instance.proxy.$el) || null;
+      if (!root || root.nodeType !== 1) return;
+      const nodes = root.querySelectorAll('.docs-q-material-text');
+      for (let i = 0; i < nodes.length; i += 1) {
+        const el = nodes[i];
+        const raw = el.textContent || '';
+        const done = el.getAttribute('data-qpl-imgs') === 'done';
+        if (done && el.querySelector('img')) continue;
+        if (raw.indexOf('[IMAGE:') === -1) {
+          el.removeAttribute('data-qpl-imgs');
+          continue;
+        }
+        const html = renderQuestionContent(raw);
+        if (html && html !== raw) {
+          el.innerHTML = html;
+          el.setAttribute('data-qpl-imgs', 'done');
+        }
+      }
+    }
+
+    function scheduleGroupMaterialImages() {
+      if (typeof window === 'undefined') return;
+      if (materialRaf) window.cancelAnimationFrame(materialRaf);
+      materialRaf = window.requestAnimationFrame(function () {
+        materialRaf = 0;
+        enhanceGroupMaterialImages();
+      });
+    }
+
     onMounted(function () {
       const root = (instance && instance.proxy && instance.proxy.$el) || null;
-      if (root && root.nodeType === 1) root.setAttribute('data-qpl-readonly', '');
+      if (root && root.nodeType === 1) {
+        root.setAttribute('data-qpl-readonly', '');
+        if (typeof MutationObserver !== 'undefined') {
+          materialObserver = new MutationObserver(scheduleGroupMaterialImages);
+          materialObserver.observe(root, { childList: true, subtree: true, characterData: true });
+        }
+      }
+      nextTick(scheduleGroupMaterialImages);
+    });
+
+    onBeforeUnmount(function () {
+      if (materialObserver) {
+        materialObserver.disconnect();
+        materialObserver = null;
+      }
+      if (materialRaf && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(materialRaf);
+        materialRaf = 0;
+      }
     });
 
     // 写事件闸门：只读态一律不外发。模板里直接 $emit 的那几处（导入/删除/重检/完成）

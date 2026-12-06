@@ -79,6 +79,15 @@ def _summarize_content(content: str, limit: int = 120) -> str:
     return s[:limit] if s else ''
 
 
+def _review_reasons_of(q: QuestionBank) -> list:
+    """把库里存的复核原因反序列化为结构化列表；坏数据不拖垮列表接口。"""
+    try:
+        from ....services import review_rules
+        return review_rules.deserialize(getattr(q, 'review_reasons', None))
+    except Exception:
+        return []
+
+
 def _format_question(q: QuestionBank, include_detail: bool = True) -> dict:
     """格式化题目信息（含内容清洗：移除UTB ID等系统噪音）。
 
@@ -130,8 +139,13 @@ def _format_question(q: QuestionBank, include_detail: bool = True) -> dict:
         "update_time": q.update_time.isoformat() if q.update_time else None,
         # B4: 题组标记（>0 表示复合题小题，前端据此显示题组徽标并拉取聚合详情）
         "group_id": q.group_id or 0,
-        # P3b: 待复核标记。1=题型判定置信度不足，需教师人工确认题型
+        # P3b: 待复核标记 + 具体原因。只给布尔值会让列表只能显示「待复核」
+        # 而无法定位改什么；原因由 review_rules 统一产出，列表中直接可用。
         "need_review": 1 if q.need_review else 0,
+        "review_reasons": _review_reasons_of(q),
+        "review_level": q.review_level or "",
+        "review_status": q.review_status or "",
+        "reviewed_at": q.reviewed_at.isoformat() if q.reviewed_at else None,
         # P1c: 原题号（可追溯到源文档），列表「序号」列优先用它而非行号
         "question_number": q.question_number or "",
         # 前端据此判断列表项是否已水合；false 时打开详情/编辑必须先拉单题。

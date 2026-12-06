@@ -156,9 +156,72 @@ def apply_line_blanks(text: str, chars: Sequence[Dict[str, Any]],
     return out, len(inserts)
 
 
+def apply_line_underlines(text: str, chars: Sequence[Dict[str, Any]],
+                           segs: Sequence[Dict[str, float]]) -> Tuple[str, int]:
+    """把「横线下方有文字」的区段包成 <u>...</u>（答案/解析模式）。
+
+    与 apply_line_blanks 的区别：填空横线下方通常没有字，必须补 ____；
+    答案里划重点的横线下方**有字**，补 ____ 会把整句话吃掉。这里按线段
+    x 范围找回对应字符，包 <u> 保留重点语义；确实没有字的线段才退回 ____。
+    """
+    if not text or not segs:
+        return text, 0
+    positions = _char_text_positions(text, chars)
+    if not positions:
+        return text, 0
+    ranges: List[Tuple[int, int]] = []
+    empty_segs: List[Dict[str, float]] = []
+    for seg in segs:
+        hit_positions: List[Tuple[int, int]] = []
+        for c, pos in zip(chars, positions):
+            ch = str(c.get('text') or '')
+            if not ch.strip():
+                continue
+            try:
+                cx = (float(c.get('x0', 0)) + float(c.get('x1', 0))) / 2.0
+            except Exception:
+                continue
+            if seg['x0'] - 1.0 <= cx <= seg['x1'] + 1.0:
+                hit_positions.append((pos, pos + len(ch)))
+        if hit_positions:
+            start = min(x[0] for x in hit_positions)
+            end = max(x[1] for x in hit_positions)
+            if start < end:
+                ranges.append((start, end))
+        else:
+            empty_segs.append(seg)
+
+    total = 0
+    if ranges:
+        # 合并重叠区段，避免同一句话被包成多层 <u>
+        ranges.sort()
+        merged: List[List[int]] = []
+        for start, end in ranges:
+            if merged and start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        out = text
+        for start, end in sorted(merged, key=lambda x: x[0], reverse=True):
+            before = out.rfind('<u>', 0, start)
+            after = out.rfind('</u>', 0, start)
+            if before > after:
+                continue   # 已在 <u> 内，不重复包裹
+            out = out[:start] + '<u>' + out[start:end] + '</u>' + out[end:]
+            total += 1
+        text = out
+
+    if empty_segs:
+        # apply_line_blanks 内部会重新对齐 chars 与当前文本，<u> 标签不会干扰
+        text, n = apply_line_blanks(text, chars, empty_segs)
+        total += n
+    return text, total
+
+
 def mark_page_blanks(page, tlines: Sequence[Dict[str, Any]],
                      page_width: Optional[float] = None,
-                     table_bboxes: Sequence[Tuple] = ()) -> Tuple[List[str], int]:
+                     table_bboxes: Sequence[Tuple] = (),
+                     underline_text: bool = False) -> Tuple[List[str], int]:
     """把一页的文字行转成「含 ____ 的行文本」，返回 (行文本列表, 插入总数)。
 
     tlines 为 `page.extract_text_lines()` 的结果；必须带 chars 才能定位插入点，
@@ -211,7 +274,13 @@ def mark_page_blanks(page, tlines: Sequence[Dict[str, Any]],
                     hit.append(seg)
         if not hit:
             continue
-        new_text, n = apply_line_blanks(lines[i], chars, hit)
+        if underline_text:
+            # 生产解析统一启用：横线下方有文字 → 重点下划线包 <u>；
+            # 无文字 → 才是填空位补 ____。避免「很可能」被吃成「很____可能」。
+            new_text, n = apply_line_underlines(lines[i], chars, hit)
+        else:
+            # 兼容旧调用：默认仍按填空横线处理（合成测试依赖）。
+            new_text, n = apply_line_blanks(lines[i], chars, hit)
         if n:
             lines[i] = new_text
             total += n

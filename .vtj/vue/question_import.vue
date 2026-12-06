@@ -2425,6 +2425,36 @@ converted.push({
         if (data.answer !== undefined) q.answer = data.answer;
         if (data.analysis !== undefined) q.analysis = data.analysis;
         if (data.requirements !== undefined) q.requirements = data.requirements;
+        if (data.material_text !== undefined) {
+          var material = data.material_text || '';
+          q.material_text = material;
+          // 同步组头与组内全部小题：确认导入时后端按材料哈希重新分组，
+          // 只改一道题会让整组材料被拆散，界面组头也仍旧显示旧材料。
+          var groups = this.state.previewGroups || [];
+          for (var gi = 0; gi < groups.length; gi++) {
+            var g = groups[gi] || {};
+            var members = g.questions || [];
+            var hit = false;
+            for (var mi = 0; mi < members.length; mi++) {
+              var m = members[mi] || {};
+              if ((q.question_number != null && m.question_number != null &&
+                   String(m.question_number) === String(q.question_number)) ||
+                  (q.question_content && String(m.question_content || '').trim() === String(q.question_content).trim())) {
+                hit = true;
+                break;
+              }
+            }
+            if (!hit) continue;
+            g.material_text = material;
+            g.material_length = material.length;
+            // 组头画的是 material_preview（折叠摘要），只改 material_text 界面不会变。
+            g.material_preview = material.length > 600 ? material.slice(0, 600) : material;
+            for (var mj = 0; mj < members.length; mj++) {
+              if (members[mj] && typeof members[mj] === 'object') members[mj].material_text = material;
+            }
+            break;
+          }
+        }
         ElMessage.success('第 ' + (payload.index + 1) + ' 题已更新');
       },
       // ===== 逐题删除（识别匹配后剔除解析出错的题）=====

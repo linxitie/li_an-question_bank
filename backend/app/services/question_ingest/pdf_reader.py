@@ -107,6 +107,21 @@ def _pdf_image_to_png(im) -> Optional[bytes]:
         key = re.sub(r'[^A-Za-z0-9]', '', str(cs[0])).lower()
         spec = _PDF_CS_SPEC.get(key)
         if not spec:
+            # ICCBased 是 PDF 里最常见的间接色彩空间（PyMuPDF/Word 导出常见），
+            # 其真实通道数在 ICC 流的 /N：1=Gray、3=RGB、4=CMYK。
+            # 旧实现只认字面 DeviceRGB/Gray/CMYK，遇到 ICC 一律跳过，
+            # 合成 PDF 与部分 Office 导出会整张丢图。
+            try:
+                first = cs[0] if isinstance(cs, (list, tuple)) and cs else None
+                if (isinstance(first, (list, tuple)) and first
+                        and 'iccbased' in str(first[0]).lower()):
+                    icc = first[1]
+                    attrs = getattr(icc, 'attrs', None) or {}
+                    n = int(attrs.get('N') or 3)
+                    spec = {1: ('L', 1), 3: ('RGB', 3), 4: ('CMYK', 4)}.get(n)
+            except Exception:
+                spec = None
+        if not spec:
             logger.debug(f"[pdf-images] 暂不支持的色彩空间 {cs[0]!r} -> {key}，跳过该图")
             return None
         if im.get('bits') != 8:
@@ -162,8 +177,13 @@ def _pdf_image_to_png(im) -> Optional[bytes]:
         return None
 
 
-def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
+def _extract_text_from_pdf(buf: bytes, progress_cb=None,
+                            doc_role: str = 'question') -> str:
     """从 PDF 提取纯文本（优先使用 pdfplumber，支持表格提取；扫描件自动OCR）
+
+    doc_role: 'question'（题本，横线按填空位 ____ 还原）或 'answer'
+    （答案解析，横线按重点下划线 <u>...</u> 保留）。两者共用同一提取器，
+    若不区分，答案里的重点下划线会被误写成填空占位符。
 
     ``progress_cb(page_no, total_pages, images_on_page)`` 为可选进度回调，
     在**每页处理完后**同步触发，用于让前端展示真实递增的进度而非定时器伪造。
@@ -181,7 +201,9 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
 
     # 缓存作用域按「当前 OCR 引擎配置」隔离：MinerU 与 Paddle 的识别质量不同，
     # 关掉 MinerU 后若仍命中 MinerU 的旧结果，会让人误以为配置没生效。
-    _cache_scope = 'mineru' if mineru_is_enabled() else 'paddle'
+    # v2：解析器语义升级（图片锚定 + 答案下划线）后必须让旧缓存失效，
+    # 否则同一份 PDF 重导仍命中旧文本，图片/下划线修复看起来"没生效"。
+    _cache_scope = ('mineru' if mineru_is_enabled() else 'paddle') + '-v5-' + doc_role
 
     # ===== 提取文本缓存：命中即返回（纯加速层，异常已在 text_cache 内降级） =====
     _cached = text_cache.get(buf, scope=_cache_scope)
@@ -257,7 +279,11 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                         if _b:
                             table_bboxes.append(_b)
                     page_lines, blank_n = mark_page_blanks(
-                        page, tlines, page_width=page.width, table_bboxes=table_bboxes)
+                        page, tlines, page_width=page.width, table_bboxes=table_bboxes,
+                        # 生产解析统一启用「有字包 <u>、无字补 ____」：
+                        # 题本里也有重点下划线（如 2023 福建申论材料「很可能」），
+                        # 若按题本角色走旧的盲目补 ____，会把文字吃掉。
+                        underline_text=True)
                     if blank_n:
                         logger.debug(f"[pdf-underline] 第 {page_no} 页还原 {blank_n} 处填空横线")
                     line_tops = [float(l.get('top', 0.0) or 0.0) for l in tlines]
@@ -270,6 +296,7 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                 # bbox=(30,528,232,553) 实际属于 top=534 的“平方米…”行首，
                 # 却被挂到上一行末尾，导致图片张冠李戴。
                 insertions: Dict[int, list] = {}
+                block_insertions: Dict[int, list] = {}
                 for im in (getattr(page, 'images', None) or []):
                     if not stage_dir:
                         break
@@ -277,12 +304,18 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                         top = float(im.get('top', 0.0) or 0.0)
                         bottom = float(im.get('bottom', top) or top)
                         x0 = float(im.get('x0', 0.0) or 0.0)
+                        x1 = float(im.get('x1', x0) or x0)
                     except Exception:
                         continue
 
-                    # 找垂直重叠最大的行；无重叠时退化为最近行。
+                    # 找垂直重叠最大的行。旧实现把 best_overlap 初始化为 -1，
+                    # 导致「图片与最近文字行间隔 > 1pt」时 anchor 永远选不中，
+                    # 整张图被 continue 静默丢弃（2024 甘肃行测 p11/p12 四图丢三）。
+                    # 现在无重叠也按「最近行」取：max(overlap) 在负值时就是负距离最小。
                     anchor = -1
-                    best_overlap = -1.0
+                    best_overlap = float('-inf')
+                    anchor_above = -1
+                    best_above_top = float('-inf')
                     for i, line in enumerate(tlines):
                         ltop = float(line.get('top', 0.0) or 0.0)
                         lbottom = float(line.get('bottom', ltop) or ltop)
@@ -290,18 +323,42 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                         if overlap > best_overlap:
                             best_overlap = overlap
                             anchor = i
+                        if lbottom <= top + 1.0 and ltop > best_above_top:
+                            best_above_top = ltop
+                            anchor_above = i
+                    # 大图（题干/选项/材料图）独立成块：优先挂到图片上方最近行，
+                    # 再以独立行插入，避免把 163×114 的几何图塞进句子中间。
+                    is_block = (bottom - top) >= 28 or (x1 - x0) >= 120
+                    if is_block and anchor_above >= 0:
+                        anchor = anchor_above
                     if anchor < 0:
-                        continue
+                        # 纯图页（整页没有文本行）也要保住图片：补一个空行作为载体，
+                        # 否则扫描版/图片型材料页会被整页静默丢弃。
+                        if not page_lines:
+                            page_lines.append('')
+                            line_tops.append(top)
+                        anchor = 0
 
                     # 占位符绝不能挂在页眉/水印/页脚行上——那些行会被
                     # ContentCleaner 判为噪声整行删除，占位符随之消失导致图片静默丢失。
+                    # 也不能像旧实现那样回退到「页面第一行」，否则会挂到页眉。
                     if _PDF_NOISE_LINE.match(page_lines[anchor].strip()):
+                        fallback = -1
+                        fallback_dist = float('inf')
                         for i, lp in enumerate(page_lines):
                             s = lp.strip()
                             if not s or _PDF_NOISE_LINE.match(s):
                                 continue
-                            anchor = i
-                            break
+                            try:
+                                d = abs(float(tlines[i].get('top', 0.0) or 0.0) - top)
+                            except Exception:
+                                d = abs(i - anchor)
+                            if d < fallback_dist:
+                                fallback_dist = d
+                                fallback = i
+                        if fallback < 0:
+                            continue
+                        anchor = fallback
 
                     blob = _pdf_image_to_png(im)
                     if not blob:
@@ -314,6 +371,12 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                             fh.write(blob)
                     except Exception as e:
                         logger.warning(f"[pdf-images] 暂存 {key} 失败: {e}")
+                        continue
+
+                    if is_block:
+                        # 块图独占一行：行尾追加换行 + 占位符，和行内小图分开处理。
+                        block_insertions.setdefault(anchor, []).append(
+                            (top, f'[IMAGE:{key}]'))
                         continue
 
                     # 行内插入下标：第一个 x0 不小于图片 x0 的字符之前。
@@ -332,10 +395,28 @@ def _extract_text_from_pdf(buf: bytes, progress_cb=None) -> str:
                     pos = current.find(raw_line) if raw_line else -1
                     insert_at = (pos + char_idx) if pos >= 0 else len(current)
                     insert_at = max(0, min(insert_at, len(current)))
+                    # 若落点正好在中文词中间（前后都是汉字），把公式图挪到该词之后。
+                    # 实测答案页「其白色面[图]积」会把词切断；挪到词尾后是
+                    # 「其白色面积[图]」，公式仍在同一句内，不破坏语义。
+                    def _is_cjk(ch: str) -> bool:
+                        return bool(ch) and '\u4e00' <= ch <= '\u9fff'
+                    if (0 < insert_at < len(current)
+                            and _is_cjk(current[insert_at - 1])
+                            and _is_cjk(current[insert_at])):
+                        # 落点被汉字夹住时一律推到行尾，避免任何「词中插图」。
+                        # 行内公式仍在同一句内（渲染时会附在句末），可读性优于切词。
+                        insert_at = len(current)
                     insertions.setdefault(anchor, []).append(
                         (insert_at, f'[IMAGE:{key}]'))
 
-                # 同一行多图按位置倒序插入，避免前面的插入改变后面的下标。
+                # 同一行多个块图：按页面 top 升序追加，保证多图顺序与原文一致。
+                for anchor, items in block_insertions.items():
+                    line = page_lines[anchor]
+                    for _top, marker in sorted(items, key=lambda x: x[0]):
+                        line = line + '\n' + marker
+                    page_lines[anchor] = line
+
+                # 同一行多个行内小图按位置倒序插入，避免前面的插入改变后面的下标。
                 for anchor, items in insertions.items():
                     line = page_lines[anchor]
                     for pos, marker in sorted(items, key=lambda x: x[0], reverse=True):
