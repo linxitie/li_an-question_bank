@@ -38,7 +38,13 @@ class VaultNotConfigured(RuntimeError):
 
 
 def default_vault() -> Path:
-    configured = os.environ.get("CONTENT_GUARD_VAULT", "").strip()
+    # 优先读 settings（.env 里的 CONTENT_GUARD_VAULT 才会生效）；
+    # 兼容旧的纯环境变量写法。
+    from ...core.config import settings
+
+    configured = str(getattr(settings, "CONTENT_GUARD_VAULT", "") or "").strip()
+    if not configured:
+        configured = os.environ.get("CONTENT_GUARD_VAULT", "").strip()
     if configured:
         return Path(configured).expanduser()
     root = Path(__file__).resolve().parents[4]
@@ -499,6 +505,113 @@ def _move_to_archive(vault: Path, path: Path) -> None:
     target_dir = _safe_path(vault, "07-归档", datetime.now().strftime("%Y-%m"))
     target_dir.mkdir(parents=True, exist_ok=True)
     path.replace(target_dir / path.name)
+
+
+REVIEW_QUEUE_README = "\n".join(
+    [
+        "# 管理台待审队列",
+        "",
+        "本目录由管理台自动导出待审提案/判定；事实源是 SQLite 的 cg_* 表。",
+        "",
+        "## 使用方式",
+        "1. 打开对应的提案/判定文件；",
+        "2. 只勾选一项：通过 / 拒绝（提案），确认违规 / 误判（判定）；",
+        "3. 保存后，后端每 3 分钟自动导入一次（也可在管理台点「导入审阅」手动触发）；",
+        "4. 已处理文件会自动移动到 07-归档/YYYY-MM。",
+        "",
+        "注意：不要同时勾选两项；备注会写入 review_note。",
+        "",
+    ]
+)
+
+
+def export_review_queue(
+    db: Session, vault: Optional[Path] = None, dry_run: bool = False
+) -> dict:
+    """只导出待审提案/判定到 Obsidian，不写词条/政策等完整投影。
+
+    为什么单独做：管理台待审目录要放进用户自己的 Obsidian vault，
+    每 3 分钟自动刷新；完整投影会把 01-词条、02-政策 等也写进去，噪音太大。
+    """
+    vault = Path(vault).expanduser() if vault else default_vault()
+    if not vault.exists():
+        try:
+            vault.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            return {"ok": False, "error": "vault_create_failed", "detail": str(exc), "vault": str(vault)}
+    if not vault.is_dir():
+        return {"ok": False, "error": "vault_not_dir", "vault": str(vault)}
+
+    counters = {"written": 0, "skipped": 0}
+    for folder in ("00-待审队列/提案", "00-待审队列/判定", "07-归档"):
+        _safe_path(vault, *folder.split("/")).mkdir(parents=True, exist_ok=True)
+
+    _write_once(
+        vault,
+        "00-待审队列/README.md",
+        REVIEW_QUEUE_README,
+        dry_run,
+        counters,
+    )
+
+    pending_proposals = (
+        db.query(CgProposal)
+        .filter(CgProposal.status == "pending")
+        .order_by(CgProposal.proposal_id)
+        .all()
+    )
+    for proposal in pending_proposals:
+        _write_once(
+            vault,
+            f"00-待审队列/提案/proposal-{proposal.proposal_id}.md",
+            _proposal_note(proposal),
+            dry_run,
+            counters,
+        )
+
+    pending_tasks = (
+        db.query(CgTask).filter(CgTask.state == "pending").order_by(CgTask.task_id).all()
+    )
+    for task in pending_tasks:
+        judgment = (
+            db.query(CgJudgment).filter(CgJudgment.judgment_id == task.judgment_id).first()
+        )
+        if not judgment:
+            continue
+        _write_once(
+            vault,
+            f"00-待审队列/判定/task-{task.task_id}.md",
+            _task_note(db, task, judgment),
+            dry_run,
+            counters,
+        )
+
+    return {
+        "ok": True,
+        "vault": str(vault.resolve()),
+        "written": counters["written"],
+        "skipped": counters["skipped"],
+        "pending_proposals": len(pending_proposals),
+        "pending_tasks": len(pending_tasks),
+    }
+
+
+def auto_sync(db: Session, vault: Optional[Path] = None) -> dict:
+    """定时任务入口：导出待审队列；开启自动导入时，导入 Obsidian 里已勾选的文件。"""
+    from ...core.config import settings
+
+    target = Path(vault).expanduser() if vault else default_vault()
+    exported = export_review_queue(db, target)
+    imported: Optional[dict] = None
+    if exported.get("ok") and getattr(settings, "CONTENT_GUARD_AUTO_IMPORT", False):
+        imported = import_reviews(db, target, reviewer_id=None)
+        db.commit()
+    return {
+        "ok": bool(exported.get("ok")) and (imported is None or bool(imported.get("ok"))),
+        "vault": str(target.resolve()),
+        "export": exported,
+        "import": imported,
+    }
 
 
 def import_reviews(

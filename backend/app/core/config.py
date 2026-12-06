@@ -303,6 +303,12 @@ class Settings(BaseSettings):
     # ==================== 评论区舆情审核（M0 影子期，默认全关） ====================
     # 政策库来源：Obsidian vault 根目录；编译器内部再拼「AI舆情审核知识库/政策库」
     MODERATION_VAULT_DIR: str = Field(r"D:\Obsidian仓库", env="MODERATION_VAULT_DIR")
+    # 管理台待审队列的 Obsidian 目录（为空则用仓库内 docs/knowledge-vault/敏感词治理）
+    CONTENT_GUARD_VAULT: str = Field("", env="CONTENT_GUARD_VAULT")
+    # 是否自动把 Obsidian 里勾选过的待审文件导入数据库
+    CONTENT_GUARD_AUTO_IMPORT: bool = Field(False, env="CONTENT_GUARD_AUTO_IMPORT")
+    # 自动导入间隔（分钟）
+    CONTENT_GUARD_AUTO_IMPORT_MINUTES: int = Field(3, env="CONTENT_GUARD_AUTO_IMPORT_MINUTES")
     # 是否允许「发布规则集」写盘；关闭时知识运营接口只读（仍可试编译与试判）
     MODERATION_VAULT_WRITE: bool = Field(False, env="MODERATION_VAULT_WRITE")
     # 评论入库时是否跑影子判定（只落日志、不影响展示）；M0 默认关闭

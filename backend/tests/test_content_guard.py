@@ -5,6 +5,7 @@ from datetime import datetime
 import pytest
 
 from app.api.v1.community import forum
+from app.core.config import settings
 from app.models.content_guard import (
     CgAuditEvent,
     CgCase,
@@ -272,6 +273,53 @@ def test_obsidian_proposal_import(seeded, db_session, tmp_path):
     db_session.expire_all()
     assert db_session.query(CgTerm).filter(CgTerm.term_id == term.term_id).first().level == "reviewed"
     assert audit.verify_chain(db_session)["ok"] is True
+
+
+def test_export_review_queue_only_and_auto_import(
+    seeded, db_session, tmp_path, monkeypatch
+):
+    vault = tmp_path / "review"
+    proposal = proposals.create_proposal(
+        db_session,
+        kind="add_term",
+        title="新增自动审阅测试词",
+        payload={"term": "自动审阅测试词", "level": "masked", "category": "abuse"},
+        proposer="human",
+        dedupe_key="obsidian:auto:add:1",
+    )
+    db_session.commit()
+
+    first = obsidian.export_review_queue(db_session, vault)
+    assert first["ok"] is True
+    assert first["pending_proposals"] == 1
+    file = (
+        vault
+        / "00-待审队列"
+        / "提案"
+        / f"proposal-{proposal.proposal_id}.md"
+    )
+    assert file.is_file()
+    assert not (vault / "01-词条").exists()
+
+    file.write_text(
+        file.read_text(encoding="utf-8").replace("- [ ] 通过", "- [x] 通过"),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "CONTENT_GUARD_AUTO_IMPORT", True)
+    result = obsidian.auto_sync(db_session, vault)
+    assert result["ok"] is True
+    assert result["import"]["processed"] == 1
+    db_session.expire_all()
+    term = db_session.query(CgTerm).filter(CgTerm.term == "自动审阅测试词").first()
+    assert term is not None
+    assert term.level == "masked"
+    assert term.status == "active"
+    assert not file.exists()
+
+
+def test_default_vault_uses_settings(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "CONTENT_GUARD_VAULT", str(tmp_path / "review"))
+    assert obsidian.default_vault() == tmp_path / "review"
 
 
 def test_reconcile_flags_term_without_policy(seeded, db_session):

@@ -569,6 +569,44 @@ def init_scheduler():
         replace_existing=True,
     )
 
+    # 2026-12-06：管理台待审队列 ↔ 用户 Obsidian（P0）
+    # 导出待审提案/判定到 CONTENT_GUARD_VAULT；若开启自动导入，
+    # 把 Obsidian 里勾选「通过/拒绝」的文件回写数据库，省掉手动点导入。
+    def _auto_sync_obsidian_reviews():
+        from ..core.config import settings
+        if not getattr(settings, "CONTENT_GUARD_AUTO_IMPORT", False):
+            return
+        if not str(getattr(settings, "CONTENT_GUARD_VAULT", "") or "").strip():
+            logger.warning("CONTENT_GUARD_AUTO_IMPORT 已开启，但 CONTENT_GUARD_VAULT 未配置")
+            return
+        from ..core.database import SessionLocal
+        from .content_guard import obsidian
+
+        db = SessionLocal()
+        try:
+            report = obsidian.auto_sync(db)
+            exported = report.get("export") or {}
+            imported = report.get("import") or {}
+            if exported.get("written") or imported.get("processed"):
+                logger.info("Obsidian 待审自动同步: %s", report)
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            logger.warning("Obsidian 待审自动同步失败: %s", exc)
+        finally:
+            db.close()
+
+    from ..core.config import settings as _cg_settings
+
+    _cg_minutes = int(getattr(_cg_settings, "CONTENT_GUARD_AUTO_IMPORT_MINUTES", 3) or 3)
+    _cg_minutes = max(1, min(59, _cg_minutes))
+    scheduler.add_job(
+        _auto_sync_obsidian_reviews,
+        trigger=CronTrigger(minute=f"*/{_cg_minutes}", timezone=CST),
+        id="obsidian_review_auto_sync",
+        name="Obsidian 待审自动同步（导出+导入）",
+        replace_existing=True,
+    )
+
     # P3 安全事件：规则影子运行（每 10 分钟）
     # 只读事件表 → 写 sec_alert，不做任何拦截。规则进入 shadow 阶段后，
     # fp_rate 就来自这里的命中数；没有这段，"规则生效"永远只是文档上的话。
