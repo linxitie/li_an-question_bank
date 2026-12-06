@@ -12,7 +12,7 @@ POST /api/content-gaps/scan                       对指定题目批量体检（
 from __future__ import annotations
 
 import logging
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -28,6 +28,12 @@ router = APIRouter(prefix="/api/content-gaps", tags=["内容缺口"])
 
 class ScanRequest(BaseModel):
     question_ids: List[int] = Field(default_factory=list, description="要体检的题目 ID")
+
+
+class ReviewActionRequest(BaseModel):
+    ids: List[int] = Field(default_factory=list, max_length=500, description="题目 ID，最多 500")
+    action: Literal["confirm", "misjudge", "recheck"] = Field(description="confirm=已处理，misjudge=误判，recheck=重新体检")
+    note: str = Field(default="", max_length=500, description="可选备注")
 
 
 def _require_reviewer(user: SysUser) -> None:
@@ -85,6 +91,43 @@ async def get_question_gaps(
     res = content_gaps.check_question(q, group=group)
     res["kind_labels"] = content_gaps.KINDS
     return res
+
+
+@router.post("/review/batch", summary="批量确认/标记误判待复核题")
+async def review_batch(
+    req: ReviewActionRequest,
+    db: Session = Depends(get_db),
+    current_user: SysUser = Depends(get_current_user),
+):
+    """blocker 原因（缺答案/缺选项/材料未关联）不允许批量确认。
+
+    服务端是最后一道闸：即使前端误放行，也在这里逐题拒绝并回传 blockers。
+    """
+    _require_reviewer(current_user)
+    if not req.ids:
+        return {"updated": [], "skipped": [], "blockers": []}
+    try:
+        return content_gaps.apply_review_action(
+            db, req.ids, req.action,
+            user_id=getattr(current_user, "user_id", None), note=req.note)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/review/{question_id}", summary="单题确认/标记误判")
+async def review_one(
+    question_id: int,
+    req: ReviewActionRequest,
+    db: Session = Depends(get_db),
+    current_user: SysUser = Depends(get_current_user),
+):
+    _require_reviewer(current_user)
+    try:
+        return content_gaps.apply_review_action(
+            db, [question_id], req.action,
+            user_id=getattr(current_user, "user_id", None), note=req.note)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/scan", summary="批量体检指定题目")

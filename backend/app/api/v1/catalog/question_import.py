@@ -15,6 +15,7 @@ import socket
 import uuid
 from datetime import datetime
 from difflib import SequenceMatcher
+from types import SimpleNamespace
 from typing import Optional, List, Dict, Any
 from urllib.parse import urlparse
 
@@ -37,6 +38,7 @@ from ....services.question_classifier import (
     QuestionClassifier, detect_subcategory_enhanced, UNCLASSIFIED,
 )
 from ....services import text_cache  # 文档提取文本缓存（P0 提速，260s→0.02s）
+from ....services import review_rules  # 复核原因单一事实来源（v1.1 T1）
 from ....services.paper_stats import (
     recount_paper_questions, next_question_order, normalize_question_orders)
 from ....services.question_ingest.excel_reader import (  # J-3：列名容错 + 表头探测 + GBK 嗅探
@@ -2939,6 +2941,21 @@ async def confirm_batch_import(
                 )
                 db.add(question)
                 db.flush()
+                # v1.1 T1：把「为什么待复核」落库。旧库只有 need_review=1 一个布尔，
+                # 教师看不到原因、无法批量判断；这里统一走 review_rules 生成稳定 code。
+                _extra_raw = item.get('review_reasons') or []
+                if isinstance(_extra_raw, str):
+                    try:
+                        _extra_raw = json.loads(_extra_raw)
+                    except Exception:
+                        _extra_raw = [_extra_raw]
+                _extra_review = list(_extra_raw if isinstance(_extra_raw, list) else [_extra_raw])
+                if need_review and not _extra_review:
+                    _extra_review = ['题型存疑']
+                _review_group = (
+                    SimpleNamespace(shared_content=_mt) if _gid else None)
+                review_rules.apply_to_question(
+                    question, group=_review_group, extra_labels=_extra_review)
                 new_questions.append(question)
                 confirmed_items.append({**item, 'question_id': question.question_id, 'score': item.get('score', 5.0)})
 
@@ -3526,6 +3543,8 @@ def _separate_match_xingce(db: Session, payload: Dict[str, Any],
         reasons = _xingce_review_flags(q)
         q['need_review'] = 1 if reasons else 0
         q['review_reasons'] = reasons
+        # 兼容旧前端：review_reasons 仍是中文数组；新增 details 供展示级别/字段/提示。
+        q['review_reason_details'] = review_rules.deserialize(reasons)
 
     if not subject_name:
         subject_name = '行测'

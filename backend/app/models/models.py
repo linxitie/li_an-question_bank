@@ -239,6 +239,14 @@ class QuestionBank(Base):
     # 注意与 question_import 的 `blocked` 是两套语义：`blocked` 阻断确认入库，
     # `need_review` 只标红提示且**仍然入库**（用户决策：不达标也入库，不静默丢弃）。
     need_review = Column(Integer, default=0, comment="待人工复核标记：1=题型存疑/选项待补文字/答案缺失/解析缺失/材料关联异常 0=正常")
+    # 复核原因与状态（v1.1 T1）：只新增可空列，存量库由 schema_heal 启动自愈补列。
+    # review_reasons 存 JSON 数组（code/label/level/field/hint），不再只存中文自由文本。
+    review_reasons = Column(Text, comment="复核原因 JSON 数组（review_rules.REASONS 的 code）")
+    review_level = Column(String(8), comment="复核最高级别：blocker/warn/none")
+    review_status = Column(String(16), default="none", comment="复核状态：pending/confirmed/misjudged/recomputed/none")
+    reviewed_at = Column(DateTime, comment="最近一次人工确认/误判时间")
+    reviewed_by = Column(BigInteger, comment="最近一次人工确认/误判操作人")
+    review_note = Column(Text, comment="人工确认/误判备注（可选）")
     # 申论题目要求（乙方案）：采集/作答/格式要求原文，可能是纯文本也可能是「（1）（2）」分点。
     # 独立成列而非塞进 question_content：要求是采分点依据，题库要能单独检索与比对。
     # 缺解析时留空，绝不伪造。

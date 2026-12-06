@@ -7,7 +7,7 @@
         <div>
           <h1>内容修复中心</h1>
           <p class="cr-sub">
-            导入后自动体检：缺图 / 缺横线 / 缺选项 / 缺答案 / 缺解析 / 缺材料。
+            导入后自动体检：待复核 / 缺图 / 缺横线 / 缺选项 / 缺答案 / 缺解析 / 缺材料。
             点「定位题目」直达该题的编辑弹窗补录，修完按「重新体检」刷新。
           </p>
         </div>
@@ -27,7 +27,7 @@
         </div>
       </header>
 
-      <!-- 六类缺口统计卡：点击即筛选 -->
+      <!-- 七类缺口统计卡：点击即筛选 -->
       <section class="cr-cards" aria-label="缺口类型统计">
         <button
           type="button"
@@ -80,9 +80,38 @@
           · 本次体检 {{ scanned }} 题
         </p>
 
+        <div v-if="kind === 'need_review'" class="cr-batch" aria-live="polite">
+          <span>已选 <strong>{{ selected.length }}</strong> 题</span>
+          <button type="button" class="cr-ghost" :disabled="reviewing" @click="selectSafe">
+            全选本页可确认项
+          </button>
+          <button type="button" class="cr-primary" :disabled="!selected.length || reviewing" @click="submitReview('confirm')">
+            {{ reviewing ? '提交中…' : '确认已处理' }}
+          </button>
+          <button type="button" class="cr-ghost" :disabled="!selected.length || reviewing" @click="submitReview('misjudge')">
+            标记误判
+          </button>
+          <button type="button" class="cr-ghost" :disabled="!selected.length || reviewing" @click="submitReview('recheck')">
+            重新体检
+          </button>
+          <span v-if="reviewMessage" class="cr-batch-msg">{{ reviewMessage }}</span>
+        </div>
+
         <section class="cr-list">
           <article v-for="it in items" :key="it.question_id" class="cr-item">
             <div class="cr-item-top">
+              <label
+                v-if="kind === 'need_review' && canSelect(it)"
+                class="cr-check"
+                :title="'选择 #' + it.question_id"
+              >
+                <input
+                  type="checkbox"
+                  :checked="selected.includes(it.question_id)"
+                  @change="toggleSelect(it.question_id)"
+                />
+                <span>选中</span>
+              </label>
               <span class="cr-id">#{{ it.question_id }}</span>
               <span class="cr-subject">{{ subjectName(it.subject_id) }}</span>
               <span v-if="it.year" class="cr-year">{{ it.year }} 年</span>
@@ -133,6 +162,20 @@
               <li v-for="(line, i) in detailLines(it)" :key="i">{{ line }}</li>
             </ul>
 
+            <div v-if="reviewReasons(it).length" class="cr-review">
+              <div class="cr-review-head">
+                <span :class="['cr-level', reviewLevel(it)]">{{ levelLabel(reviewLevel(it)) }}</span>
+                <span class="cr-review-status">复核状态：{{ statusLabel(it.review_status) }}</span>
+              </div>
+              <ul>
+                <li v-for="r in reviewReasons(it)" :key="r.code">
+                  <strong>{{ r.label }}</strong>
+                  <span v-if="r.note"> · {{ r.note }}</span>
+                  <em v-if="r.hint"> — {{ r.hint }}</em>
+                </li>
+              </ul>
+            </div>
+
             <div class="cr-actions">
               <button type="button" class="cr-primary" @click="goFix(it.question_id)">
                 定位题目补录
@@ -168,6 +211,7 @@ const router = useRouter();
 const route = useRoute();
 
 const kindOrder = [
+  'need_review',
   'missing_image',
   'missing_blank',
   'missing_option',
@@ -177,6 +221,7 @@ const kindOrder = [
 ];
 
 const kindLabels = ref<Record<string, string>>({
+  need_review: '待复核',
   missing_image: '配图缺失',
   missing_blank: '横线缺失',
   missing_option: '选项缺失',
@@ -196,12 +241,80 @@ const total = ref(0);
 const scanned = ref(0);
 const byKind = ref<Record<string, number>>({});
 const gapQuestions = ref(0);
+const selected = ref<number[]>([]);
+const reviewing = ref(false);
+const reviewMessage = ref('');
 
 const totalGap = computed(() => gapQuestions.value || 0);
 const maxPage = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 
 function subjectName(id: number) {
   return ({ 1: '行测', 2: '申论', 3: '公专' } as Record<number, string>)[id] || `科目 ${id}`;
+}
+
+function reviewReasons(it: any): any[] {
+  const list = Array.isArray(it && it.review_reasons) ? it.review_reasons : [];
+  return list.filter((r: any) => r && r.code && r.label);
+}
+
+function reviewLevel(it: any): string {
+  if (it && it.review_level) return String(it.review_level);
+  if (reviewReasons(it).some((r: any) => r.level === 'blocker')) return 'blocker';
+  return reviewReasons(it).length ? 'warn' : 'none';
+}
+
+function levelLabel(level: string): string {
+  return ({ blocker: '必须先修', warn: '可确认', none: '无' } as Record<string, string>)[level] || '待判定';
+}
+
+function statusLabel(status: string): string {
+  return ({
+    pending: '待处理', confirmed: '已确认', misjudged: '已标误判',
+    recomputed: '系统重算', none: '未复核',
+  } as Record<string, string>)[status] || '未复核';
+}
+
+function canSelect(it: any): boolean {
+  const reasons = reviewReasons(it);
+  return reasons.length > 0 && !reasons.some((r: any) => r.level === 'blocker');
+}
+
+function toggleSelect(questionId: number) {
+  const idx = selected.value.indexOf(questionId);
+  if (idx >= 0) selected.value.splice(idx, 1);
+  else selected.value.push(questionId);
+}
+
+function selectSafe() {
+  const wanted = new Set(selected.value);
+  for (const it of items.value) {
+    if (canSelect(it)) wanted.add(it.question_id);
+  }
+  selected.value = Array.from(wanted);
+}
+
+async function submitReview(action: 'confirm' | 'misjudge' | 'recheck') {
+  if (!selected.value.length || reviewing.value) return;
+  reviewing.value = true;
+  reviewMessage.value = '';
+  try {
+    const data = await apiFetch('/api/content-gaps/review/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: selected.value, action }),
+    });
+    const done = (data.updated || []).length;
+    const blocked = (data.blockers || []).length;
+    reviewMessage.value = blocked
+      ? `已处理 ${done} 题，${blocked} 题因硬缺陷需先修`
+      : `已处理 ${done} 题`;
+    selected.value = [];
+    await reload();
+  } catch (e: any) {
+    reviewMessage.value = e && e.message ? e.message : '提交失败';
+  } finally {
+    reviewing.value = false;
+  }
 }
 
 function detailLines(it: any): string[] {
@@ -305,6 +418,8 @@ async function reload() {
 function pickKind(k: string) {
   kind.value = k === kind.value ? '' : k;
   page.value = 1;
+  selected.value = [];
+  reviewMessage.value = '';
   loading.value = true;
   error.value = '';
   loadList()
@@ -320,6 +435,8 @@ function pickKind(k: string) {
 function goPage(p: number) {
   if (p < 1 || p > maxPage.value) return;
   page.value = p;
+  selected.value = [];
+  reviewMessage.value = '';
   loading.value = true;
   error.value = '';
   loadList()
@@ -414,7 +531,7 @@ onMounted(reload);
 
 .cr-cards {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -484,6 +601,102 @@ onMounted(reload);
   margin: 0 0 10px;
   font-size: 13px;
   color: #5b6b85;
+}
+
+.cr-batch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #dbe4f2;
+  border-radius: 10px;
+  background: #f8fbff;
+  font-size: 13px;
+  color: #25324a;
+}
+
+.cr-batch strong {
+  color: #14264a;
+}
+
+.cr-batch-msg {
+  color: #1d4ed8;
+}
+
+.cr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #f1f4f9;
+  color: #5b6b85;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cr-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: #14264a;
+  cursor: pointer;
+}
+
+.cr-check:focus-within {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.cr-review {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid #e6ecf6;
+  border-radius: 10px;
+  background: #fbfcff;
+}
+
+.cr-review-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.cr-level {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef2fb;
+  color: #1d4ed8;
+}
+
+.cr-level.blocker {
+  background: #fdecec;
+  color: #b91c1c;
+}
+
+.cr-level.warn {
+  background: #fff5e6;
+  color: #b45309;
+}
+
+.cr-review-status {
+  color: #6b7a92;
+}
+
+.cr-review ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #4b5b73;
+}
+
+.cr-review em {
+  color: #7a8699;
+  font-style: normal;
 }
 
 .cr-list {

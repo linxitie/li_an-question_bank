@@ -20,9 +20,10 @@ from __future__ import annotations
 import html
 import json
 import re
+from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-from . import image_markers
+from . import image_markers, review_rules
 
 # 缺口类型 → 中文名（前端/报告共用，避免两处各写一份）
 KINDS: Dict[str, str] = {
@@ -32,6 +33,9 @@ KINDS: Dict[str, str] = {
     "missing_answer": "答案缺失",
     "missing_analysis": "解析缺失",
     "missing_material": "材料缺失",
+    # need_review 是横切标记：一题可以同时「缺解析」且「待复核」。
+    # 单独成类，教师才能在内容修复页按「原因」而不是按「字段」筛选。
+    "need_review": "待复核",
 }
 
 # 题干提到横线/划线 → 应该有占位符
@@ -249,9 +253,9 @@ def check_question(q, group=None, image_cache: Optional[Dict[str, bool]] = None,
         details["missing_option"] = "有效选项少于 2 个"
 
     # 4) 答案
-    if not answer:
+    if not answer or answer in review_rules.ANSWER_PLACEHOLDERS:
         kinds.append("missing_answer")
-        details["missing_answer"] = "answer 为空"
+        details["missing_answer"] = "answer 为空或为占位文本"
 
     # 5) 解析
     if len(analysis) < 10:
@@ -259,6 +263,15 @@ def check_question(q, group=None, image_cache: Optional[Dict[str, bool]] = None,
         details["missing_analysis"] = "answer_analysis 为空或过短"
 
     # 6) 材料：复合题缺材料，或题干引用了材料却没挂题组
+    # 7) 待复核：把 need_review 从布尔升级为可解释原因
+    review_reasons = review_rules.deserialize(getattr(q, "review_reasons", None))
+    if int(getattr(q, "need_review", 0) or 0) == 1:
+        if not review_reasons:
+            review_reasons = review_rules.evaluate(q, group=group)["reasons"]
+        kinds.append("need_review")
+        labels = "、".join(r.get("label", "") for r in review_reasons[:3]) or "未记录原因"
+        details["need_review"] = f"待复核：{labels}"
+
     if group_id:
         material = str(getattr(group, "shared_content", "") or "") if group is not None else ""
         if len(material.strip()) < 10:
@@ -276,6 +289,9 @@ def check_question(q, group=None, image_cache: Optional[Dict[str, bool]] = None,
         "details": details,
         "missing_images": missing_images,
         "image_refs": image_refs,
+        "review_reasons": review_reasons,
+        "review_level": str(getattr(q, "review_level", "") or ""),
+        "review_status": str(getattr(q, "review_status", "") or "none"),
     }
 
 
@@ -386,6 +402,9 @@ def scan_query(db, subject_id: Optional[int] = None, kind: Optional[str] = None,
             "kinds": detail["kinds"],
             "details": detail["details"],
             "image_refs": detail.get("image_refs", []),
+            "review_reasons": detail.get("review_reasons", []),
+            "review_level": detail.get("review_level", ""),
+            "review_status": detail.get("review_status", "none"),
             "quality_score": getattr(q, "quality_score", None),
         })
 
@@ -400,3 +419,74 @@ def scan_query(db, subject_id: Optional[int] = None, kind: Optional[str] = None,
         "page_size": page_size,
         "items": questions,
     }
+
+
+def apply_review_action(db, ids: List[int], action: str,
+                        user_id: Optional[int] = None,
+                        note: str = "") -> Dict[str, Any]:
+    """教师对「待复核」题做人工结论（confirm=已处理，misjudge=误判）。
+
+    安全边界：blocker 原因（缺答案、缺选项、材料未关联）不允许批量确认，
+    必须逐题修完后重新体检；否则一次误点就会把真实缺陷洗成"已处理"。
+    """
+    from ..models.models import QuestionBank, SysOperationLog
+
+    if action not in ("confirm", "misjudge", "recheck"):
+        raise ValueError("action 仅支持 confirm / misjudge / recheck")
+    wanted = [int(i) for i in (ids or []) if i]
+    if not wanted:
+        return {"updated": [], "skipped": [], "blockers": []}
+    rows = (
+        db.query(QuestionBank)
+        .filter(QuestionBank.question_id.in_(wanted))
+        .all()
+    )
+    by_id = {int(q.question_id): q for q in rows}
+    updated: List[int] = []
+    skipped: List[Dict[str, Any]] = []
+    blockers: List[Dict[str, Any]] = []
+    now = datetime.utcnow()
+    for qid in wanted:
+        q = by_id.get(qid)
+        if q is None:
+            skipped.append({"question_id": qid, "reason": "not_found"})
+            continue
+        if action == "recheck":
+            # 重算不是人工结论：按当前字段重新体检，blocker 仍回到 pending。
+            review_rules.apply_to_question(q)
+            q.reviewed_at = now
+            q.reviewed_by = user_id
+            if note:
+                q.review_note = note
+            updated.append(qid)
+            continue
+        reasons = review_rules.deserialize(getattr(q, "review_reasons", None))
+        if not reasons and int(getattr(q, "need_review", 0) or 0) == 1:
+            reasons = review_rules.evaluate(q)["reasons"]
+        hard = [r for r in reasons if r.get("level") == "blocker"]
+        if action == "confirm" and hard:
+            blockers.append({
+                "question_id": qid,
+                "reasons": [r.get("code") for r in hard],
+                "labels": [r.get("label") for r in hard],
+            })
+            skipped.append({"question_id": qid, "reason": "blocker"})
+            continue
+        q.need_review = 0
+        q.review_status = "confirmed" if action == "confirm" else "misjudged"
+        q.reviewed_at = now
+        q.reviewed_by = user_id
+        q.review_note = note or None
+        updated.append(qid)
+    if updated:
+        db.add(SysOperationLog(
+            user_id=user_id,
+            operation_type=f"question.review.{action}",
+            module_name="题目复核",
+            operation_desc=f"{action} {len(updated)} 题",
+            request_params=json.dumps({"ids": updated, "action": action}, ensure_ascii=False),
+            response_result="success",
+            operation_time=now,
+        ))
+    db.commit()
+    return {"updated": updated, "skipped": skipped, "blockers": blockers}

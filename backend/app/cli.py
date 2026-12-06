@@ -239,6 +239,66 @@ def cmd_sec_actions(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_review_backfill(args: argparse.Namespace) -> int:
+    """按 review_rules 重算复核原因。默认只读，--apply 才写库。
+
+    为什么需要：存量 115 行只有 need_review=1，没有原因；教师无法判断
+    该修什么。此命令把历史布尔升级为可解释原因，并输出分布供先看后写。
+    """
+    from collections import Counter
+
+    from .core.database import SessionLocal
+    from .models.models import QuestionBank, QuestionGroup
+    from .services import review_rules
+
+    db = SessionLocal()
+    try:
+        query = db.query(QuestionBank)
+        if not args.all:
+            # 默认只回填「已被标待复核」的存量行（115 行），避免给全库 4000+
+            # 题一次性写入 warn（多数是历史无解析），把教师淹没。
+            query = query.filter(QuestionBank.need_review == 1)
+        if args.limit:
+            query = query.limit(args.limit)
+        rows = query.all()
+        group_ids = {q.group_id for q in rows if q.group_id}
+        groups = {}
+        if group_ids:
+            groups = {
+                g.id: g for g in db.query(QuestionGroup).filter(
+                    QuestionGroup.id.in_(group_ids)).all()
+            }
+        codes: Counter = Counter()
+        levels: Counter = Counter()
+        would_flag = would_clear = 0
+        flagged_before = sum(1 for q in rows if int(q.need_review or 0) == 1)
+        for q in rows:
+            result = review_rules.evaluate(q, group=groups.get(q.group_id))
+            for r in result["reasons"]:
+                codes[r["code"]] += 1
+            levels[result["level"]] += 1
+            if result["need_review"]:
+                would_flag += 1
+            elif int(q.need_review or 0) == 1:
+                would_clear += 1
+            if args.apply:
+                review_rules.apply_to_question(q, group=groups.get(q.group_id))
+        if args.apply:
+            db.commit()
+        print(json.dumps({
+            "scanned": len(rows),
+            "flagged_before": flagged_before,
+            "would_flag": would_flag,
+            "would_clear": would_clear,
+            "levels": dict(levels),
+            "reasons": dict(codes.most_common()),
+            "applied": bool(args.apply),
+        }, ensure_ascii=False, indent=2))
+        return 0
+    finally:
+        db.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="app.cli", description="砺安题库运维命令")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -246,6 +306,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("fts-check", help="检查新闻 FTS 行数是否漂移").set_defaults(func=cmd_fts_check)
     sub.add_parser("fts-rebuild", help="全量重建新闻 FTS").set_defaults(func=cmd_fts_rebuild)
     sub.add_parser("schema-status", help="查看 schema_version 台账").set_defaults(func=cmd_schema_status)
+    review_backfill = sub.add_parser("review-backfill", help="重算待复核原因（默认只读）")
+    review_backfill.add_argument("--apply", action="store_true", help="写库（默认只读）")
+    review_backfill.add_argument("--all", action="store_true",
+                                 help="全库重算（含 review_status 为空的行，会产生较多 warn）")
+    review_backfill.add_argument("--limit", type=int, default=0, help="最多处理多少题（0=全部）")
+    review_backfill.set_defaults(func=cmd_review_backfill)
     migrate = sub.add_parser("migrate", help="强制重跑存量库列迁移")
     migrate.add_argument(
         "--keep-going",

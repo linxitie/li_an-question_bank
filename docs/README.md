@@ -1426,3 +1426,10 @@ erify_admin_answer_flow 顺手删 1 条）待单独立项。报告：docs/superp
 |---|---|---|---|
 | `design/P6阻断加固与高并发精准性_实施报告_v1.md` | v1 | ✅ 已合并 main | P5 上线后审计出的 7 个缺陷全部修复；新增 `client_ip.py` 可信代理链与 `begin_login` 原子登录闸门；`load_active` 不再清空限流计数；off 模式零解析直接放行；DET-003/012 路径与时间窗改正；附 `scripts/loadtest_sec_enforce.py` 四场景验收脚本；实测 30 单测通过、30 并发登录恰好 10 放行/20 限流、3000 请求 0 个 5xx 与 0 个安全误封、门禁 4/4、ready 1278 ms |
 | 知识库 D8 | — | ✅ 已销账（P4） | 13/13 规则均有可执行实现（8 条由本地扫描器承担） |
+
+### 2026-12-06 题目导入五项问题修复（T1–T3）
+
+| 文档 | 版本 | 状态 | 说明 |
+|---|---|---|---|
+| `superpowers/specs/题目导入五项问题修复设计方案_v1.1.md` | v1.1 | ✅ 已批准执行 | 六项决策 D1–D6；批量只 warn、blocker 逐题并留审计；复核并入现有页签不新建 UI；EMF 三级回退；staging 受控；分批迁移；无图片管理 |
+| `design/题目导入五项问题修复_T1-T3实施报告_v1.md` | v1 | 🟡 已实施，待批准提交与生产回填（`feat/import-fixes`，基线 `758da166`） | 18 个原因码 + 状态机；QuestionBank 6 个可空列（schema_heal 自动补列）；导入确认重算；内容修复页「待复核」筛选与批量确认（blocker 服务端硬拒）；`review-backfill` 默认 dry-run。实测 18 passed、build 成功、gate 4/4；确认/误判/重新体检三动作并写 sys_operation_log；副本 115→104、11 清零、blocker 102/warn 2；T3 验收 Q5094–5100 清零、Q3316–3318 保持 pending 且为 ANSWER_PLACEHOLDER；**未写生产库** |

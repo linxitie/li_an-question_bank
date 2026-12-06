@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, and_, or_, desc, case, text as sql_text
 
 from ....core.database import get_db, engine
-from ....services import media_service
+from ....services import media_service, review_rules
 from ....services.paper_group_selector import (
     select_questions_with_groups,
     summarize_group_selection,
@@ -25,7 +25,7 @@ from ....models.models import (
     ExamPaper, PaperQuestionRelation, PaperApproval, PaperApprovalWorkflow,
     ExamRecord, ExamAnswerDetail, PracticeRecord, ScoreAnalysis,
     Banji, QuestionImportRecord, KnowledgePoint, QuestionImage,
-    QuestionDetailCategory, QuestionEditLog,
+    QuestionDetailCategory, QuestionEditLog, QuestionGroup,
 )
 from ....schemas.teacher import (
     TeacherDashboardStats, TeacherDashboardResponse,
@@ -487,6 +487,10 @@ async def update_question(
                 shared_content_images=material_data.get("shared_content_images"),
                 current_user=current_user,
             )
+        # 编辑后按最终内容重算复核原因：修好了自动消项，没修好继续挂 pending。
+        # 人工已确认/误判的题，若本次编辑又引入缺陷，会重新回到 pending（review_rules 负责）。
+        _group = db.get(QuestionGroup, q.group_id) if q.group_id else None
+        review_rules.apply_to_question(q, group=_group)
         q.update_time = datetime.now()
         db.commit()
         return {"success": True, "message": "题目已更新", "question": _format_question(q)}
@@ -1134,13 +1138,15 @@ async def update_paper_question_content(
             d = QuestionDetailCategory(question_id=question_id)
             db.add(d)
         d.question_type_detail = new_type_name
-        # 教师人工确认题型 = 已复核
-        q.need_review = 0
+        # 人工确认题型只消掉「题型存疑」，其他缺失（答案/解析/材料）仍需复核，
+        # 因此不再直接清零，统一交给 review_rules 重算。
 
     # ---- 分值（试卷维度） ----
     if 'score' in payload and payload['score'] is not None:
         rel.question_score = float(payload['score'])
 
+    _group = db.get(QuestionGroup, q.group_id) if q.group_id else None
+    review_rules.apply_to_question(q, group=_group)
     q.update_time = datetime.now()
     db.flush()
 
