@@ -5,6 +5,7 @@
 - [江苏省人力资源和社会保障厅 服务公告 江苏省2026年高校毕业生“三支一扶”计划招募公告](http://jshrss.jiangsu.gov.cn/art/2026/6/8/art_78504_11782596.html) 
 ## 事业单位
 
+- [四川省民族宗教事务委员会所属事业单位2026年公开考核招聘工作人员拟聘人员公示](https://www.scpta.com.cn/front/News/info/c9454c3fc8a843c0b267c78c14f5597b?t=67) （截止 2026-12-08 23:59）
 - [天津市事业单位2027年度第一批集中公开招聘工作人员公告_通知公告_天津市人力资源和社会保障局](http://hrss.tj.gov.cn/jsdw/rsksw/tzgg4/202611/t20261125_7663736.html) （截止 2026-12-16 23:59）
 - [巴中市2026年下半年事业单位公开招聘补充公告](https://www.scpta.com.cn/front/News/info/62937867788c4a72b89d3327d0fc9583?t=67) 
 - [浙江省机关单位2027年度公开遴选和公开选调公务员公告](http://www.zjks.com/col/col1229635561/art/2026/art_95259e3b663d49948c18622302a5b4aa.html) 
@@ -44,9 +45,12 @@
 ## 医疗卫生
 
 - [国家药品监督管理局药品和医疗器械审评检查西南分中心2026年度第二批聘用制人员公开招聘公告](https://www.scpta.com.cn/front/News/info/e0d7aa47eab94b46835f33f8a5278393?t=72) （截止 2026-10-23 17:00）
+- [2027年度卫生专业技术资格考试报考须知](http://hrss.shandong.gov.cn/rsks/articles/ch03527/202611/a8546b9e-9a02-423f-84f3-1fcd5409a48b.shtml) 
 - [2026年度浙江省医疗器械行业初、中级专业技术资格考试拟合格人员名单的公示](http://www.zjks.com/col/col1229635571/art/2026/art_0cbf4cb46f6b4f87b5879cb50947537a.html) （截止 2026-11-27 23:59）
 ## 国考省考
 
+- [四川省人事考试中心关于四川省2027年度公开考试录用公务员笔试考生身份核验的温馨提示](https://www.scpta.com.cn/front/News/info/49097c0107974b87b4cd10bd681cd0a6?t=33) 
+- [四川省人事考试中心关于四川省2027年度公开考试录用公务员笔试考生身份核验的温馨提示](https://www.scpta.com.cn/front/News/info/4a9dff66bdc9404f9fb53a2b4d0a9980?t=56) 
 - [江苏省人力资源和社会保障厅 公务员考试专栏 2027年度考试录用公务员笔试特别提醒](http://jshrss.jiangsu.gov.cn/art/2026/11/23/art_57266_11863579.html) 
 - [中央机关及其直属机构2027年度考试录用公务员笔试天津考区准考证打印须知_通知公告_天津市人力资源和社会保障局](http://hrss.tj.gov.cn/jsdw/rsksw/tzgg4/202611/t20261121_7660528.html) 
 - [2027年度四川省检察院系统公开考试录用公务员职位调整公告](https://www.scpta.com.cn/front/News/info/1b368cdcaea64793b7c285218bf47d4d?t=56) 
@@ -63,6 +67,7 @@
 - [公务员录用违规违纪行为处理办法](http://hrss.shandong.gov.cn/rsks/articles/ch05782/202110/df5d1388-c988-4dfe-9241-0120820d52b3.shtml) 
 - [浙江省公务员录用实施办法](http://www.zjks.com/art/2020/7/31/art_1229635573_14307.html) 
 - [四川省2027年度公开考试录用公务员明日起开始报名](https://www.scpta.com.cn/front/News/info/564b71daaead4367accea5f0e89e00b6?t=33) 
+- [四川省2027年度公开考试录用公务员今起打印准考证！12月5日—6日笔试](https://www.scpta.com.cn/front/News/info/605fe11eecd8485d889149ad166dfdf0?t=33) 
 ## 基层岗位
 
 - [四川省2027年度选调优秀大学毕业生到基层工作职位调整公告](https://www.scpta.com.cn/front/News/info/be03e0aa80a94803b1fd7fc0f94b26d7?t=56) 
