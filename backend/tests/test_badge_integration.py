@@ -90,7 +90,7 @@ def test_publish_badge_creates_badge_and_media(badge_db, monkeypatch):
     ach = _make_achievement(db)
     monkeypatch.setattr(bi.httpx, "post", _fake_post)
 
-    result = bi.publish_badge(db, ach.achievement_id, "snap-123", actor_user_id=7)
+    result = bi.publish_badge(db, ach.achievement_id, snapshot_id="snap-123", actor_user_id=7)
 
     assert result["badge_image_url"].startswith("/api/media/")
     assert result["achievement_id"] == ach.achievement_id
@@ -115,8 +115,8 @@ def test_publish_badge_republish_increments_version(badge_db, monkeypatch):
     ach = _make_achievement(db)
     monkeypatch.setattr(bi.httpx, "post", _fake_post)
 
-    first = bi.publish_badge(db, ach.achievement_id, "snap-1", actor_user_id=7)
-    second = bi.publish_badge(db, ach.achievement_id, "snap-2", actor_user_id=7)
+    first = bi.publish_badge(db, ach.achievement_id, snapshot_id="snap-1", actor_user_id=7)
+    second = bi.publish_badge(db, ach.achievement_id, snapshot_id="snap-2", actor_user_id=7)
 
     links = (
         db.query(AchievementBadge)
@@ -132,8 +132,69 @@ def test_publish_badge_republish_increments_version(badge_db, monkeypatch):
 def test_publish_badge_achievement_not_found(badge_db):
     db, _ = badge_db
     with pytest.raises(bi.BadgeRenderError) as excinfo:
-        bi.publish_badge(db, 999999, "snap-x", actor_user_id=7)
+        bi.publish_badge(db, 999999, snapshot_id="snap-x", actor_user_id=7)
     assert excinfo.value.code == "BADGE_NOT_FOUND"
+
+
+# ---- publish_badge 导入本地图片分支（P1） ----
+
+
+_IMAGE_PNG_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+    "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+
+def test_publish_badge_by_image(badge_db):
+    db, objects_root = badge_db
+    ach = _make_achievement(db)
+    png_bytes = base64.b64decode(_IMAGE_PNG_B64)
+    image_base64 = base64.b64encode(png_bytes).decode()
+
+    result = bi.publish_badge(
+        db, ach.achievement_id,
+        image_base64=image_base64, image_name="b.png", actor_user_id=7,
+    )
+
+    assert result["badge_image_url"].startswith("/api/media/")
+    assert result["achievement_id"] == ach.achievement_id
+
+    link = (
+        db.query(AchievementBadge)
+        .filter_by(achievement_id=ach.achievement_id, tier=1)
+        .one()
+    )
+    assert link.media_asset_id == result["media_asset_id"]
+    assert link.generator_snapshot_id is None
+    assert link.badge_version == 1
+
+    asset = ms.get_asset(db, result["media_asset_id"])
+    assert asset.kind == "badge"
+    assert asset.sha256 == hashlib.sha256(png_bytes).hexdigest()
+    assert (objects_root / asset.sha256[:2] / asset.sha256).read_bytes() == png_bytes
+
+
+def test_publish_badge_both_sources_rejected(badge_db):
+    db, _ = badge_db
+    ach = _make_achievement(db)
+    with pytest.raises(bi.BadgeRenderError) as excinfo:
+        bi.publish_badge(
+            db, ach.achievement_id,
+            snapshot_id="snap-x", image_base64=_IMAGE_PNG_B64,
+            image_name="b.png", actor_user_id=7,
+        )
+    assert excinfo.value.code == "BADGE_SPEC_INVALID"
+
+
+def test_publish_badge_invalid_image(badge_db):
+    db, _ = badge_db
+    ach = _make_achievement(db)
+    with pytest.raises(bi.BadgeRenderError) as excinfo:
+        bi.publish_badge(
+            db, ach.achievement_id,
+            image_base64="not-base64!!", image_name="b.png", actor_user_id=7,
+        )
+    assert excinfo.value.code == "BADGE_SPEC_INVALID"
 
 
 # ---- 发布端点 + 列表 badge_image_url（Task 5+6） ----
@@ -170,7 +231,7 @@ def test_list_returns_badge_image_url(client, auth_headers, badge_db, monkeypatc
     published = _make_achievement(db)
     unpublished = _make_achievement(db)
     monkeypatch.setattr(bi.httpx, "post", _fake_post)
-    bi.publish_badge(db, published.achievement_id, "snap-list",
+    bi.publish_badge(db, published.achievement_id, snapshot_id="snap-list",
                      actor_user_id=published.achievement_id)
 
     r = client.get("/api/achievements", headers=auth_headers)

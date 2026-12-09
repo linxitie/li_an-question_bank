@@ -118,11 +118,14 @@ export interface PublishBadgeResult {
   badge_image_url: string;
 }
 
-export function publishBadge(achievementId: number, snapshotId: string): Promise<PublishBadgeResult> {
+export function publishBadge(
+  achievementId: number,
+  source: { snapshot_id?: string; image_base64?: string; image_name?: string },
+): Promise<PublishBadgeResult> {
   return request<PublishBadgeResult>({
     url: `/api/achievements/${achievementId}/badge`,
     method: 'POST',
-    data: { snapshot_id: snapshotId },
+    data: source,
   });
 }
 

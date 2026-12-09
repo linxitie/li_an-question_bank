@@ -269,12 +269,15 @@ async def publish_achievement_badge(
     from ....services import badge_integration
 
     _require_admin(current_user)
-    snapshot_id = (body.get("snapshot_id") or "").strip()
-    if not snapshot_id:
-        raise HTTPException(400, "snapshot_id 必填")
+    body = body or {}
+    snapshot_id = (body.get("snapshot_id") or "").strip() or None
+    image_base64 = (body.get("image_base64") or "").strip() or None
+    image_name = (body.get("image_name") or "").strip() or None
     try:
         return badge_integration.publish_badge(
-            db, achievement_id, snapshot_id, current_user.user_id
+            db, achievement_id,
+            snapshot_id=snapshot_id, image_base64=image_base64,
+            image_name=image_name, actor_user_id=current_user.user_id,
         )
     except badge_integration.BadgeRenderError as exc:
         raise HTTPException(_BADGE_HTTP.get(exc.code, 500), str(exc))

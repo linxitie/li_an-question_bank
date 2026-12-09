@@ -11,7 +11,7 @@
     <section class="badge-card">
       <h3 class="badge-card__title">发布徽章</h3>
       <p class="badge-card__desc">
-        选一个成就，填上工作台里保存的快照 id，把生成的徽章图绑定到该成就。
+        选一个成就，用快照渲染或直接导入一张本地图片，把徽章图绑定到该成就。
       </p>
 
       <label class="badge-field">
@@ -28,7 +28,21 @@
         <em v-else-if="achievementOptions.length === 0" class="badge-field__hint">暂无成就数据（后端未启动或无权限）</em>
       </label>
 
-      <label class="badge-field">
+      <div class="badge-field">
+        <span class="badge-field__label">图片来源</span>
+        <div class="badge-source">
+          <label class="badge-source__opt">
+            <input type="radio" value="snapshot" v-model="sourceMode" />
+            <span>快照渲染</span>
+          </label>
+          <label class="badge-source__opt">
+            <input type="radio" value="image" v-model="sourceMode" />
+            <span>导入图片</span>
+          </label>
+        </div>
+      </div>
+
+      <label v-if="sourceMode === 'snapshot'" class="badge-field">
         <span class="badge-field__label">快照 id</span>
         <input
           v-model="snapshotIdInput"
@@ -40,6 +54,23 @@
         />
         <em class="badge-field__hint">在工作台保存快照后，快照 id 见快照库列表</em>
       </label>
+
+      <div v-else class="badge-field">
+        <span class="badge-field__label">选择图片</span>
+        <input
+          class="badge-file"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          @change="onPickImage"
+        />
+        <em class="badge-field__hint">支持 PNG / JPG / WebP，单张不超过 5MB</em>
+        <img
+          v-if="imagePreviewUrl"
+          class="badge-preview"
+          :src="imagePreviewUrl"
+          alt="导入图片预览"
+        />
+      </div>
 
       <div class="badge-actions">
         <button
@@ -73,8 +104,9 @@
         <li>在「设计工作台」里设计徽章（新标签页打开 :8080）；</li>
         <li>点「保存快照」，在快照库里拿到快照 id（<code>snp_xxxxxxxx_xxxxxx</code>）；</li>
         <li>回到本页，选择要绑定的成就、填快照 id，点「发布」完成绑定。</li>
+        <li>也可以把「图片来源」切到「导入图片」，直接上传一张本地 PNG / JPG / WebP 绑定到成就。</li>
       </ol>
-      <p class="badge-flow__note">提示：工作台保存快照后，快照 id 见快照库列表。</p>
+      <p class="badge-flow__note">提示：快照渲染走设计工作台，导入图片则绕过渲染、按上传内容原样绑定。</p>
     </section>
   </div>
 </template>
@@ -107,12 +139,31 @@ interface AchievementOption {
 const loading = ref(false);
 const achievementOptions = ref<AchievementOption[]>([]);
 const selectedAchievementId = ref<number | ''>('');
+const sourceMode = ref<'snapshot' | 'image'>('snapshot');
 const snapshotIdInput = ref('');
+const imageBase64 = ref('');
+const imageName = ref('');
+const imagePreviewUrl = ref('');
 const publishing = ref(false);
 const result = ref<PublishBadgeResult | null>(null);
 
 function openWorkbench(): void {
   window.open(WORKBENCH_URL, '_blank');
+}
+
+function onPickImage(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = reader.result as string;
+    imagePreviewUrl.value = dataUrl;
+    const comma = dataUrl.indexOf(',');
+    imageBase64.value = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+    imageName.value = file.name;
+  };
+  reader.readAsDataURL(file);
 }
 
 onMounted(async () => {
@@ -139,15 +190,25 @@ async function doPublish(): Promise<void> {
     ElMessage.warning('请先选择要绑定的成就');
     return;
   }
-  const snapshotId = snapshotIdInput.value.trim();
-  if (!snapshotId) {
-    ElMessage.warning('请输入快照 id（在工作台保存快照后获取）');
-    return;
+  let source: { snapshot_id?: string; image_base64?: string; image_name?: string };
+  if (sourceMode.value === 'snapshot') {
+    const snapshotId = snapshotIdInput.value.trim();
+    if (!snapshotId) {
+      ElMessage.warning('请输入快照 id（在工作台保存快照后获取）');
+      return;
+    }
+    source = { snapshot_id: snapshotId };
+  } else {
+    if (!imageBase64.value) {
+      ElMessage.warning('请先选择要导入的图片');
+      return;
+    }
+    source = { image_base64: imageBase64.value, image_name: imageName.value };
   }
   publishing.value = true;
   result.value = null;
   try {
-    const res = await publishBadge(achievementId, snapshotId);
+    const res = await publishBadge(achievementId, source);
     result.value = res;
     ElMessage.success(`已发布：成就 #${res.achievement_id}（tier ${res.tier}）`);
   } catch (e) {
@@ -211,6 +272,39 @@ async function doPublish(): Promise<void> {
   font-size: 12px;
   font-style: normal;
   color: var(--adm-text-weak);
+}
+
+.badge-source {
+  display: flex;
+  gap: 16px;
+}
+
+.badge-source__opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.badge-source__opt input[type='radio'] {
+  margin: 0;
+}
+
+.badge-file {
+  display: block;
+  font-size: 13px;
+}
+
+.badge-preview {
+  display: block;
+  margin-top: 10px;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--adm-line, #eaeef7);
+  border-radius: 8px;
 }
 
 .badge-actions {
