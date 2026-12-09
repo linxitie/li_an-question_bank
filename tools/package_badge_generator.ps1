@@ -1,4 +1,4 @@
-# package_badge_generator.ps1
+﻿# package_badge_generator.ps1
 # 徽章生成器「干净接入包」打包脚本（白名单 git archive，不改动生成器仓库、不产生提交）
 # 用法：pwsh -File package_badge_generator.ps1 [-Repo <徽章生成器路径>] [-Out <输出zip>]
 
