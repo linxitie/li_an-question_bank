@@ -107,6 +107,8 @@ KNOWN_EXTRA_OPERATIONS = {
     # 成长（徽章命名库 / 管理员建成就）
     ("POST", "/api/achievements/admin"),
     ("GET", "/api/achievements/name-bank/status"),
+    # 徽章生成器接入（Task 5）：管理员发布成就徽章图（R11 只登记、不重算 343 条基线）
+    ("POST", "/api/achievements/{achievement_id}/badge"),
     ("GET", "/health/foundation"),
     # 备考资料：个人库（B1 三角色建卡）
     ("POST", "/api/materials/my"),

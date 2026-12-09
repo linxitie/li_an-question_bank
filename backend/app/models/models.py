@@ -2623,6 +2623,26 @@ class BadgeNameBank(Base):
     )
 
 
+class AchievementBadge(Base):
+    """成就徽章图关联表（achievement_id+tier -> media_assets 徽章 PNG）"""
+    __tablename__ = "achievement_badge"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    achievement_id = Column(Integer, ForeignKey("achievement.achievement_id"), nullable=False, comment="成就ID")
+    tier = Column(Integer, default=1, comment="徽章档位 1..5（本期恒 1）")
+    media_asset_id = Column(String(32), ForeignKey("media_assets.asset_id"), nullable=False, comment="徽章图媒体资产ID")
+    generator_snapshot_id = Column(String(64), comment="生成器侧快照id（溯源）")
+    badge_version = Column(Integer, default=1, comment="重发布递增")
+    source = Column(String(16), default="workbench", comment="workbench|template|ai")
+    status = Column(String(16), default="active", comment="active|disabled")
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    __table_args__ = (
+        UniqueConstraint("achievement_id", "tier", name="uk_achievement_badge"),
+    )
+
+
 class Task(Base):
     """任务目录表（每日/周常/赛季）"""
     __tablename__ = "badge_task"

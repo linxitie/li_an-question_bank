@@ -230,6 +230,14 @@ class Settings(BaseSettings):
     EMBEDDING_TIMEOUT_SECONDS: float = Field(30.0, env="EMBEDDING_TIMEOUT_SECONDS")
     EMBEDDING_BATCH_SIZE: int = Field(32, env="EMBEDDING_BATCH_SIZE")
 
+    # ==================== 徽章生成器接入（badge_integration）====================
+    # 生成器渲染服务地址（Task 1 提供的 POST /api/render/badge）。
+    BADGE_RENDER_URL: str = Field("http://127.0.0.1:8080", env="BADGE_RENDER_URL")
+    # 生成器鉴权 token；留空则不携带 Authorization 头。
+    BADGE_RENDER_TOKEN: str = Field("", env="BADGE_RENDER_TOKEN")
+    # 单次渲染超时（毫秒）。
+    BADGE_RENDER_TIMEOUT_MS: int = Field(30000, env="BADGE_RENDER_TIMEOUT_MS")
+
     # ==================== 复合题（题组）识别（方案 v1.1，灰度开关）====================
     # 关闭后导入不再识别题组（存量数据不受影响；题组仅为展示聚合视图）
     COMPOSITE_QUESTION_ENABLED: bool = Field(True, env="COMPOSITE_QUESTION_ENABLED")
