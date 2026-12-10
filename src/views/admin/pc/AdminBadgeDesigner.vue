@@ -213,14 +213,14 @@ async function doPublish(): Promise<void> {
     ElMessage.success(`已发布：成就 #${res.achievement_id}（tier ${res.tier}）`);
   } catch (e) {
     if (sourceMode.value === 'snapshot') {
-      // 快照渲染失败通常是生成器无头渲染不可用（WebGL / Edge 环境问题），与快照 id 无关：
-      // 给明确提示便于排查，而不是笼统的「请求超时」。15s 前端超时不改（用户要求）。
+      // 快照渲染失败通常是生成器服务端无头渲染不可用（生成器进程权限 / Edge 无头环境），
+      // 与快照 id、浏览器 WebGL 无关。给明确提示便于排查，而不是笼统的「请求超时」。15s 前端超时不改。
       const detail = errorMessage(e, '');
       const isTimeout = !detail || /请求超时|timeout|超时/i.test(detail);
       const base = isTimeout
-        ? '快照渲染超时：生成器无头渲染不可用（WebGL / Edge 环境问题，与快照 id 无关）'
+        ? '快照渲染超时：生成器服务端无头渲染不可用（生成器进程权限 / Edge 无头环境，与快照 id、浏览器 WebGL 无关）'
         : '快照渲染失败：' + (detail || '未知错误');
-      ElMessage.error(base + '。请改用「导入图片」发布，或先修复设计工作台的 WebGL 后重试。');
+      ElMessage.error(base + '。请改用「导入图片」发布，或检查生成器进程 / Edge 无头环境后重试。');
     } else {
       ElMessage.error(errorMessage(e, '发布失败'));
     }
