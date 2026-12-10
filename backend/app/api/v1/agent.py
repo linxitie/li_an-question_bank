@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ...core.config import settings
 from ...core.database import get_db
 from ...core.security import get_current_user
 from ...models.models import StudyGoal, SysUser
@@ -560,7 +561,9 @@ from fastapi import UploadFile, File
 import os
 import uuid
 
-UPLOAD_DIR = "backend/uploads"
+# 容器根文件系统只读，上传目录必须取配置（容器内为 /app/uploads 可写 bind），
+# 不能在导入期往相对路径 backend/uploads 写。
+UPLOAD_DIR = settings.UPLOAD_DIR
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
