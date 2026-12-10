@@ -10,6 +10,7 @@
 #   bash deploy/ops.sh preflight [env]
 #   bash deploy/ops.sh up [env] [--build]
 #   bash deploy/ops.sh down | ps | logs [service] | health
+#   bash deploy/ops.sh check libraries [env] [--strict]
 #   bash deploy/ops.sh backup|inspect|release [原脚本参数...]
 #
 # 约定：
@@ -42,6 +43,7 @@ usage() {
   down                                               停止（绝不删卷）
   ps | logs [service] | health                       查看状态/日志/健康
   build [env]                                        仅构建镜像
+  check libraries [env] [--strict]                   四库只读对账（不改数据）
   backup|inspect|release [参数...]                   透传到同名运维脚本
 
 环境文件解析顺序: 显式参数 > APP_ENV_FILE > .env.school > .env.development
@@ -161,6 +163,28 @@ cmd_health() {
   done
 }
 
+cmd_check() {
+  local sub="${1:-}"
+  shift || true
+  case "$sub" in
+    libraries)
+      local env_path="" strict=0
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --strict) strict=1; shift ;;
+          -h|--help) usage; exit 0 ;;
+          *) env_path="$(resolve_env "$1")"; shift ;;
+        esac
+      done
+      [ -n "$env_path" ] || env_path="$(resolve_env)"
+      local args=(--env "$env_path")
+      [ "$strict" = 1 ] && args+=(--strict)
+      "$PYTHON_BIN" "$DEPLOY_DIR/scripts/library_reconcile.py" "${args[@]}"
+      ;;
+    *) fail "未知 check 子命令：${sub:-}（可用 libraries）" ;;
+  esac
+}
+
 cmd_passthrough() {
   local script="$1"; shift
   local env_path
@@ -173,6 +197,7 @@ main() {
   shift || true
   case "$cmd" in
     config) cmd_config "$@" ;;
+    check) cmd_check "$@" ;;
     preflight) cmd_preflight "$@" ;;
     up) cmd_up "$@" ;;
     build)
