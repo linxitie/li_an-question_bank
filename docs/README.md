@@ -18,7 +18,7 @@
 | 文档 | 版本 | 状态 | 说明 |
 |---|---|---|---|
 | `plans/全量容器化_P0执行清单_v1.0.md` | v1.0 | ✅ P0 已批准（2026-12-07） | 全量容器化执行清单：D1–D8/Q1–Q3 决策冻结、环境前置（Docker daemon/compose 阻塞）、变更边界（R13）、P1–P7 任务卡（文件/命令/验收/回滚/人日）、阶段门禁 G-P1–G-P7、证据与归档要求、风险表 |
-| `superpowers/specs/全量容器化设计方案_v3.1_决策落地版.md` | v3.1 | ✅ D1–D8 + Q1–Q3 全部批准（2026-12-07） | v3.0 增量修订：D1 四库不拆四引擎；D2 学校包 full；D3 改为**联邦式知识库**（每成员独立 GitHub 仓库 + 唯一模块发布源 + 拉取/校验/暂存/原子发布/审计/回滚 + 内网兜底）；D4 `site.profile` 占位预检；D5 离线镜像包；D6 推荐“数据先行、副本演练、窗口割接”，DB 引擎迁移本期不做；P3 2.5→4.0 人日，总 18.0 人日 |
+| `superpowers/specs/全量容器化设计方案_v3.1_决策落地版.md` | v3.1 | ✅ 已实施（P2 as-built 2026-12-10） | v3.0 增量修订：D1 四库不拆四引擎；D2 学校包 full；D3 改为**联邦式知识库**（每成员独立 GitHub 仓库 + 唯一模块发布源 + 拉取/校验/暂存/原子发布/审计/回滚 + 内网兜底）；D4 `site.profile` 占位预检；D5 离线镜像包；D6 推荐“数据先行、副本演练、窗口割接”，DB 引擎迁移本期不做；P3 2.5→4.0 人日，总 18.0 人日 |
 | `superpowers/specs/全量容器化设计方案_v3.0.md` | v3.0 | 🗂 已被 v3.1 修订（2026-12-07） | 全量容器化：2 个常驻核心容器（web/backend）+ 按需 profile（parser/redis/minio/neo4j/milvus）+ 单一配置中心；四库不拆四个数据库引擎（SQLite SoT + 图片/文档/图/向量投影，含对账任务）；知识库统一 `VAULT_ROOT` + Git fast-forward 协作；镜像 core/full 分层与离线交付包；多人协作/1 天新人上手；T0–T7 七层测试 + 25 模块矩阵 + 硬门禁；P0–P7 共 16.5 人日；D1–D8 待拍板 |
 | `superpowers/specs/全量容器化_现状基线与增量改造对照_v1.0.md` | v1.0 | ✅ 已按增量口径批准（2026-12-08） | 现有容器化基础 B1–B13 复用清单 + 真实缺口 G1–G8 + 文件级增量矩阵 + P1–P7 增量修订；明确不新建第二套 compose、不重写 Dockerfile、不拆 requirements、不换 DB 引擎 |
 | `superpowers/specs/容器化P1_配置中心_验收报告.md` | v1.0 | ✅ 工作区完成（2026-12-08，未提交） | P1 配置中心：新增 `deploy/lib/compose.sh`（v2/v1 探测）、`config_check.py`（静态校验/不回显）、`config/{README,keys,site.profile.example}`、`.env.school.example`、`ops.sh` 统一入口；preflight 接入配置中心；6 个脚本改 `compose_init` 最小差异；证据：8 脚本语法通过、开发配置 exit 0、学校模板 strict 正确 8 错、preflight 至 daemon 检查；阻塞：本机 Docker daemon 未运行 |

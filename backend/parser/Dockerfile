@@ -30,6 +30,8 @@ ENV PYTHONUNBUFFERED=1 \
     TZ=Asia/Shanghai
 
 # ffmpeg/libgl/libglib : MinerU 与 PaddleOCR 的图像预处理运行时依赖
+# libfreetype6-dev/pkg-config/build-essential：mineru 依赖解析会回退到
+#   reportlab 3.6.x 的 sdist，缺 ft2build.h 时 metadata 构建直接失败。
 # curl                 : HEALTHCHECK 探针（slim 默认无 curl）
 # tini                 : PID 1 信号转发，保证 uvicorn 能优雅退出
 RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
@@ -55,7 +57,21 @@ RUN pip install --no-cache-dir \
         "${TORCH_CPU_WHEEL_URL}/torch-2.8.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl" \
         "${TORCH_CPU_WHEEL_URL}/torchvision-0.23.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl"
 
+# 单独一层安装编译头文件：只让 requirements 层失效，不重下 184MB torch。
+# mineru 解析 reportlab 时会回退到 3.6.x sdist，需要 ft2build.h。
+RUN apt-get -o Acquire::Retries=10 -o Acquire::http::Timeout=45 -o Acquire::ForceIPv4=true update \
+    && apt-get install -y --no-install-recommends \
+        -o Acquire::Retries=10 -o Acquire::http::Timeout=45 -o Acquire::ForceIPv4=true \
+        libfreetype6-dev \
+        pkg-config \
+        build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN pip install --no-cache-dir --retries 10 --timeout 60 -r requirements.txt
+
+# six 未被 mineru 3.4.5 的 METADATA 声明，但 pytorchocr 的 imaug/operators.py
+# 在加载 OCR 模型时直接 import，缺它会 ModuleNotFoundError。单列一层便于快速修复。
+RUN pip install --no-cache-dir "six>=1.16.0"
 
 COPY app.py ./app.py
 

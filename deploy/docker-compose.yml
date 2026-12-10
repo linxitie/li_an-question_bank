@@ -80,7 +80,8 @@ services:
       OBJECT_STORE_ROOT: /app/data/foundation/objects
       DOC_STORE_ROOT: /app/data/foundation/docs
       VECTOR_LOCAL_ROOT: /app/data/foundation/vectors
-      PARSER_URL: "${PARSER_URL:-}"
+      # PARSER_URL 由 env_file 提供；此处不要写 "${PARSER_URL:-}"，
+      # 否则 compose 环境变量会用空串覆盖 env_file 里的 http://parser:8080。
       # 默认 vault 路径指向 Windows 盘符，只读根下创建目录会 EROFS。
       VAULT_PATH_QUOTE: /app/uploads/vault/quote
       VAULT_PATH_NEWS: /app/uploads/vault/news

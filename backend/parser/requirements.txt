@@ -2,6 +2,9 @@ fastapi>=0.104.0
 uvicorn[standard]>=0.24.0
 python-multipart>=0.0.6
 requests>=2.31.0
+# 锁 reportlab 3.6.13：mineru 未给它上界，pip 在解析整棵依赖树时会一路回溯
+# 到 3.5.x 的 sdist（需要 freetype 头文件且耗时长）；3.6.13 有 cp311 wheel。
+reportlab==3.6.13
 # MinerU：扫描件 PDF → Markdown。其 Windows 支持上限为 Python 3.12，
 # 官方推荐 3.10/3.11，故 sidecar 单独锁 3.11，主后端不受牵连。
 # 锁 3.4.5：与已部署的 C:\mineru_env 实测版本一致；4.x 移除了 core extra，
