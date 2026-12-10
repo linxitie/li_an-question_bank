@@ -53,21 +53,37 @@ jobs:
   build:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: web
+            image: web
             context: .
             dockerfile: deploy/Dockerfile.web
             build_args: ''
-          - name: backend
+          # P2：core / full 分层构建。core 不装浏览器，只用于测试/开发；
+          # full 是学校包，OCR + 爬虫 + Redis 全开（D2），只装 headless shell
+          # （省掉 414 MB 完整 Chromium）。两变体共用 requirements.txt。
+          - name: backend-core
+            image: backend-core
             context: backend
             dockerfile: backend/Dockerfile
-            build_args: 'INSTALL_PLAYWRIGHT_BROWSERS=0'
+            build_args: |
+              VARIANT=core
+              INSTALL_PLAYWRIGHT_BROWSERS=0
+          - name: backend-full
+            image: backend-full
+            context: backend
+            dockerfile: backend/Dockerfile
+            build_args: |
+              VARIANT=full
+              INSTALL_PLAYWRIGHT_BROWSERS=1
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      # 只做构建验证：不加载、不推送，也不跑浏览器 E2E（P2 明确不跑）。
       - name: Build ${{ matrix.name }} (no push)
         uses: docker/build-push-action@v6
         with:
@@ -76,7 +92,7 @@ jobs:
           push: false
           load: false
           build-args: ${{ matrix.build_args }}
-          tags: liankao/${{ matrix.name }}:ci
+          tags: liankao/${{ matrix.image }}:ci
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
@@ -102,18 +118,30 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: web
+            image: web
             context: .
             dockerfile: deploy/Dockerfile.web
             build_args: ''
-          - name: backend
+          - name: backend-core
+            image: backend-core
             context: backend
             dockerfile: backend/Dockerfile
-            build_args: 'INSTALL_PLAYWRIGHT_BROWSERS=0'
+            build_args: |
+              VARIANT=core
+              INSTALL_PLAYWRIGHT_BROWSERS=0
+          - name: backend-full
+            image: backend-full
+            context: backend
+            dockerfile: backend/Dockerfile
+            build_args: |
+              VARIANT=full
+              INSTALL_PLAYWRIGHT_BROWSERS=1
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -122,6 +150,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # 发布名与 deploy/docker-compose.yml 的 `backend-${BACKEND_VARIANT}` 对齐；
+      # 永不发 latest（P2 D7）。
       - name: Push ${{ matrix.name }} tag (never latest)
         uses: docker/build-push-action@v6
         with:
@@ -129,5 +159,6 @@ jobs:
           file: ${{ matrix.dockerfile }}
           push: true
           build-args: ${{ matrix.build_args }}
-          tags: ghcr.io/${{ github.repository_owner }}/liankao-${{ matrix.name }}:${{ github.ref_name }}
+          tags: ghcr.io/${{ github.repository_owner }}/liankao-${{ matrix.image }}:${{ github.ref_name }}
           cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

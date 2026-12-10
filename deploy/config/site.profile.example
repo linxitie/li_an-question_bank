@@ -1,0 +1,30 @@
+# 学校站点画像（site.profile）
+# 复制为 deploy/site.profile 后逐项填写；学校交付（--strict）缺项即预检失败。
+# 本文件不含密钥；密钥统一放 deploy/.env.school。
+# 字段与《全量容器化设计方案_v3.1》D4 一致。
+
+# ── 十项现场信息（决定 school 镜像与资源配置）──────────────
+SITE_OS=TODO_windows_server_2019_linux_ubuntu_22_04
+SITE_DEVICE_TYPE=TODO_physical_or_vm_or_cloud
+SITE_PURPOSE=TODO_teaching_or_exam_or_demo
+SITE_PRIORITY=TODO_high_or_medium_or_low
+SITE_USER_SCALE=TODO_expected_concurrent_users
+SITE_TECH_LEVEL=TODO_has_ops_staff_or_not
+SITE_DATA_SENSITIVITY=TODO_contains_student_data_or_not
+SITE_NETWORK=TODO_intranet_or_internet_or_offline
+SITE_SPECIAL_REQUIREMENTS=TODO_none_or_describe
+SITE_BUDGET=TODO_hardware_budget
+
+# ── 资源与运行约束（预检据此选 profile，不靠猜）────────────
+SITE_CPU_CORES=4
+SITE_MEMORY_GB=8
+SITE_DISK_GB=100
+SITE_HAS_INTERNET=false
+SITE_ALLOWS_DOCKER=true
+SITE_GATEWAY=192.168.1.1
+SITE_DATA_FS=ext4
+
+# 说明：
+# - SITE_HAS_INTERNET=false 时走离线镜像包 + git bundle 导入，不访问 GitHub。
+# - SITE_DATA_FS 禁止 NFS/SMB：SQLite WAL 在网络文件系统上会损坏。
+# - SITE_ALLOWS_DOCKER=false 时本方案不适用，需改用裸机部署（另立方案）。

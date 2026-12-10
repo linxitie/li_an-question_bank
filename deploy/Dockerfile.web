@@ -28,7 +28,9 @@ COPY . .
 RUN npm run build:prod
 
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+# P2 减重：从 alpine（含 shell 工具/默认页面，约 50 MB）换成 alpine-slim（19.5 MB）。
+# 仅保留 nginx 二进制 + 入口脚本；健康检查用 busybox wget，无需 curl。
+FROM nginxinc/nginx-unprivileged:1.27-alpine-slim AS runtime
 
 # 镜像内只保留构建产物与服务器配置，不带 Node、源码或密钥。
 COPY --from=build /app/dist /usr/share/nginx/html

@@ -8,11 +8,16 @@
 # 退出码：0 通过；1 任一硬检查失败。脚本只读，不创建目录、不写数据库、不启动容器。
 
 set -euo pipefail
+# 配置检查器在 Windows GBK 控制台下需要显式 UTF-8，避免 emoji/中文输出崩溃。
+export PYTHONIOENCODING=utf-8
+export PYTHONUTF8=1
+export PYTHONDONTWRITEBYTECODE=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_DIR="$ROOT/deploy"
 COMPOSE_FILE="$DEPLOY_DIR/docker-compose.yml"
-to_win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+# shellcheck source=lib/compose.sh
+. "$DEPLOY_DIR/lib/compose.sh"
 
 fail() {
   echo "[preflight] ❌ $*" >&2
@@ -25,7 +30,7 @@ warn() { echo "[preflight] ⚠️  $*" >&2; }
 ENV_FILE="${APP_ENV_FILE:-./.env.development}"
 case "$ENV_FILE" in
   /*) ;;
-  *) ENV_FILE="$DEPLOY_DIR/${ENV_FILE#./}" ;;
+  *) if [ -f "$ROOT/${ENV_FILE#./}" ]; then ENV_FILE="$ROOT/${ENV_FILE#./}"; else ENV_FILE="$DEPLOY_DIR/${ENV_FILE#./}"; fi ;;
 esac
 [ -f "$ENV_FILE" ] || fail "环境文件不存在：$ENV_FILE（先 cp deploy/.env.example deploy/.env.development）"
 # shellcheck disable=SC1090
@@ -33,6 +38,27 @@ set -a
 . "$ENV_FILE"
 set +a
 ok "环境文件：$ENV_FILE"
+
+# ── 0.5 配置中心与站点画像（P1）────────────────────────
+PYTHON_BIN="python"
+command -v python3 >/dev/null 2>&1 && PYTHON_BIN="python3"
+STRICT_FLAG=()
+case "$(basename "$ENV_FILE")" in
+  *school*|*production*) STRICT_FLAG=(--strict) ;;
+esac
+"$PYTHON_BIN" "$DEPLOY_DIR/lib/config_check.py" --env "$ENV_FILE" "${STRICT_FLAG[@]}" \
+  || fail "配置中心自检失败（键名见 deploy/config/keys.md）"
+
+SITE_PROFILE="${SITE_PROFILE:-$DEPLOY_DIR/site.profile}"
+if [ -f "$SITE_PROFILE" ]; then
+  "$PYTHON_BIN" "$DEPLOY_DIR/lib/config_check.py" --profile "$SITE_PROFILE" "${STRICT_FLAG[@]}" \
+    || fail "site.profile 校验失败：$SITE_PROFILE"
+  ok "site.profile：$SITE_PROFILE"
+elif [ "${REQUIRE_SITE_PROFILE:-0}" = 1 ]; then
+  fail "缺少 site.profile：$SITE_PROFILE（学校交付必须填写）"
+else
+  warn "未找到 site.profile，跳过现场画像检查（学校交付前必须填写）"
+fi
 
 # ── 1. 必填变量与密钥 ───────────────────────────────────
 for name in IMAGE_TAG DATA_ROOT STATIC_ROOT UPLOAD_ROOT LOG_ROOT JWT_SECRET_KEY DB_TYPE SQLITE_PATH WEB_CONCURRENCY; do
@@ -106,10 +132,9 @@ fi
 # ── 5. Docker 与 Compose 配置 ───────────────────────────
 command -v docker >/dev/null 2>&1 || fail "未找到 docker"
 docker info >/dev/null 2>&1 || fail "Docker daemon 不可用"
-docker compose version >/dev/null 2>&1 || fail "未找到 docker compose v2"
-docker compose -f "$(to_win "$COMPOSE_FILE")" --env-file "$(to_win "$ENV_FILE")" config --quiet \
-  || fail "docker compose config 校验失败"
-ok "Docker daemon 可用；compose config 通过"
+compose_init "$ENV_FILE" "$DEPLOY_DIR" || fail "未找到可用的 compose（docker compose / docker-compose）"
+"${COMPOSE[@]}" config --quiet || fail "compose config 校验失败"
+ok "Docker daemon 可用；compose（${COMPOSE_CMD[*]}）config 通过"
 
 # ── 6. 构建上下文不含密钥 ───────────────────────────────
 if [ -f "$ROOT/.dockerignore" ]; then
@@ -122,6 +147,6 @@ fi
 
 echo
 echo "[preflight] ✅ 全部硬检查通过。下一步："
-printf '  docker compose -f deploy/docker-compose.yml --env-file %q build\n' "$ENV_FILE"
-printf '  docker compose -f deploy/docker-compose.yml --env-file %q up -d\n' "$ENV_FILE"
-echo "  禁止执行 docker compose down -v（业务数据在宿主目录）"
+printf '  %s -f deploy/docker-compose.yml --env-file %q build\n' "${COMPOSE_CMD[*]}" "$ENV_FILE"
+printf '  %s -f deploy/docker-compose.yml --env-file %q up -d\n' "${COMPOSE_CMD[*]}" "$ENV_FILE"
+echo "  禁止执行 down -v（业务数据在宿主目录）"

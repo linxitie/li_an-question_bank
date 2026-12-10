@@ -14,8 +14,9 @@ case "$ENV_FILE" in
 esac
 if [ ! -f "$ENV_PATH" ]; then echo "[inspect] FAIL 环境文件不存在: $ENV_PATH"; exit 2; fi
 set -a; . "$ENV_PATH"; set +a
-to_win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
-COMPOSE=(docker compose -f "$(to_win "$DEPLOY_DIR/docker-compose.yml")" --env-file "$(to_win "$ENV_PATH")")
+# shellcheck source=lib/compose.sh
+. "$DEPLOY_DIR/lib/compose.sh"
+compose_init "$ENV_PATH" "$DEPLOY_DIR" || { echo "[inspect] 未找到可用的 compose" >&2; exit 2; }
 resolve_dir() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$DEPLOY_DIR" "${1#./}" ;; esac; }
 DATA_DIR=$(resolve_dir "${DATA_ROOT:-./runtime/data}")
 LOG_DIR=$(resolve_dir "${LOG_ROOT:-./runtime/logs}")

@@ -147,6 +147,9 @@ backend/content_hub_vault/
 # 原始金句知识库（含自有 .git / node_modules，不纳入本仓库）
 每日金句知识库/
 !deploy/.env.production.example
+!deploy/.env.school.example
+# 学校现场画像（由 example 复制，含具体网络/资源信息）
+deploy/site.profile
 # 本地 MCP 配置与管理员令牌（已从索引移除；历史泄露的密钥请轮换）。
 .obsidian_mcp.json
 admin_token.txt
@@ -252,3 +255,10 @@ backend/data/gates/*.bak_*
 
 # 抽取试运行产物（供写库前核对，勿入库）
 backend/data/tmp/
+
+# ---------- P2 离线镜像包 ----------
+# images.tar 数 GB，绝不入库；只保留 README 与构建/校验脚本。
+deploy/images/bundle-*/
+deploy/images/*.tar
+deploy/images/*.tar.gz
+deploy/images/*.sha256

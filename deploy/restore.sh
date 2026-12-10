@@ -14,8 +14,9 @@ esac
 if [ ! -f "$ENV_PATH" ]; then echo "[restore] 环境文件不存在: $ENV_PATH" >&2; exit 2; fi
 set -a; . "$ENV_PATH"; set +a
 
-to_win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
-COMPOSE=(docker compose -f "$(to_win "$DEPLOY_DIR/docker-compose.yml")" --env-file "$(to_win "$ENV_PATH")")
+# shellcheck source=lib/compose.sh
+. "$DEPLOY_DIR/lib/compose.sh"
+compose_init "$ENV_PATH" "$DEPLOY_DIR" || { echo "[restore] 未找到可用的 compose" >&2; exit 2; }
 run_backend_py() {
   if [ -n "$("${COMPOSE[@]}" ps -q backend 2>/dev/null || true)" ]; then
     "${COMPOSE[@]}" exec -T backend python "$@"

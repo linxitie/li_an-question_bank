@@ -25,13 +25,14 @@ ENV_FILE=${ENV_FILE:-.env.production}
 
 case "$ENV_FILE" in
   /*) ENV_PATH="$ENV_FILE" ;;
-  *)  ENV_PATH="$DEPLOY_DIR/${ENV_FILE#./}" ;;
+  *) if [ -f "$ROOT/${ENV_FILE#./}" ]; then ENV_PATH="$ROOT/${ENV_FILE#./}"; else ENV_PATH="$DEPLOY_DIR/${ENV_FILE#./}"; fi ;;
 esac
 if [ ! -f "$ENV_PATH" ]; then echo "[release] 环境文件不存在: $ENV_PATH" >&2; exit 2; fi
 set -a; . "$ENV_PATH"; set +a
 
-to_win() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
-COMPOSE=(docker compose -f "$(to_win "$DEPLOY_DIR/docker-compose.yml")" --env-file "$(to_win "$ENV_PATH")")
+# shellcheck source=lib/compose.sh
+. "$DEPLOY_DIR/lib/compose.sh"
+compose_init "$ENV_PATH" "$DEPLOY_DIR" || { echo "[release] 未找到可用的 compose" >&2; exit 2; }
 
 DRY=0; BUILD=0; NO_PULL=0; SKIP_BACKUP=0; WITH_OCR=0
 while [ $# -gt 0 ]; do

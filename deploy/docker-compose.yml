@@ -59,12 +59,15 @@ services:
     logging: *default-logging
 
   backend:
-    image: ${IMAGE_PREFIX:-ghcr.io/linxitie/li_an-question_bank}-backend:${IMAGE_TAG:-dev}
+    # P2：core/full 分层，tag 带变体名，避免 Docker 在同 tag 上互相覆盖。
+    # school 环境必须 full（BACKEND_VARIANT=full，默认值即 full）。
+    image: ${IMAGE_PREFIX:-ghcr.io/linxitie/li_an-question_bank}-backend-${BACKEND_VARIANT:-full}:${IMAGE_TAG:-dev}
     build:
       context: ../backend
       dockerfile: Dockerfile
       args:
         # 生产镜像保留 Chromium；staging/CI 可置 0 跳过 191MB 浏览器层
+        VARIANT: ${BACKEND_VARIANT:-full}
         INSTALL_PLAYWRIGHT_BROWSERS: ${INSTALL_PLAYWRIGHT_BROWSERS:-1}
     restart: unless-stopped
     env_file:
