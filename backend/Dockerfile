@@ -139,6 +139,9 @@ COPY app ./app
 # 供备份/恢复/回填使用；seed 在非 DEBUG 下只 import 不执行。
 COPY scripts ./scripts
 
+# 启动时一致性内核会读取迁移 SQL；缺目录会静默跳过并告警。
+COPY migrations ./migrations
+
 # 仅门禁基线入镜像。data/ 其余内容（SQLite 主库、41 份 .bak*、audit、
 # snapshots、text_cache、xingce_cache）一律排除，走 db_data 卷。
 COPY data/gates ./data/gates

@@ -81,6 +81,10 @@ services:
       DOC_STORE_ROOT: /app/data/foundation/docs
       VECTOR_LOCAL_ROOT: /app/data/foundation/vectors
       PARSER_URL: "${PARSER_URL:-}"
+      # 默认 vault 路径指向 Windows 盘符，只读根下创建目录会 EROFS。
+      VAULT_PATH_QUOTE: /app/uploads/vault/quote
+      VAULT_PATH_NEWS: /app/uploads/vault/news
+      VAULT_PATH_JOB: /app/uploads/vault/job
       WEB_CONCURRENCY: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       UVICORN_LOG_LEVEL: ${UVICORN_LOG_LEVEL:-info}
