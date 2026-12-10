@@ -232,7 +232,7 @@ class Settings(BaseSettings):
 
     # ==================== 徽章生成器接入（badge_integration）====================
     # 生成器渲染服务地址（Task 1 提供的 POST /api/render/badge）。
-    BADGE_RENDER_URL: str = Field("http://127.0.0.1:8080", env="BADGE_RENDER_URL")
+    BADGE_RENDER_URL: str = Field("http://127.0.0.1:9000", env="BADGE_RENDER_URL")
     # 生成器鉴权 token；留空则不携带 Authorization 头。
     BADGE_RENDER_TOKEN: str = Field("", env="BADGE_RENDER_TOKEN")
     # 单次渲染超时（毫秒）。

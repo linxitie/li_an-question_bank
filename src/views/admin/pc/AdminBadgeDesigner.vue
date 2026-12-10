@@ -101,7 +101,7 @@
     <section class="badge-flow">
       <h3 class="badge-flow__title">操作流程</h3>
       <ol class="badge-flow__steps">
-        <li>在「设计工作台」里设计徽章（新标签页打开 :8080）；</li>
+        <li>在「设计工作台」里设计徽章（新标签页打开 :9000）；</li>
         <li>点「保存快照」，在快照库里拿到快照 id（<code>snp_xxxxxxxx_xxxxxx</code>）；</li>
         <li>回到本页，选择要绑定的成就、填快照 id，点「发布」完成绑定。</li>
         <li>也可以把「图片来源」切到「导入图片」，直接上传一张本地 PNG / JPG / WebP 绑定到成就。</li>
@@ -127,8 +127,8 @@ import { AdminPageHeader } from '@/components/admin';
 import { errorMessage } from '@/utils/apiError';
 import { fetchAchievementWall, publishBadge, type PublishBadgeResult } from '@/modules/growth/api';
 
-/** 与后端 BADGE_RENDER_URL 对应；打开徽章设计工作台（独立渲染服务）。 */
-const WORKBENCH_URL = 'http://127.0.0.1:8080';
+/** 与后端 BADGE_RENDER_URL 对应；打开徽章设计工作台（工作区内 badge-generator/，默认 9000）。 */
+const WORKBENCH_URL = import.meta.env.VITE_BADGE_WORKBENCH_URL || 'http://127.0.0.1:9000';
 
 interface AchievementOption {
   achievement_id: number;
@@ -212,7 +212,18 @@ async function doPublish(): Promise<void> {
     result.value = res;
     ElMessage.success(`已发布：成就 #${res.achievement_id}（tier ${res.tier}）`);
   } catch (e) {
-    ElMessage.error(errorMessage(e, '发布失败'));
+    if (sourceMode.value === 'snapshot') {
+      // 快照渲染失败通常是生成器无头渲染不可用（WebGL / Edge 环境问题），与快照 id 无关：
+      // 给明确提示便于排查，而不是笼统的「请求超时」。15s 前端超时不改（用户要求）。
+      const detail = errorMessage(e, '');
+      const isTimeout = !detail || /请求超时|timeout|超时/i.test(detail);
+      const base = isTimeout
+        ? '快照渲染超时：生成器无头渲染不可用（WebGL / Edge 环境问题，与快照 id 无关）'
+        : '快照渲染失败：' + (detail || '未知错误');
+      ElMessage.error(base + '。请改用「导入图片」发布，或先修复设计工作台的 WebGL 后重试。');
+    } else {
+      ElMessage.error(errorMessage(e, '发布失败'));
+    }
   } finally {
     publishing.value = false;
   }

@@ -1,6 +1,8 @@
 ﻿# start_badge_generator.ps1
-# 启动徽章生成器（伪3D 渲染工作台）后端，监听 8080。
+# 启动徽章生成器（伪3D 渲染工作台）后端，默认监听 9000（可 -Port 覆盖）。
 # 首次运行自动为 badge-generator/server 安装依赖；要求 Node >= 22.5。
+
+param([int]$Port = 9000)
 
 $ErrorActionPreference = "Stop"
 
@@ -19,8 +21,9 @@ if (-not (Test-Path (Join-Path $serverDir "node_modules"))) {
     }
 }
 
-Write-Host "启动徽章生成器 -> http://127.0.0.1:8080 （Ctrl+C 停止）"
+Write-Host "启动徽章生成器 -> http://127.0.0.1:$Port （Ctrl+C 停止）"
 Push-Location $serverDir
+$env:PORT = "$Port"
 try {
     node --no-warnings server.js
 }
