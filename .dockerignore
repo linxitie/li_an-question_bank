@@ -53,6 +53,8 @@ deploy/.env*
 tmp-*
 *.bak
 *.orig
+__pycache__
+*.pyc
 
 # P2 离线镜像包：数 GB 的 tar 绝不能进构建上下文（web 构建上下文是仓库根）
 deploy/images/

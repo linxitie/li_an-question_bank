@@ -123,6 +123,10 @@ CATALOG: dict[str, tuple[str, str]] = {
     "VAULT_SYNC_ENABLED": ("F 联邦库", "1=启用成员仓库同步"),
     "VAULT_SYNC_INTERVAL_MINUTES": ("F 联邦库", "同步间隔分钟"),
     "VAULT_SYNC_ALLOWED_HOSTS": ("F 联邦库", "允许的 Git 主机白名单"),
+    "VAULT_ROOT": ("F 联邦库", "宿主七模块发布根目录，挂载到 backend 只读"),
+    "VAULT_SECRETS_ROOT": ("F 联邦库", "成员仓库 token 目录，挂载到 sidecar /run/secrets"),
+    "VAULT_SYNC_URL": ("F 联邦库", "后端访问 vault-sync 控制面的地址"),
+    "VAULT_SYNC_INTERVAL_SECONDS": ("F 联邦库", "sidecar 定时同步秒数，默认 900"),
 }
 
 REQUIRED = [

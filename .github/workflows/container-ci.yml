@@ -26,10 +26,12 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install backend deps
         run: pip install -r backend/requirements.txt
+      - name: P3B vault / badge-pack unit tests
+        run: python -m unittest deploy.tests.test_vault_sync deploy.tests.test_badge_packs
       - name: Targeted backend tests
         run: |
           cd backend
-          python -m pytest tests/test_xingce_material_sets.py tests/test_ocr_markdown_normalization.py tests/test_paper_group_payload.py tests/test_question_media.py -q
+          python -m pytest tests/test_xingce_material_sets.py tests/test_ocr_markdown_normalization.py tests/test_paper_group_payload.py tests/test_question_media.py tests/test_badge_pack_api.py tests/test_route_roles.py -q
       # 2026-11-04：原来跑 `gate_all.py --quick`，但 L1-G 需要真实题库（backend/data/question_bank.db
       # 不进版本库），CI 里必然 0 题 → 永远红。改为只跑不依赖题库/运行中服务的静态门禁。
       - name: Static gates (no DB needed)
@@ -80,6 +82,11 @@ jobs:
             build_args: |
               VARIANT=full
               INSTALL_PLAYWRIGHT_BROWSERS=1
+          - name: vault-sync
+            image: vault-sync
+            context: .
+            dockerfile: deploy/vault/Dockerfile
+            build_args: ''
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -142,6 +149,11 @@ jobs:
             build_args: |
               VARIANT=full
               INSTALL_PLAYWRIGHT_BROWSERS=1
+          - name: vault-sync
+            image: vault-sync
+            context: .
+            dockerfile: deploy/vault/Dockerfile
+            build_args: ''
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

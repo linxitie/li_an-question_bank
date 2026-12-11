@@ -29,7 +29,7 @@ DEPLOY_DIR="$ROOT/deploy"
 . "$DEPLOY_DIR/lib/compose.sh"
 
 PYTHON_BIN="python"
-command -v python3 >/dev/null 2>&1 && PYTHON_BIN="python3"
+command -v python >/dev/null 2>&1 || PYTHON_BIN="python3"
 
 usage() {
   cat <<'EOF'
@@ -44,6 +44,7 @@ usage() {
   ps | logs [service] | health                       查看状态/日志/健康
   build [env]                                        仅构建镜像
   check libraries [env] [--strict]                   四库只读对账（不改数据）
+  vault sync|status|rollback|export|import [参数...] 联邦 Vault 手动同步/回滚/离线包
   backup|inspect|release [参数...]                   透传到同名运维脚本
 
 环境文件解析顺序: 显式参数 > APP_ENV_FILE > .env.school > .env.development
@@ -185,6 +186,20 @@ cmd_check() {
   esac
 }
 
+cmd_vault() {
+  local env_path root sources
+  env_path="$(resolve_env)"
+  [ -f "$env_path" ] || fail "环境文件不存在：$env_path"
+  set -a; . "$env_path"; set +a
+  root="${VAULT_ROOT:-/srv/liankao/vaults}"
+  sources="${VAULT_SOURCES:-$DEPLOY_DIR/vault-sources.yaml}"
+  case "$sources" in
+    /app/*) sources="$ROOT/${sources#/app/}" ;;
+  esac
+  ( cd "$ROOT" && "$PYTHON_BIN" -m deploy.vault.sync \
+      --vault-root "$root" --sources "$sources" "$@" )
+}
+
 cmd_passthrough() {
   local script="$1"; shift
   local env_path
@@ -198,6 +213,7 @@ main() {
   case "$cmd" in
     config) cmd_config "$@" ;;
     check) cmd_check "$@" ;;
+    vault) cmd_vault "$@" ;;
     preflight) cmd_preflight "$@" ;;
     up) cmd_up "$@" ;;
     build)

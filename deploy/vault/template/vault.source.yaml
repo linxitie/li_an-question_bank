@@ -1,0 +1,10 @@
+# 复制到你的知识库仓库根目录，按注释改。
+# 只允许改 module / owner / branch / content_root / publish_mode 这 5 个键；
+# schema_version 必须写 1，connector 必须写 liankao-vault。
+schema_version: 1
+connector: liankao-vault
+module: daily # 七选一：daily / xiaozhi / weekly / lecturer / security / moderation / knowledge
+owner: your-github-name
+branch: main
+content_root: vault
+publish_mode: auto # auto=校验通过后直接发布；manual_approve=先待审批，管理员点发布

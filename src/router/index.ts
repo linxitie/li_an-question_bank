@@ -426,6 +426,13 @@ const routes: RouteRecordRaw[] = [
         meta: { roles: ['admin'] }
       },
       {
+        // P3B：七模块联邦知识库 + 徽章包管理（手写页，不动 .vtj 模板）
+        path: 'knowledge',
+        name: 'AdminKnowledgeCenter',
+        component: () => import('@/views/admin/knowledge_center.vue'),
+        meta: { title: '知识库中心', roles: ['admin'] }
+      },
+      {
         path: 'review',
         name: 'AdminReviewCenter',
         component: () => import('@/views/admin/pc/AdminReviewCenter.vue'),

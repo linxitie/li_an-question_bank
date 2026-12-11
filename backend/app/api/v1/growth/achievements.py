@@ -10,6 +10,7 @@ from ....core.database import get_db
 from ....core.security import get_current_user
 from ....models.models import SysUser, Achievement, UserAchievement
 from ....services import achievement_service
+from ....services.badge_pack_service import published_badge_map
 
 router = APIRouter(prefix="/api/achievements", tags=["成就"])
 
@@ -71,9 +72,15 @@ async def list_achievements(
         ).all()
     }
     progress = _get_progress(current_user.user_id, db)
+    # 已发布徽章包按 badge_key（=成就 condition_code）覆盖图片；未覆盖的回退 CSS/emoji。
+    badge_map = published_badge_map(db)
 
     categories: Dict[str, List[Dict[str, Any]]] = {}
     for a in achievements:
+        style_params = dict(a.style_params or {})
+        badge = badge_map.get(a.condition_code)
+        if badge:
+            style_params.update(badge)
         item = {
             "achievement_id": a.achievement_id,
             "category": a.category,
@@ -88,7 +95,10 @@ async def list_achievements(
             "tier": obtained.get(a.achievement_id, 0),
             "is_hidden": a.is_hidden or 0,
             "tier_times": a.tier_times,
-            "style_params": a.style_params,
+            "style_params": style_params or None,
+            # 徽章包 v1 约定的外链图片；没有就回退前端 CSS 徽章。
+            "image_url": style_params.get("image_url"),
+            "badge_pack": badge,
             "current": progress.get(a.condition_code, 0),
         }
         categories.setdefault(a.category, []).append(item)

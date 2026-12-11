@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://liankao.local/schema/badge-pack-v1.json",
+  "title": "砺安题库徽章包 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "pack_id", "name", "version", "owner", "published_at", "badges"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "pack_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "owner": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "description": { "type": "string", "maxLength": 500 },
+    "published_at": { "type": "string", "format": "date-time" },
+    "source_commit": { "type": "string", "maxLength": 64 },
+    "badges": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/badge" }
+    }
+  },
+  "$defs": {
+    "badge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["badge_key", "name", "category", "tier", "image"],
+      "properties": {
+        "badge_key": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,31}$" },
+        "tier": { "enum": ["bronze", "silver", "gold", "platinum", "diamond"] },
+        "image": { "type": "string", "pattern": "^assets/[A-Za-z0-9._/-]+\\.(png|webp)$" },
+        "image_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "width": { "type": "integer", "minimum": 16, "maximum": 2048 },
+        "height": { "type": "integer", "minimum": 16, "maximum": 2048 },
+        "style_params": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "number", "boolean"] },
+          "maxProperties": 40
+        }
+      }
+    }
+  }
+}

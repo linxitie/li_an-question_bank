@@ -1,0 +1,45 @@
+# 联邦 Vault 拉取清单样例（复制为 deploy/vault-sources.yaml 后改仓库地址）
+# 本文件不含密钥；每个模块一个只读 token，挂载到 /run/secrets/vault-<module>.token。
+sources:
+  - module: daily
+    repo: https://github.com/<owner>/liankao-vault-daily.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-daily.token
+  - module: xiaozhi
+    repo: https://github.com/<owner>/liankao-vault-xiaozhi.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-xiaozhi.token
+  - module: weekly
+    repo: https://github.com/<owner>/liankao-vault-weekly.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-weekly.token
+  - module: lecturer
+    repo: https://github.com/<owner>/liankao-vault-lecturer.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-lecturer.token
+  - module: security
+    repo: https://github.com/<owner>/liankao-vault-security.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-security.token
+  - module: moderation
+    repo: https://github.com/<owner>/liankao-vault-moderation.git
+    branch: main
+    mode: manual_approve
+    auth: token_file
+    token_file: /run/secrets/vault-moderation.token
+  - module: knowledge
+    repo: https://github.com/<owner>/liankao-vault-knowledge.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-knowledge.token

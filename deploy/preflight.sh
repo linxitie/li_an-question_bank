@@ -101,6 +101,20 @@ fi
 [ -w "$LOG_DIR/backend" ] || fail "日志目录不可写：$LOG_DIR/backend"
 ok "数据/题图/上传/日志目录存在且题图非空"
 
+# P3B：七模块知识库发布根与 token 目录。生产必须预先存在；本地开发可只告警。
+if [ -n "${VAULT_ROOT:-}" ]; then
+  VAULT_DIR="$VAULT_ROOT"
+  [ -d "$VAULT_DIR" ] || fail "VAULT_ROOT 不存在：$VAULT_DIR（先 mkdir -p 并 chown 1000:1000）"
+  SECRETS_DIR="${VAULT_SECRETS_ROOT:-/srv/liankao/secrets}"
+  [ -d "$SECRETS_DIR" ] || fail "VAULT_SECRETS_ROOT 不存在：$SECRETS_DIR（先 mkdir -p 并 chmod 700）"
+  if ! find "$SECRETS_DIR" -maxdepth 1 -name 'vault-*.token' -print -quit 2>/dev/null | grep -q .; then
+    warn "未发现任何 vault-*.token；私有成员仓库会同步失败（公开仓可忽略）"
+  fi
+  ok "联邦知识库目录存在：$VAULT_DIR"
+else
+  warn "未配置 VAULT_ROOT，跳过联邦知识库目录检查（本地开发可忽略）"
+fi
+
 # 题组图与通用图片目录允许为空，但缺失时提示（导入后才会生成）
 [ -d "$STATIC_DIR/question-groups" ] || warn "题组图目录不存在（导入复合题后会生成）：$STATIC_DIR/question-groups"
 [ -d "$STATIC_DIR/images" ] || warn "通用图片目录不存在：$STATIC_DIR/images"

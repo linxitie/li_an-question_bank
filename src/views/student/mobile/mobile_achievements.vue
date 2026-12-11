@@ -24,7 +24,14 @@
           :style="a.earned ? { borderColor: tierColor(a.tier) } : {}"
         >
           <div class="ach-icon" :style="a.earned ? { background: tierColor(a.tier) + '22' } : {}">
-            {{ isHidden(a) ? '❓' : a.icon }}
+            <img
+              v-if="!isHidden(a) && a.image_url"
+              class="ach-icon-img"
+              :src="a.image_url"
+              :alt="a.name"
+              loading="lazy"
+            />
+            <template v-else>{{ isHidden(a) ? '❓' : a.icon }}</template>
           </div>
           <div v-if="a.earned" class="ach-earned-badge" :style="{ background: tierColor(a.tier) }">
             ✓ {{ tierLabel(a.tier) }}
@@ -141,7 +148,9 @@ onUnmounted(() => {
   box-shadow: 0 2px 8px rgba(26, 54, 95, 0.04);
 }
 .ach-card.locked { opacity: 0.72; }
+.ach-icon-img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
 .ach-icon {
+  overflow: hidden;
   width: 46px;
   height: 46px;
   flex-shrink: 0;

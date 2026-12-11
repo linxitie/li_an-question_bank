@@ -27,6 +27,8 @@ export interface AchievementItem {
   is_hidden: number;
   tier_times?: number[] | null;
   style_params?: Record<string, unknown> | null;
+  /** P3B 徽章包外链；为空时回退到 icon 字符。 */
+  image_url?: string | null;
   current: number;
 }
 

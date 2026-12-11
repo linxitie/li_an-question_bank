@@ -1,0 +1,84 @@
+# 砺安题库联邦 Vault —— 七模块命名注册表（唯一命名源）
+#
+# 规则：
+#   - id 永远不可改；中文名只是显示名，可改。
+#   - daily 一个仓库、三棵子树（quote/news/job），不再拆成三个仓库。
+#   - 占位仓库先建私有空仓，不要求当天迁移。
+schema_version: 1
+allowed_extensions: [".md", ".png", ".jpg", ".jpeg", ".webp", ".svg"]
+max_file_mb: 20
+max_total_mb: 200
+
+modules:
+  - id: daily
+    name: 每日资讯
+    repo: linxitie/liankao-vault-daily
+    obsidian_name: 砺安题库-每日资讯
+    content_root: vault
+    kinds: [quote, news, job]
+    aliases: [金句, 每日一句, 每日金句, 新闻, 资讯, 招考, 招聘, 公告]
+    required_fields: [kind]
+    dirs:
+      quote: [00-收件箱, 01-待审核, 02-已发布, 03-已拒绝, 04-归档, 99-系统]
+      news: [00-收件箱, 01-待审核, 02-已发布, 03-已拒绝, 04-归档, 99-系统]
+      job: [00-收件箱, 01-待审核, 02-已发布, 03-已拒绝, 04-归档, 99-系统]
+
+  - id: xiaozhi
+    name: 联考小智知识库
+    repo: linxitie/liankao-vault-xiaozhi
+    obsidian_name: 砺安题库-联考小智
+    content_root: vault
+    aliases: [小智, AI助手, 联考助手, 问答库]
+    required_fields: [category, audience]
+    dirs:
+      default: [00-收件箱, 01-待审核, 02-已发布, 03-归档, 99-系统]
+
+  - id: weekly
+    name: 周任务知识库
+    repo: linxitie/liankao-vault-weekly
+    obsidian_name: 砺安题库-周任务
+    content_root: vault
+    aliases: [周任务, 周计划, 周报]
+    required_fields: [week, due]
+    dirs:
+      default: [00-模板, 01-本周, 02-历史, 99-系统]
+
+  - id: lecturer
+    name: AI讲师知识库
+    repo: linxitie/liankao-vault-lecturer
+    obsidian_name: 砺安题库-AI讲师
+    content_root: vault
+    aliases: [AI讲师, 讲师库, 讲稿库]
+    required_fields: [lecture_id, audience, duration_min]
+    dirs:
+      default: [00-收件箱, 01-讲稿, 02-课件, 03-素材, 04-归档]
+
+  - id: security
+    name: AI自动化网络安全保障
+    repo: linxitie/liankao-vault-security
+    obsidian_name: 砺安题库-网络安全
+    content_root: vault
+    aliases: [网络安全, 安全保障, 等保, 自动化安全]
+    required_fields: [doc_type, severity, scope, review_cycle]
+    dirs:
+      default: [00-制度, 01-预案, 02-检查表, 03-演练, 04-归档]
+
+  - id: moderation
+    name: 舆情审核
+    repo: linxitie/liankao-vault-moderation
+    obsidian_name: 砺安题库-舆情审核
+    content_root: vault
+    aliases: [审核, 敏感词, 政策库]
+    required_fields: [policy_id, domain, severity, scope]
+    dirs:
+      default: [AI舆情审核知识库/政策库, AI舆情审核知识库/模型与规则/词表, AI舆情审核知识库/收件箱/提案, AI舆情审核知识库/产出/变更集]
+
+  - id: knowledge
+    name: 考点知识
+    repo: linxitie/liankao-vault-knowledge
+    obsidian_name: 砺安题库-考点知识
+    content_root: vault
+    aliases: [考点, 知识库, 学习笔记]
+    required_fields: [category, subject]
+    dirs:
+      default: [law, recruit, exam_point, wrong]

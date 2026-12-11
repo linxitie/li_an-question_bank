@@ -73,7 +73,10 @@ def test_page_route_count():
     # 2026-11-30 教师端题目管理合并：新增 /teacher/import-guide 真实页面
     #   （/teacher/questions 合并壳页 + review/repair 子路由，净增 1 条页面路由）→ 149。
     #   与 scripts/verify-modularization-constraints.mjs 的 149 同步，改一处必须改两处。
-    assert len(_pages()) == 153
+    # 153 -> 158：2026-12-11 P3B 管理端知识库中心 /admin/knowledge（+1）；
+    #   同时补齐 4 条一直存在但未登记的公开法律页 /legal/*（+4）。
+    #   与 verify-modularization-constraints.mjs 的 158 同步。
+    assert len(_pages()) == 158
 
 
 def test_whitelist_has_no_roles():

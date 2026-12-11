@@ -300,6 +300,12 @@ class Settings(BaseSettings):
         r"D:\砺安题库\li_an-question_bank\招考信息知识库", env="VAULT_PATH_JOB"
     )
 
+    # P3B 联邦 Vault：七模块发布根目录（只读挂载）与同步 sidecar 控制地址
+    VAULT_ROOT: str = Field("/srv/liankao/vaults", env="VAULT_ROOT")
+    VAULT_SYNC_URL: str = Field("http://vault-sync:8090", env="VAULT_SYNC_URL")
+    # 徽章包图片根目录；默认落在 uploads 下，随上传目录一起持久化
+    BADGE_PACK_DIR: str = Field("./uploads/badge-packs", env="BADGE_PACK_DIR")
+
     # ==================== 评论区舆情审核（M0 影子期，默认全关） ====================
     # 政策库来源：Obsidian vault 根目录；编译器内部再拼「AI舆情审核知识库/政策库」
     MODERATION_VAULT_DIR: str = Field(r"D:\Obsidian仓库", env="MODERATION_VAULT_DIR")

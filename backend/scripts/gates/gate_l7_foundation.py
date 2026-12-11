@@ -270,7 +270,11 @@ def check_reconcile() -> None:
 
 
 # 公共路由：不需要登录/角色即可访问，故不要求 roles
-ROUTE_WHITELIST = {'/login', '/scan', '/unauthorized', '/:pathMatch(.*)*'}
+ROUTE_WHITELIST = {
+    '/login', '/scan', '/unauthorized', '/:pathMatch(.*)*',
+    # 2026-12-11：4 条公开法律页一直存在但未登记，补齐后与 /pages 计数一致。
+    '/legal/user-agreement', '/legal/privacy', '/legal/notice', '/legal/contact',
+}
 MOBILE_PREFIXES = ('/tablet', '/mobile')
 # 设备端（平板/手机）允许的页面角色：学生与教师；管理员必须电脑端
 # （三端登录方案 2026-11-16；与 backend/app/core/device_policy.py 的 ALWAYS_PC_ONLY_ROLES 对齐）

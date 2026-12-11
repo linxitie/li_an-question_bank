@@ -86,6 +86,10 @@ services:
       VAULT_PATH_QUOTE: /app/uploads/vault/quote
       VAULT_PATH_NEWS: /app/uploads/vault/news
       VAULT_PATH_JOB: /app/uploads/vault/job
+      # P3B：只读浏览联邦 Vault；真正的 git 拉取在 vault-sync sidecar。
+      VAULT_ROOT: /app/vaults
+      VAULT_SYNC_URL: http://vault-sync:8090
+      BADGE_PACK_DIR: /app/uploads/badge-packs
       WEB_CONCURRENCY: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       UVICORN_LOG_LEVEL: ${UVICORN_LOG_LEVEL:-info}
@@ -112,6 +116,12 @@ services:
         target: /app/logs
         bind:
           create_host_path: false
+      - type: bind
+        source: ${VAULT_ROOT:-./runtime/vaults}
+        target: /app/vaults
+        read_only: true
+        bind:
+          create_host_path: true
     expose: ["8000"]
     networks: [edge, app, egress]
     read_only: true
@@ -132,6 +142,54 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
+    logging: *default-logging
+
+  vault-sync:
+    # P3B：七模块联邦知识库同步 sidecar；写宿主 VAULT_ROOT，backend 只读同一目录。
+    image: ${IMAGE_PREFIX:-ghcr.io/linxitie/li_an-question_bank}-vault-sync:${IMAGE_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: deploy/vault/Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      VAULT_ROOT: /vaults
+      VAULT_SOURCES: /app/deploy/vault-sources.yaml
+      VAULT_REGISTRY: /app/deploy/vault/modules.yaml
+      VAULT_SYNC_INTERVAL_SECONDS: "${VAULT_SYNC_INTERVAL_SECONDS:-900}"
+      HOME: /tmp
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    volumes:
+      - type: bind
+        source: ${VAULT_ROOT:-./runtime/vaults}
+        target: /vaults
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ${VAULT_SECRETS_ROOT:-./runtime/vault-secrets}
+        target: /run/secrets
+        read_only: true
+        bind:
+          create_host_path: true
+    networks: [app, egress]
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+          pids: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     logging: *default-logging
 
   parser:

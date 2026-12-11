@@ -1,0 +1,46 @@
+# 七个模块的拉取配置。仓库先建空仓，token 放 /srv/liankao/secrets/vault-<module>.token，
+# 容器内挂载为 /run/secrets/vault-<module>.token。
+# 本文件不含密钥；token 文件由用户手工创建，权限 600，属主 1000。
+sources:
+  - module: daily
+    repo: https://github.com/linxitie/liankao-vault-daily.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-daily.token
+  - module: xiaozhi
+    repo: https://github.com/linxitie/liankao-vault-xiaozhi.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-xiaozhi.token
+  - module: weekly
+    repo: https://github.com/linxitie/liankao-vault-weekly.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-weekly.token
+  - module: lecturer
+    repo: https://github.com/linxitie/liankao-vault-lecturer.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-lecturer.token
+  - module: security
+    repo: https://github.com/linxitie/liankao-vault-security.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-security.token
+  - module: moderation
+    repo: https://github.com/linxitie/liankao-vault-moderation.git
+    branch: main
+    mode: manual_approve
+    auth: token_file
+    token_file: /run/secrets/vault-moderation.token
+  - module: knowledge
+    repo: https://github.com/linxitie/liankao-vault-knowledge.git
+    branch: main
+    mode: auto
+    auth: token_file
+    token_file: /run/secrets/vault-knowledge.token

@@ -2580,6 +2580,35 @@ class Achievement(Base):
     )
 
 
+class BadgePack(Base):
+    """徽章包（P3B）：一套可发布/回滚的徽章图片与元数据。
+
+    为什么单独建表而不改 Achievement：
+        Achievement 是成就目录（业务规则），徽章包是视觉资产（可整体换版）。
+        一个成就码可以换图，但成就是否获得、阈值、奖励不能跟着图片版本变。
+    """
+    __tablename__ = "badge_pack"
+
+    id = Column(Integer, primary_key=True, autoincrement=True, comment="主键")
+    pack_id = Column(String(64), nullable=False, index=True, comment="包 ID")
+    version = Column(String(20), nullable=False, comment="包版本 semver")
+    name = Column(String(80), nullable=False, comment="包名称")
+    owner = Column(String(80), nullable=False, comment="维护人")
+    description = Column(String(500), comment="说明")
+    manifest = Column(JSON, nullable=False, comment="完整 pack.json")
+    sha256 = Column(String(64), nullable=False, comment="pack.json 的 sha256")
+    status = Column(String(16), default="published", comment="draft/published/revoked")
+    created_by = Column(BigInteger, ForeignKey("sys_user.user_id"), comment="导入管理员")
+    created_at = Column(DateTime, default=datetime.now, comment="导入时间")
+    published_at = Column(DateTime, default=datetime.now, comment="发布时间")
+
+    __table_args__ = (
+        UniqueConstraint("pack_id", "version", name="uk_badge_pack_version"),
+        Index("idx_badge_pack_status", status),
+    )
+
+
+
 class UserAchievement(Base):
     """用户成就表（幂等核心：唯一约束）"""
     __tablename__ = "user_achievement"

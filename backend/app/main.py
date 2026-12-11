@@ -49,7 +49,8 @@ from .api.v1.identity import auth_qrcode
 from .api.v1.identity import devices
 from .api.v1.platform import feedback, notifications
 from .api.v1.platform import site as site_api
-from .api.v1.growth import achievements, checkin
+from .api.v1.growth import achievements, checkin, badge_packs
+from .api.v1.platform import admin_badge, admin_vault
 from .api.v1.growth import study_plan
 from .api.v1.growth import profile
 from .api.v1.growth import review
@@ -690,6 +691,9 @@ app.include_router(weekly_task_catalog.router, tags=["周任务设计"])
 app.include_router(admin_shop.router, tags=["管理员端-金币商城"])
 app.include_router(admin_shop_options.router, tags=["管理员端-商城选项"])
 app.include_router(achievements.router, tags=["成就"])
+app.include_router(badge_packs.router, tags=["徽章包"])
+app.include_router(admin_badge.router)
+app.include_router(admin_vault.router)
 app.include_router(checkin.router, tags=["每日签到"])
 app.include_router(feedback.router, tags=["意见反馈"])
 app.include_router(feedback.admin_router, tags=["反馈管理"])
