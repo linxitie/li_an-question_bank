@@ -1,0 +1,1809 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>徽章渲染工作台 · 砺安</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="x-shader/x-fragment" id="badge-fragment-shader">
+precision mediump float;
+
+/* 徽章伪3D 片元着色器：距离场解码 → 高度场 → 邻域差分法线 → Blinn-Phong 光照 */
+/* 仅正视图：只做缩放/平移，不做侧向几何与旋转预览 */
+/* 注意：本片元**不声明 uSampler**（PixiJS 会无条件赋 uniform，但程序里没有该 location
+ * 时它不会被同步，无副作用）。精灵一律是纯白贴图，所有数据都走下面的独立 sampler；
+ * 不声明可以省下 1 个纹理单元——WebGL1 只保证 8 个，纹理单元越少越不容易链接失败。 */
+
+varying vec2 vTextureCoord;
+/* SDF 距离场单独采样。
+ * 原因：精灵贴图会经 Pixi 预乘 alpha，而本纹理 A 通道是数据（外轮廓距离低字节），
+ * 预乘会破坏 rgb，产生同心环状伪影。独立 sampler 直接读取原始字节。 */
+uniform sampler2D uSdfTex;
+/* 底座 SDF 独立采样（R+G = 底座固体距离 16bit，B+A = 底座边框距离 16bit），
+ * 与 uSdfTex 同理：A 通道是数据，不能走预乘 alpha 的 uSampler */
+uniform sampler2D uBaseSdfTex;
+/* 导入图案彩色基色（P0-1）：与 uSdfTex 同为独立 sampler，避免预乘 alpha 破坏颜色 */
+uniform sampler2D uAlbedoTex;
+/* 区域填色贴图（封闭区域平涂色）：RGBA，rgb = 平涂色、a = 该区域是否已填。
+ * 与 uAlbedoTex 同为独立 sampler（避免预乘 alpha 在区域边界产生暗边） */
+uniform sampler2D uPaintTex;
+/* 区域 id 贴图（R+G = 区域 id 16bit，B = 材质槽，A = id 掩码）与颜色覆盖贴图
+ * （RGB = 覆盖色，A = 是否覆盖）：与 uPaintTex 同为独立 sampler，避免预乘破坏数据通道。
+ * 本任务只声明，不采样（采样逻辑属 T4） */
+uniform sampler2D uIdTex;
+uniform sampler2D uRegionColorTex;
+uniform float uPaintOn;
+/* 图案层 UV(suv) → 填色贴图 UV 的仿射（区域图固定内容取景，SDF 取景随底座变化） */
+uniform vec2 uPaintUvScale;
+uniform vec2 uPaintUvOffset;
+
+/* 逐区域材质 LUT / 高度 / 选中描边（P1 区域级编辑）：
+ * WebGL1 / GLSL ES 1.00 禁止用动态表达式索引 uniform 数组
+ * （真机报错 "Index expression can only contain const or loop symbols"），
+ * 故材质预设与区域高度统一打包进一张 256×2 的 LUT 纹理 uRegionLut（texture2D 动态 UV 合法）：
+ * 第 0 行（v=0.25）= 区域 id → 高度偏移（R，byte 0..255 → px@2048，乘 uRegionHeightScale）；
+ * 第 1 行（v=0.75）= 材质预设，槽 s=1..6 每槽占 5 个 texel [s*5 .. s*5+4]
+ *   +0 rgb=基色 a=ambient / +1 diffuse,specular,metallic,roughness /
+ *   +2 shininess,ior,hueSpeed,holoStrength / +3 envStrength,sparkle,dispersion,transmission /
+ *   +4 facetScale,facetTilt,预留,预留        （打包见 regionize.regionLutPixels，STRIDE=5） */
+uniform sampler2D uRegionLut;
+/* 高度缩放：res/2048（与原 uniform 数组同步时的 s 一致） */
+uniform float uRegionHeightScale;
+uniform vec2 uRegionUvScale;
+uniform vec2 uRegionUvOffset;
+uniform float uSelectedId;
+uniform float uHoverId;
+/* 自动配色跟随材质：1 = 区域 material===0 读 LUT 槽 8（COLORIZE），0 = 读槽 7（INHERIT = 该图案材质） */
+uniform float uColorizeOn;
+/* R11 区域读取总门控：regionGraph 为空（占位白纹理）时为 0，片元跳过全部区域读取 */
+uniform float uRegionOn;
+
+/* 视图变换：屏幕坐标映射回 SDF 纹理坐标（缩放/平移） */
+uniform vec2 uViewScale;
+uniform vec2 uViewOffset;
+
+/* SDF 参数 */
+uniform float uMaskRange;
+uniform float uOuterRange;
+uniform float uSdfSize;
+uniform float uEps;
+uniform float uAaPx;
+
+/* 立体分层参数（px@2048 基准，按分辨率缩放） */
+uniform float uChamferWidth;
+uniform float uChamferHeight;
+uniform float uChamferFalloff;
+uniform float uReliefHeight;
+uniform float uReliefSoft;
+uniform float uBaseHeight;
+uniform float uDepthScale;
+
+/* 材质参数 */
+uniform vec3 uBaseColor;
+uniform float uAmbient;
+uniform float uDiffuse;
+uniform float uSpecular;
+uniform float uShininess;
+uniform float uMetallic;
+uniform float uRoughness;
+uniform float uIor;
+uniform float uHoloOn;
+uniform float uHueSpeed;
+uniform float uHoloStrength;
+uniform float uTime;
+uniform float uAlbedoOn;
+
+/* v1.1 追加材质参数（与环境反射 / 碎面 / 火彩 / 假透底一一对应）。
+ * 六者同时为 0 时 shader 里的追加块整块跳过，已验收材质逐像素不变。
+ * 逐区域材质走 uRegionLut（stride 5），这里是全局图案材质的标量通路。 */
+uniform float uEnvStr;        /* 0..2  程序化环境反射强度 */
+uniform float uFacetScale;    /* 0..255 碎面格数（横跨图案内容 UV），0 = 关闭 */
+uniform float uFacetTilt;     /* 0..1  碎面倾斜幅度（切线斜率） */
+uniform float uSparkle;       /* 0..1  火花强度 */
+uniform float uDispersion;    /* 0..2  火彩色散强度 */
+uniform float uTransmission;  /* 0..1  假折射透底混合系数 */
+/* 材质优先（导入素材开关）：1 = 图案填充色不再覆盖材质基色 */
+uniform float uMatPriority;
+
+/* 程序化纹路参数 */
+uniform float uTexType;
+uniform float uTexScope;
+uniform float uTexDensity;
+uniform float uTexDepth;
+uniform float uTexBlur;
+uniform float uTexFalloff;
+uniform float uCosA;
+uniform float uSinA;
+uniform vec2 uTexCenterPx;
+uniform float uBadgeRadius;
+
+/* 光照参数 */
+uniform vec3 uLightDir;
+uniform vec3 uLightColor;
+uniform vec3 uFillDir;
+uniform float uLightIntensity;
+uniform float uAmbientLight;
+uniform float uFillIntensity;
+
+uniform float uDebug;
+
+/* 线稿材质增强（按墨线典型半宽自动判定；实心底板时 uLineMode = 0，完全走原路径）：
+ * uLineMode      0..1 线稿适配强度
+ * uSlopeCap      图案高度相对「到墨线边界距离」的斜率上限（细线≈0.4，实心≈8 即不限）
+ * uLineMetalFill 斜面金属补光强度（倾斜面保留基色，避免金属只剩环境色发黑） */
+uniform float uLineMode;
+uniform float uSlopeCap;
+uniform float uLineMetalFill;
+
+/* 双 Pass：0 = 底板层，1 = 图案层。两个 Pass 共用同一份着色器源码，
+ * 由 uPass 在 main 入口分流；底板与图案各自一张 sprite/filter，图层变换互不影响 */
+uniform float uPass;
+
+/* 底板图层参数 */
+uniform float uBaseEnabled;
+uniform float uBaseMaskRange;
+uniform float uBaseOuterRange;
+uniform vec3 uBaseFillColor;
+/* 底座边框材质（独立于图案材质的一组 uniform） */
+uniform vec3 uBmBaseColor;
+uniform float uBmAmbient;
+uniform float uBmDiffuse;
+uniform float uBmSpecular;
+uniform float uBmShininess;
+uniform float uBmMetallic;
+uniform float uBmRoughness;
+uniform float uBmIor;
+uniform float uBmHoloOn;
+uniform float uBmHueSpeed;
+uniform float uBmHoloStrength;
+/* 边框材质的追加项（与图案同一套语义；边框通常不用碎面/透底，但保持结构对称） */
+uniform float uBmEnvStr;
+uniform float uBmFacetScale;
+uniform float uBmFacetTilt;
+uniform float uBmSparkle;
+uniform float uBmDispersion;
+uniform float uBmTransmission;
+
+/* 图层变换（内容 → 徽章 UV 的正向变换：b = R(rot)·((l−0.5)·scale) + 0.5 + off）
+ * off 为 UV 位移（正 = 内容向右/下移动），rot = (cos, sin)，scale 为图层缩放 */
+uniform vec2 uPatternUvOff;
+uniform float uPatternUvScale;
+uniform vec2 uPatternRot;
+uniform vec2 uBaseUvOff;
+uniform float uBaseUvScale;
+uniform vec2 uBaseRot;
+/* 图案 Pass 是否按底板裁切（底板启用且可见时才裁切） */
+uniform float uBaseClip;
+/* 裁切基准：0 = 按底座外侧(solid)，1 = 按边框里侧(inner)，2 = 不裁切 */
+uniform float uClipMode;
+uniform float uBaseInnerRange;
+/* 底座内接形场（R+G = 内接形距离 16bit）：与 uBaseSdfTex 同为独立 sampler
+ * （A 通道是数据而非 alpha，不能走预乘 alpha 的 uSampler） */
+uniform sampler2D uBaseInnerTex;
+/* 线稿预览：1 = 关闭光照，只输出原始/填充平涂色 */
+uniform float uUnlit;
+
+/* 图层调试视图：0 = 正常，1 = 只底色，2 = 只底座边框（图案 Pass 由 JS 控制显隐） */
+uniform float uBaseDebug;
+
+/* ================= 文本图层（uPass = 2） =================
+ * 所有可见文本层在 CPU 侧合成到**同一张 RGBA 图**（每层自带材质，故图上要带材质信息）：
+ *   R = 合成后的字面遮罩（0..1，自下而上 over 合成）
+ *   G = 最上层贡献该像素的材质槽（0..6，还原 = floor(G*255+0.5)）
+ *   B = 该层的字面高度偏移（0..0.3 归一化，用于斜面强度）
+ *   A = 是否存在文本（0/255）
+ * 只用 1 个 sampler（不是 6 个）——WebGL1 纹理单元下限是 8，且 ANGLE 对 sampler 数组
+ * 按循环变量索引很挑剔，合成成一张图同时避开两个坑。 */
+/* 文本颜色复用已声明的 uAlbedoTex 采样器（文本 Pass 里不读图案 albedo），
+ * 避免新增第 10 个纹理单元（WebGL1 历史的 9 单元上限）。 */
+/* 文本阴影（单层灰色复制偏移）：方向由 uLightDir 方位角派生；距离 = maxDist × cos(仰角) */
+/* 文本材质总开关（S2-5）：1 = 槽 0/1..6 走材质光照、7 = 平涂；0 = 全部按平涂（逃生阀） */
+/* 单框 GPU 预览（uPass = 3）：badgeUv → 框局部 UV 的逆仿射 */
+
+/* 16bit 双通道距离解码（正值 = 徽章内部）。
+ * 通道在 GPU 上是归一化值 0..1，还原字节值须 ×255：
+ * 高字节 ×255×256 + 低字节 ×255，再 /65535 得打包前的 0..1。 */
+float maskDist(vec4 t) {
+  return ((t.r * 65280.0 + t.g * 255.0) / 65535.0 - 0.5) * 2.0 * uMaskRange;
+}
+float outerDist(vec4 t) {
+  return ((t.b * 65280.0 + t.a * 255.0) / 65535.0 - 0.5) * 2.0 * uOuterRange;
+}
+float baseSolidDist(vec4 t) {
+  return ((t.r * 65280.0 + t.g * 255.0) / 65535.0 - 0.5) * 2.0 * uBaseMaskRange;
+}
+float baseStrokeDist(vec4 t) {
+  return ((t.b * 65280.0 + t.a * 255.0) / 65535.0 - 0.5) * 2.0 * uBaseOuterRange;
+}
+/* 内接形场解码（正值 = 在边框里侧之内）：与 baseSolidDist 同式、同量程体系 */
+float innerDist(vec4 t) {
+  return ((t.r * 65280.0 + t.g * 255.0) / 65535.0 - 0.5) * 2.0 * uBaseInnerRange;
+}
+
+/* 徽章 UV → 图层内容 UV（正向变换的逆：平移 → 缩放 → 反向旋转）。
+ * 两个图层各自调用，天然支持独立位移 / 缩放 / 旋转，且零 SDF 重算 */
+vec2 layerUv(vec2 b, vec2 off, float scale, vec2 rot) {
+  vec2 p = (b - 0.5 - off) / max(scale, 0.02);
+  return vec2(p.x * rot.x + p.y * rot.y, -p.x * rot.y + p.y * rot.x) + 0.5;
+}
+
+/* 底板裁切（图案 Pass / 文本 Pass / 单框预览 Pass 共用，唯一实现）：
+ * 返回「到裁切边界的距离」：>0 在内、<=0 在外；uBaseClip=0（底板不可见）或
+ * uClipMode=2（不裁切）时返回 1.0 —— 与改动前逐值一致。 */
+float sharedClipDist(vec2 badgeUv) {
+  if (uBaseClip < 0.5 || uClipMode > 1.5) return 1.0;
+  vec2 buv0 = layerUv(badgeUv, uBaseUvOff, uBaseUvScale, uBaseRot);
+  return (uClipMode < 0.5)
+    ? baseSolidDist(texture2D(uBaseSdfTex, buv0))      /* 底座外侧（默认） */
+    : innerDist(texture2D(uBaseInnerTex, buv0));       /* 边框里侧 */
+}
+
+/* 区域 id 解码（P1 区域级编辑）：uIdTex 的 R+G 存区域 id（16bit，NEAREST 采样保证
+ * 字节精确，否则区域边界插值破坏 id 判等与材质 LUT 索引），B 存材质槽（0..6），
+ * A 存 id 掩码。regionIdUv(ruv) 读区域图 UV；regionIdAt(puv) 读图案层内容 UV。
+ * 注意：必须声明在 heightAt 之前，heightAt 会调用 regionIdAt 叠加区域高度。 */
+float regionIdUv(vec2 ruv) {
+  vec4 id = texture2D(uIdTex, ruv);
+  return floor(id.r * 255.0 + 0.5) + floor(id.g * 255.0 + 0.5) * 256.0;
+}
+float regionIdAt(vec2 puv) { return regionIdUv(puv * uRegionUvScale + uRegionUvOffset); }
+
+float texHeight(vec2 uv, float m);
+/* 前向声明：GLSL ES 1.00 要求「先声明后使用」，regionHeight 被上方 heightAt 调用、
+ * matLutFetch 被下方 matRegion 调用，实际定义在 LUT 采样区（texHeight 定义之后） */
+float regionHeight(float rid);
+vec4 matLutFetch(float s, float row);
+
+/* 底座高度贡献：边界倒角（底座外缘齐平）+ 边框浮雕（环带凸起）；
+ * 底色为 0 高度平面（浮雕只作用于边框场正值区，fill 区不抬起） */
+float baseHeightAt(vec2 buv) {
+  vec4 tb = texture2D(uBaseSdfTex, buv);
+  float bs = baseSolidDist(tb);
+  float h = 0.0;
+  float uu = max(bs, 0.0) / max(uChamferWidth, 0.5);
+  float pk = clamp(uChamferFalloff, 0.05, 0.95);
+  h += uChamferHeight * smoothstep(0.0, pk, uu) * (1.0 - smoothstep(pk, 1.0, uu));
+  float bst = max(baseStrokeDist(tb), 0.0);
+  float rStart = uChamferWidth * 0.6;
+  h += uReliefHeight * (1.0 - smoothstep(rStart, rStart + uReliefSoft, bst));
+  return h;
+}
+
+/* 图案层高度场（只含图案自身，底板由独立 Pass 渲染）：
+ * 镂空 = 0.0 → 底板高度 → 浮雕（软边）→ 外轮廓倒角隆起 → 纹路扰动。
+ * puv 为图案层内容 UV（已完成图层位移/缩放/旋转）。
+ * 线稿增强：高度收敛到 uSlopeCap × 到墨线边界的距离 —— 边界处高度必为 0（消除断崖），
+ * 细线的整个可用深度很小 → 自动变成极浅的凸面，金属高光才能覆盖整条线；
+ * 粗实心区域 m 很大，min 不生效 → 保持原有立体观感。 */
+float heightAt(vec2 puv) {
+  vec4 t = texture2D(uSdfTex, puv);
+  float m = maskDist(t);
+  float h = uBaseHeight;
+  if (m <= 0.0) return h;
+  float o = max(outerDist(t), 0.0);
+  float rStart = uChamferWidth * 0.6;
+  float hAbove = uReliefHeight * (1.0 - smoothstep(rStart, rStart + uReliefSoft, m));
+  float uu = o / max(uChamferWidth, 0.5);
+  float pk = clamp(uChamferFalloff, 0.05, 0.95);
+  hAbove += uChamferHeight * smoothstep(0.0, pk, uu) * (1.0 - smoothstep(pk, 1.0, uu));
+  hAbove += texHeight(puv, m);
+  hAbove = min(hAbove, uSlopeCap * m);
+  if (uRegionOn > 0.5) {
+    float rid = regionIdAt(puv);
+    hAbove += regionHeight(rid);
+  }
+  return h + hAbove;
+}
+
+/* 程序化纹路（高度扰动）：0.0 无 / 1.0 同心圆 / 2.0 竖向拉丝 / 3.0 斜向拉丝。
+ * uv 为图案层采样坐标（puv）：纹路跟随图案位置/缩放/旋转；圆纹半径随图层缩放。
+ * P0-6：竖向拉丝固定竖向（不受角度影响），斜向拉丝才用 uTexAngle。 */
+float texHeight(vec2 uv, float m) {
+  if (uTexType < 0.5) return 0.0;
+  float scope = mix(
+    smoothstep(uChamferWidth * 0.6, uChamferWidth * 0.6 + uReliefSoft, m),
+    step(0.5, m),
+    uTexScope);
+  if (scope < 0.01) return 0.0;
+  vec2 p = (uv - 0.5) * uSdfSize;
+  float n;
+  if (uTexType < 1.5) {
+    /* 同心圆螺纹：绕中心径向（保留原旋转） */
+    vec2 q = mat2(uCosA, -uSinA, uSinA, uCosA) * p;
+    float rr = max(uBadgeRadius * uPatternUvScale, 1.0);
+    float r = length(q - uTexCenterPx - uPatternUvOff * uSdfSize);
+    float fade = exp(-uTexFalloff * r / rr);
+    n = 0.5 + 0.5 * sin(r * uTexDensity * 6.28318 / rr);
+    n = 0.5 + (n - 0.5) * fade;
+  } else {
+    /* 竖向拉丝（类型 2）固定竖向：用未旋转 p.x；斜向拉丝（类型 3）用旋转后 x */
+    float v = uTexType < 2.5
+      ? p.x
+      : (mat2(uCosA, -uSinA, uSinA, uCosA) * p).x;
+    float fx = fract(v * uTexDensity / max(uBadgeRadius * uPatternUvScale, 1.0));
+    float sharp = abs(fx - 0.5) * 2.0;
+    float soft = 0.5 + 0.5 * sin(v * uTexDensity * 6.28318 / max(uBadgeRadius * uPatternUvScale, 1.0));
+    n = mix(sharp, soft, uTexBlur);
+  }
+  return (n - 0.5) * uTexDepth * scope;
+}
+
+/* HSV / RGB 互转（全息色相滚动用） */
+vec3 hsv2rgb(vec3 c) {
+  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+vec3 rgb2hsv(vec3 c) {
+  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  float e = 1.0e-10;
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+/* ===== 程序化环境（v1.1，无纹理）=====
+ * 金属没有漫反射，画面亮度全靠「反射环境 + 高光」；原来只有一盏灯 → 粗糙度不参与成像、
+ * 六种材质只能靠底色区分。这里用解析式摄影棚近似一张 HDRI：
+ *   ① 天空-地面梯度（R.y）→ 给金属体积感
+ *   ② 主光柔光箱（方向 = uLightDir）→ 迎光斜面出现反射带
+ *   ③ 背墙补反（-L 方向）→ 背光面不死黑
+ * 常量写成 const，不占 uniform 预算；rough 越大 lobe 越宽、峰值越低（能量守恒的近似）。 */
+const float ENV_BASE = 0.03;
+const float ENV_SKY  = 0.16;
+const float ENV_BOX  = 0.55;
+const float ENV_BACK = 0.10;
+const float ENV_EDGE = 0.55;
+
+float envLobe(vec3 R, float rough) {
+  float r = clamp(rough, 0.02, 1.0);
+  /* 屏幕 y 向下，故 R.y < 0 = 朝上（迎光侧） */
+  float sky = smoothstep(ENV_EDGE, -ENV_EDGE, R.y);
+  float shin = mix(60.0, 1.0, r);
+  float box = pow(max(dot(R, normalize(uLightDir)), 0.0), shin) * mix(1.0, 0.25, r);
+  float back = pow(max(dot(R, normalize(vec3(-uLightDir.xy, -0.5))), 0.0), mix(3.0, 1.0, r));
+  return ENV_BASE + ENV_SKY * sky + ENV_BOX * box + ENV_BACK * back;
+}
+
+/* 材质参数包：图案与底座边框两套独立材质经 Mat 传入 shade，光照逻辑复用。
+ * 结构体定义与构造必须置于 shade 之前（GLSL ES 1.00 无隐式原型） */
+struct Mat {
+  vec3 baseColor;
+  float ambient;
+  float diffuse;
+  float specular;
+  float shininess;
+  float metallic;
+  float roughness;
+  float ior;
+  float holoOn;
+  float hueSpeed;
+  float holoStrength;
+  float metalFill;
+  /* v1.1 追加（顺序锁定，构造点必须逐字对应） */
+  float envStrength;
+  float sparkle;
+  float dispersion;
+  float transmission;
+  float facetScale;
+  float facetTilt;
+};
+/* 图案材质：线稿模式下宽化高光（金属 shininess 高，倾斜线面否则完全吃不到高光），
+ * 并开启斜面金属补光；实心底板 uLineMode = 0 → 与原参数完全一致 */
+Mat matShape() {
+  float shin = mix(uShininess, max(5.0, uShininess * 0.22), uLineMode);
+  return Mat(uBaseColor, uAmbient, uDiffuse, uSpecular, shin, uMetallic,
+    uRoughness, uIor, uHoloOn, uHueSpeed, uHoloStrength, uLineMetalFill,
+    uEnvStr, uSparkle, uDispersion, uTransmission, uFacetScale, uFacetTilt);
+}
+Mat matBase() {
+  return Mat(uBmBaseColor, uBmAmbient, uBmDiffuse, uBmSpecular, uBmShininess, uBmMetallic,
+    uBmRoughness, uBmIor, uBmHoloOn, uBmHueSpeed, uBmHoloStrength, 0.0,
+    uBmEnvStr, uBmSparkle, uBmDispersion, uBmTransmission, uBmFacetScale, uBmFacetTilt);
+}
+/* 图案材质：开启 albedo 时，仅对「有彩色（非黑白灰）的不透明像素」用导入原色覆盖基色；
+ * 黑白线稿/描边仍用材质基色（金属），实现 P0-1 导入保色又不丢失金属线。
+ * 注意：本函数当前全仓无调用点（死代码，保留以免扩大改动面）；
+ *       若将来启用，必须同步 uMatPriority，否则「材质优先」开关对它无效。 */
+Mat matShapeShade(vec4 albedo) {
+  Mat mt = matShape();
+  if (uAlbedoOn > 0.5) {
+    vec3 c = albedo.rgb;
+    float chroma = max(max(abs(c.r - c.g), abs(c.g - c.b)), abs(c.b - c.r));
+    float isColored = step(0.05, chroma) * albedo.a;
+    mt.baseColor = mix(mt.baseColor, c, isColored);
+  }
+  return mt;
+}
+
+/* LUT 纹理采样（WebGL1 无动态数组索引，改用 texture2D 动态 UV）：
+ * uRegionLut 为 **256×4** RGBA8 + NEAREST（2026-12-03 由 256×2 扩展），
+ * texel 中心 = (index + 0.5) / 256，行中心 = (row + 0.5) / 4。
+ *  - regionHeight：第 0 行 R = 高度偏移 byte，还原为 px@2048 后乘分辨率缩放 uRegionHeightScale
+ *  - matLutFetch：第 1 行，每槽 STRIDE=5 个 texel（行 0..4）分别取各组材质参数
+ *  - flatLutFetch：第 2 行，每槽 STRIDE=6 个 texel，取平面配色（色点 + 标量）
+ * 打包侧见 regionize.regionLutPixels；两边的乘数必须成对修改（test-materials.cjs 守护） */
+const float LUT_ROWS = 4.0;
+float regionHeight(float rid) {
+  return texture2D(uRegionLut, vec2((clamp(rid, 0.0, 255.0) + 0.5) / 256.0, 0.125)).r * 255.0 * uRegionHeightScale;
+}
+float lutRowV(float row) { return (row + 0.5) / LUT_ROWS; }
+vec4 matLutFetch(float s, float row) {
+  return texture2D(uRegionLut, vec2((s * 5.0 + row + 0.5) / 256.0, lutRowV(1.0)));
+}
+/* 平面配色 texel（第 2 行）：s 为材质槽，i 为槽内序号 0..5 */
+vec4 flatLutFetch(float s, float i) {
+  return texture2D(uRegionLut, vec2((s * 6.0 + i + 0.5) / 256.0, lutRowV(2.0)));
+}
+
+/* 材质包解包（唯一真源）：LUT 5 个 texel + metalFill → Mat。
+ * 乘数必须与 js/regionize.js#writeLutSlot 成对（test-material-lut.cjs 守护往返一致）。
+ *
+ * 注意单位：matLutFetch 返回的是**归一化纹理值**（0..1），而 writeLutSlot 写入的
+ * 有的是归一化量（×255 存字节），有的是原量（如 shininess / facetScale 直接存整数）。
+ * 因此解码侧必须逐字段按编码侧的同一系数还原：
+ *   shininess 存 0..255 整数 → ×255；ior 存 v/2.55 → ×2.55；
+ *   hueSpeed / envStrength / dispersion 存 v/2 → ×2；
+ *   facetScale 存 round(v) 整数 → ×255（漏乘会让 72 读回成 0.28，碎面尺度失效）。
+ *
+ * metalFill 由调用方显式给出：图案 / 文本的槽 0 与槽 1..6 一律取 uLineMetalFill；
+ * 只有配色槽（matColorize）传 0.0 —— 它承载颜色而非材质，不该加斜面补光。 */
+Mat texelToMat(vec4 a, vec4 b, vec4 c, vec4 d, vec4 e, float metalFill) {
+  return Mat(a.rgb, a.a, b.x, b.y, c.x * 255.0, b.z, b.w, c.y * 2.55,
+             step(0.001, c.w), c.z * 2.0, c.w, metalFill,
+             d.x * 2.0, d.y, d.z * 2.0, d.w, e.x * 255.0, e.y);
+}
+
+/* 逐区域材质（P1 区域级编辑）：槽 0 = inherit 走 matShape()（全局标量 uniform），
+ * 槽 1..6 = 从 uRegionLut 第 1 行索引六种预设参数（值来自 NS.materials.PRESETS）。 */
+Mat matRegion(float slot) {
+  if (slot < 0.5) return matShape();
+  /* clamp 到 1..6：id 图 B 通道异常值（或占位纹理）会解出越界槽，
+   * texture2D 的 CLAMP_TO_EDGE 会读到行尾垃圾 texel → 必须钳住 */
+  float s = clamp(floor(slot + 0.5), 1.0, 6.0);
+  return texelToMat(matLutFetch(s, 0.0), matLutFetch(s, 1.0), matLutFetch(s, 2.0),
+                    matLutFetch(s, 3.0), matLutFetch(s, 4.0), uLineMetalFill);
+}
+
+/* INHERIT（文本材质槽 0）：读 LUT 第 7 槽 = 图案层当前全局材质（state.mat 实时值），
+ * 因此切换图案材质时文本会自动跟随（无需重烘文本，只需重传 LUT）。
+ * 逐图案作用域后：图案 Pass 的槽 7 写入的是该图案的 effective 材质。
+ *
+ * metalFill 必须与 matShape() / matRegion() 同源（uLineMetalFill）：槽 7 与槽 1..6 用的是
+ * 同一份 LUT 编码，若这里写死常数，槽 0 与槽 1..6 在相同光照下亮度就不一致。
+ * 金属材质 kd = diffuse×(1−metallic) 为 0，漫反射项消失；再少掉斜面补光就只剩环境色，
+ * 表现为「材质效果没了」。金属材质的 kd 为 0，靠这条补光才有倾斜面层次。 */
+Mat matInherit() {
+  return texelToMat(matLutFetch(7.0, 0.0), matLutFetch(7.0, 1.0), matLutFetch(7.0, 2.0),
+                    matLutFetch(7.0, 3.0), matLutFetch(7.0, 4.0), uLineMetalFill);
+}
+
+/* COLORIZE（自动配色槽 8，来自 uColorizeOn）：该图案 fill.auto.syncMat 为真时读槽 8，
+ * 使自动配色出来的颜色不被切换整体材质打断（见方案 03 册 §2.4）。 */
+Mat matColorize() {
+  return texelToMat(matLutFetch(8.0, 0.0), matLutFetch(8.0, 1.0), matLutFetch(8.0, 2.0),
+                    matLutFetch(8.0, 3.0), matLutFetch(8.0, 4.0), 0.0);
+}
+
+/* ===== 钻石增强（v1.1）=====
+ * 四层：碎面法线 → 假折射透底 → 火彩/火花 → 折射亮边。
+ * 门控：三个参数全为 0 时原样返回 → 其他材质零代价。
+ *
+ * mediump 红线（precision mediump float，10 位尾数）：
+ *   · 禁止 sin(大参数)（范围 ±2^14 会溢出）→ 用 Hoskins 无三角函数哈希，坐标先压到 <256
+ *   · pow 指数上限 96（再高在部分实现下直接归零，碎面会「全黑」）
+ *   · 禁用 dFdx/dFdy → 抗锯齿只能按已知分辨率做解析式淡出 */
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+/* badgeUv：徽章 UV（透底要回算底板 UV）
+ * puv    ：图案内容 UV（碎面频率域，随图层缩放/旋转）——定义在 UV 空间，故跨分辨率稳定
+ * m0     ：到图案边界的距离（px@当前分辨率），用于只在图案内部扰动
+ * N      ：几何法线；col：已由 shade() 算好的颜色 */
+vec3 facetEnhance(vec2 badgeUv, vec2 puv, float m0, vec3 N, vec3 col, Mat mt) {
+  if (mt.facetScale < 0.5 && mt.transmission < 0.001 && mt.sparkle < 0.001) return col;
+
+  /* ---- 1) 碎面：分片常量随机倾斜（锐利的面片边界正是「碎」的来源） ---- */
+  float fs = max(mt.facetScale, 1.0);
+  vec2 cell = floor(puv * fs);
+  float hA = hash12(cell);
+  float hB = hash12(cell + 19.19);
+  float ang = hA * 6.28318;
+  float mag = sqrt(hB) * mt.facetTilt;
+  vec2 tilt = vec2(cos(ang), sin(ang)) * mag;
+  /* 只在图案内部扰动：倒角/描边保留几何法线，否则外缘会「碎裂」 */
+  float inner = smoothstep(uEps, uEps * 8.0, m0);
+  /* 单元过小（<3px）时淡出：高 facetScale + 低分辨率下防摩尔纹（无 dFdx，用已知分辨率算） */
+  inner *= smoothstep(1.5, 3.0, uSdfSize / fs);
+  vec3 Nf = normalize(vec3(N.xy + tilt * inner, max(N.z, 0.02)));
+
+  /* ---- 2) 假折射透底：映出下方底板底色（1 次 SDF 采样区分「下方确有底板」） ---- */
+  if (mt.transmission > 0.001 && uBaseEnabled > 0.5) {
+    vec2 buv2 = layerUv(badgeUv, uBaseUvOff, uBaseUvScale, uBaseRot);
+    vec4 tb2 = texture2D(uBaseSdfTex, buv2);
+    float hasBase = step(-uAaPx, baseSolidDist(tb2));
+    vec3 underCol = uBaseFillColor * 1.15;              /* 折射提亮 */
+    float t = mt.transmission * hasBase * (0.55 + 0.45 * clamp(Nf.z, 0.0, 1.0));
+    col = mix(col, underCol, t);
+  }
+
+  /* ---- 3) 火彩 + 火花 ---- */
+  if (mt.sparkle > 0.001) {
+    vec3 H2 = normalize(uLightDir + vec3(0.0, 0.0, 1.0));
+    float sp = pow(max(dot(Nf, H2), 0.0), 96.0);
+    float spFill = pow(max(dot(Nf, normalize(uFillDir + vec3(0.0, 0.0, 1.0))), 0.0), 96.0) * 0.45;
+    /* 逐面色相：真实色散是 IOR 随波长变化，这里用面片哈希错开 RGB → 「火彩」 */
+    float hue = fract(hA + 0.37 * (Nf.x + Nf.y) * mt.dispersion);
+    vec3 fire = hsv2rgb(vec3(hue, 0.72, 1.0));
+    col += fire * (sp + spFill) * mt.sparkle * 1.6;
+  }
+
+  /* ---- 4) 折射亮边：掠射角提亮 ---- */
+  col += vec3(pow(1.0 - clamp(N.z, 0.0, 1.0), 3.0) * 0.30) * mt.transmission;
+
+  /* 追加项可能超 1.0；截断在 1.9 防止三通道同时饱和成白死块（总册 4.4） */
+  return min(col, vec3(1.9));
+}
+
+/* 简化 Blinn-Phong + 菲涅尔 + 全息色散（光照 uniform 全局共享，材质经 mt 传入） */
+vec3 shade(vec3 N, Mat mt) {
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  float NdotV = max(N.z, 0.0);
+
+  vec3 col = mt.baseColor * mt.ambient * uAmbientLight;
+  float kd = mt.diffuse * (1.0 - mt.metallic);
+  float ndl = max(dot(N, uLightDir), 0.0);
+  float ndf = max(dot(N, uFillDir), 0.0);
+  col += mt.baseColor * kd * (ndl * uLightColor * uLightIntensity + ndf * uFillIntensity * 0.75);
+
+  vec3 Hv = normalize(uLightDir + V);
+  float ndh = max(dot(N, Hv), 0.0);
+  float ks = mt.specular * (1.0 - mt.roughness * 0.65);
+
+  float lum = dot(mt.baseColor, vec3(0.2126, 0.7152, 0.0722));
+  float F0 = mix(0.04, lum, mt.metallic);
+  if (mt.ior > 1.0) {
+    float tt = (mt.ior - 1.0) / (mt.ior + 1.0);
+    F0 = tt * tt;
+  }
+  float fres = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
+
+  vec3 specCol = mix(vec3(1.0), mt.baseColor * 1.6, mt.metallic);
+  col += specCol * ks * fres * pow(ndh, mt.shininess) * uLightIntensity;
+
+  if (mt.holoOn > 0.5) {
+    float ang = atan(N.y, N.x);
+    float hue = uTime * mt.hueSpeed * 0.25 + ang * mt.holoStrength * 0.4;
+    vec3 hsv = rgb2hsv(mt.baseColor);
+    hsv.y = max(hsv.y, 0.8);
+    hsv.z = max(hsv.z, 0.6);
+    float h = fract(hsv.x + hue);
+    vec3 hr = hsv2rgb(vec3(fract(h - 0.07 * mt.holoStrength), hsv.y, hsv.z));
+    vec3 hg = hsv2rgb(vec3(fract(h), hsv.y, hsv.z));
+    vec3 hb = hsv2rgb(vec3(fract(h + 0.07 * mt.holoStrength), hsv.y, hsv.z));
+    vec3 irid = vec3(hr.r, hg.g, hb.b);
+    float body = mt.ambient * uAmbientLight + kd * (ndl * uLightIntensity + ndf * uFillIntensity);
+    col = mix(col, irid * body + irid * ks * pow(ndh, mt.shininess) * uLightIntensity, mt.holoStrength * 0.85);
+  }
+
+  /* 线稿金属补光：金属材质漫反射系数极小（kd = diffuse×(1−metallic)），
+   * 倾斜面拿不到高光时只剩环境色 → 近似黑。这里按倾斜程度补回基色，
+   * 让线稿的每一段斜面都保持材质本色（图案层专属，底座 metalFill = 0）。 */
+  col += mt.baseColor * (1.0 - max(N.z, 0.0)) * mt.metalFill;
+
+  /* ===== v1.1 追加项：环境反射 =====
+   * 严格「追加不修改」：上面所有行一字未动，这里只在 envStrength > 0 时叠加。
+   * envStrength = 0 时整块跳过，即便进入 +0.0 在 IEEE 下也不改数值
+   * → 黄金/白银/全息幻彩三个已验收材质逐像素不变（总册 M4）。
+   * 注意：原 F0（上方）是标量亮度、丢掉色相；金属的环境反射必须用**有色 F0**，
+   * 否则铜的反射不是橙色、铂金也压不暗 —— 故在此重建 vec3。 */
+  if (mt.envStrength > 0.001) {
+    vec3 F0v = mix(vec3(0.04), mt.baseColor, mt.metallic);
+    if (mt.ior > 1.0) { float tt = (mt.ior - 1.0) / (mt.ior + 1.0); F0v = vec3(tt * tt); }
+    vec3 R = reflect(-V, N);
+    float ev = envLobe(R, mt.roughness);
+    col += (F0v * ev + vec3(ev * 0.18) * fres) * mt.envStrength;
+  }
+  return col;
+}
+
+void main() {
+  /* 相机：屏幕坐标 → 徽章 UV（正视图，仅缩放/平移） */
+  vec2 badgeUv = (vTextureCoord - uViewOffset) / max(uViewScale, vec2(0.0001));
+
+  /* ================= 底板 Pass（uPass = 0） ================= */
+  if (uPass < 0.5) {
+    if (uBaseEnabled < 0.5) { gl_FragColor = vec4(0.0); return; }
+    vec2 buv = layerUv(badgeUv, uBaseUvOff, uBaseUvScale, uBaseRot);
+    if (buv.x < 0.0 || buv.x > 1.0 || buv.y < 0.0 || buv.y > 1.0) {
+      gl_FragColor = vec4(0.0);
+      return;
+    }
+    vec4 tb = texture2D(uBaseSdfTex, buv);
+    float bs0 = baseSolidDist(tb);
+    if (bs0 <= -uAaPx) { gl_FragColor = vec4(0.0); return; }
+    float alpha = smoothstep(-uAaPx, uAaPx, bs0);
+    if (alpha <= 0.0) { gl_FragColor = vec4(0.0); return; }
+
+    /* 法线：底板自身高度场邻域差分（在底板内容 UV 空间） */
+    vec2 ex = vec2(uEps / uSdfSize, 0.0);
+    vec2 ey = vec2(0.0, uEps / uSdfSize);
+    vec3 N = normalize(vec3(
+      -(baseHeightAt(buv + ex) - baseHeightAt(buv - ex)),
+      -(baseHeightAt(buv + ey) - baseHeightAt(buv - ey)),
+      uEps * 2.0 / uDepthScale));
+
+    vec3 col = uBaseFillColor;
+    float borderA = smoothstep(-uAaPx, uAaPx, baseStrokeDist(tb));
+    if (uUnlit < 0.5 && borderA > 0.0) col = mix(col, shade(N, matBase()), borderA);
+
+    /* 图层调试：1 = 只底色，2 = 只底座边框 */
+    if (uBaseDebug > 0.5) {
+      if (uBaseDebug < 1.5) { gl_FragColor = vec4(uBaseFillColor * alpha, alpha); return; }
+      vec3 bc = shade(N, matBase());
+      gl_FragColor = vec4(bc * alpha * borderA, alpha * borderA);
+      return;
+    }
+    gl_FragColor = vec4(col * alpha, alpha);
+    return;
+  }
+
+  /* ================= 图案 Pass（uPass = 1） ================= */
+  vec2 puv = layerUv(badgeUv, uPatternUvOff, uPatternUvScale, uPatternRot);
+  if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
+  /* 底板裁切（裁切基准可切换：底座外侧 / 边框里侧 / 不裁切）。
+   * 底板独立位移/缩放/旋转后依然正确：bu 由底板自身图层变换从徽章 UV 反算；
+   * 与文本层共用 sharedClipDist，保证两条 Pass 的裁切基准永远一致 */
+  if (sharedClipDist(badgeUv) <= -uAaPx) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
+
+  vec4 t = texture2D(uSdfTex, puv);
+  float m0 = maskDist(t);
+  vec4 albedo = texture2D(uAlbedoTex, puv);
+  /* 区域填色：平涂色贴图跟随图案层，随图案一起平移/缩放/旋转 */
+  vec4 paint = texture2D(uPaintTex, puv * uPaintUvScale + uPaintUvOffset);
+  float aInk = smoothstep(-uAaPx, uAaPx, m0);
+  float paintA = paint.a * uPaintOn;
+  float paintCov = paintA * (1.0 - aInk);
+
+  /* 调试视图：红 = 内部距离，蓝 = 外部距离 */
+  if (uDebug > 0.5) {
+    float dd = m0 / max(uMaskRange * 0.25, 0.001);
+    gl_FragColor = vec4(max(dd, 0.0), 0.0, max(-dd, 0.0), 1.0);
+    return;
+  }
+
+  /* 填色区原本在 SDF 之外（alpha = 0），用 paintA 补充图案层覆盖 */
+  float alpha = max(aInk, paintA);
+  if (alpha <= 0.0) { gl_FragColor = vec4(0.0); return; }
+
+  /* 区域 id（图案层内容 UV → 区域图 UV）：材质选择、可见性与选中描边复用同一采样结果。
+   * uRegionOn = 0（regionGraph 为空）时强制 0，避免读 WHITE 占位纹理解出越界槽位 */
+  float rid = (uRegionOn > 0.5) ? regionIdAt(puv) : 0.0;
+  /* R12 可见性：id 掩码 A<0.5 表示该区域 visible=false，直接丢弃（透出下方底板） */
+  float idA = texture2D(uIdTex, puv * uRegionUvScale + uRegionUvOffset).a;
+  if (uRegionOn > 0.5 && rid > 0.5 && idA < 0.5) { gl_FragColor = vec4(0.0); return; }
+
+  vec2 ex = vec2(uEps / uSdfSize, 0.0);
+  vec2 ey = vec2(0.0, uEps / uSdfSize);
+  vec3 N = normalize(vec3(
+    -(heightAt(puv + ex) - heightAt(puv - ex)),
+    -(heightAt(puv + ey) - heightAt(puv - ey)),
+    uEps * 2.0 / uDepthScale));
+
+  vec3 col;
+  if (uUnlit > 0.5) {
+    /* 线稿预览：关闭光照，直接输出导入原色 / 填色平涂（无 albedo 时用中性深灰） */
+    col = mix(uAlbedoOn > 0.5 ? albedo.rgb : vec3(0.12), paint.rgb, paintCov);
+  } else {
+    float slot = (uRegionOn > 0.5) ? floor(texture2D(uIdTex, puv * uRegionUvScale + uRegionUvOffset).b * 255.0 + 0.5) : 0.0;
+    /* 槽 0（跟随）在图案 Pass 里的来源：自动配色跟随材质 → 槽 8；否则 → 槽 7（该图案 effective 材质） */
+    Mat mt = matInherit();
+    if (slot >= 0.5) mt = matRegion(slot);
+    else if (uColorizeOn > 0.5) mt = matColorize();
+    vec4 rc = texture2D(uRegionColorTex, puv * uRegionUvScale + uRegionUvOffset);
+    if (uRegionOn > 0.5 && rc.a > 0.5) {
+      mt.baseColor = rc.rgb;
+    } else if (slot < 0.5 && uAlbedoOn > 0.5) {
+      vec3 c = albedo.rgb;
+      float chroma = max(max(abs(c.r - c.g), abs(c.g - c.b)), abs(c.b - c.r));
+      /* 材质优先（uMatPriority = 1）时权重归零：图案填充色不再覆盖材质基色。
+       * OFF 时乘 1.0，与原式逐位相同。只作用于本分支（区域覆盖色 / 区域填色 / 文本层不受影响） */
+      mt.baseColor = mix(mt.baseColor, c, step(0.05, chroma) * albedo.a * (1.0 - uMatPriority));
+    }
+    col = shade(N, mt);
+    /* 钻石增强（碎面/火彩/假透底）：在其他材质上全为 0 → 原样返回 */
+    col = facetEnhance(badgeUv, puv, m0, N, col, mt);
+    col = mix(col, paint.rgb, paintCov);
+  }
+
+  /* 选中/悬浮区域描边（仅对真实区域 id>0 生效，避免无选中时误给 id=0 的背景/抗锯齿边加描边） */
+  float sel = (uSelectedId > 0.5 && rid == uSelectedId) ? 1.0 : 0.0;
+  float hov = (uHoverId > 0.5 && rid == uHoverId) ? 1.0 : 0.0;
+  if (uRegionOn > 0.5 && (sel > 0.5 || hov > 0.5)) {
+    vec2 e0 = vec2(1.0) / 1024.0;
+    float nSum = regionIdAt(puv + vec2(e0.x, 0.0)) + regionIdAt(puv - vec2(e0.x, 0.0))
+               + regionIdAt(puv + vec2(0.0, e0.y)) + regionIdAt(puv - vec2(0.0, e0.y));
+    float edge = (abs(nSum - rid * 4.0) > 0.5) ? 1.0 : 0.0;
+    col = mix(col, vec3(1.0, 0.45, 0.15), sel * 0.18);
+    col = mix(col, vec3(1.0, 0.45, 0.15), (sel * 0.8 + hov * 0.5) * edge);
+  }
+  /* 滤镜按预乘 alpha 合成：输出必须预乘，否则 alpha≈0 的边缘会把原色直接叠加成亮斑 */
+  gl_FragColor = vec4(col * alpha, alpha);
+}
+</script>
+
+<!-- ============================================================
+     文本层独立片元（2026-12-03 v2：特征色径向渐变）
+
+     与图案/底板层**完全隔离**：不采样 SDF、不算高度、不求法线、不做光照，
+     也不采样任何材质贴图。立体感完全来自「5 个特征色按到笔画边界的距离插值」：
+       越靠笔画中轴 → 越亮（stops[4]）；越贴边 → 越暗（stops[0]）。
+
+     纹理单元：4 个（字形 / 颜色 / 每像素材质索引 / 特征色表），远低于 WebGL1 的 8 个下限。
+     而图案片元单独需要 8 个 —— 拆分前两者合一曾达到 9 个，超出下限。
+     ============================================================ -->
+<script type="x-shader/x-fragment" id="text-fragment-shader">
+precision mediump float;
+
+varying vec2 vTextureCoord;
+
+/* 字形图集：G = 覆盖度，B = 到字面边界的距离低 8 位，A = 标志位 */
+uniform sampler2D uTextTex;
+/* 颜色图：RGB = 轮廓色 / 纯色填充色，A = 255 字面 / 128 轮廓 / 0 空 */
+uniform sampler2D uTextColorTex;
+/* 每像素材质索引（0..N-1；255 = 纯色）。与字形图集同尺寸 */
+uniform sampler2D uTextMatIdTex;
+/* 特征色表：256×1，每材质 5 个 texel（RGB = 色值） */
+uniform sampler2D uColorLut;
+
+uniform float uTextOn;          /* 1 = 有文本 */
+uniform float uMatOn;           /* 1 = 启用渐变材质；0 = 全部纯色（逃生阀） */
+uniform float uStrokeHalfPx;    /* 典型笔画半宽 px@2048（来自位图距离 P90） */
+uniform float uGradStrength;    /* 立体强度 0.25..4 */
+uniform float uGradContrast;    /* 渐变对比 0.5..2 */
+uniform float uGradBias;        /* 亮区偏移 -0.5..0.5 */
+uniform float uTextDistUv;      /* 距离解码系数 */
+uniform float uAaPx;            /* 抗锯齿宽度（px） */
+
+/* 相机：屏幕坐标 → 徽章 UV */
+uniform vec2 uViewScale;
+uniform vec2 uViewOffset;
+
+/* 文本 atlas 域映射（2026-12-07）：badgeUv → textUv。
+ * atlas 覆盖「画布 0..1 ∪ 全部文本框包围盒」；缺省 (1,0) 时与改动前逐位相同。 */
+uniform vec2 uTextUvScale;
+uniform vec2 uTextUvOffset;
+
+/* 文本阴影（灰色复制偏移，与主 Pass 同式） */
+uniform float uTextShadowOn;
+uniform float uTextShadowMaxDist;
+uniform float uTextShadowAlpha;
+uniform vec3 uTextShadowColor;
+uniform vec2 uTextShadowOffset;
+uniform vec2 uLightDir2;        /* 阴影方向用的光向 xy（避免引用图案层的 uLightDir） */
+
+uniform float uUnlit;           /* 1 = 线稿预览，只出纯色 */
+
+/* 材质表每槽 texel 数（与 js/text-materials.js#STRIDE 一致） */
+const float MAT_STRIDE = 9.0;
+const float LUT_W = 256.0;
+/* 细笔画保护：半宽小于该值时直接回退纯色，避免整条笔画被涂成单一最亮色 */
+const float MIN_HALF_PX = 1.5;
+
+/* 取色表的第 i 个特征色（第 m 个材质）。
+ * stride 固定 9：5 色材质在生成侧已重采样成 9 个等距点，片元只有一条路径。 */
+vec3 featureColor(float m, float i) {
+  float idx = clamp(m, 0.0, 51.0) * MAT_STRIDE + clamp(i, 0.0, 8.0);
+  return texture2D(uColorLut, vec2((idx + 0.5) / LUT_W, 0.5)).rgb;
+}
+
+/* 9 点径向渐变（与 js/text-materials.js#ramp9Js 逐式对应）。
+ * 8 段 smoothstep 过渡：线性插值会在色点处出现可见折线，金属高光本应平滑衰减。
+ *
+ * 写法：累进 mix。已用 n=5/n=9 两组数据在 401 个采样点上与「选中一段」对比，
+ * 最大偏差 0.0000/255 —— 完全等价，但临时变量从 8 个降到 1 个。
+ * seg(x,i) = smoothstep(0,1,clamp(x-i,0,1))：第 i 段自己的 0..1 进度。 */
+float seg01(float x, float i) {
+  float u = clamp(x - i, 0.0, 1.0);
+  return u * u * (3.0 - 2.0 * u);
+}
+vec3 ramp9(vec3 c0, vec3 c1, vec3 c2, vec3 c3, vec3 c4,
+           vec3 c5, vec3 c6, vec3 c7, vec3 c8, float t) {
+  float x = clamp(t, 0.0, 1.0) * 8.0;
+  vec3 a = c0;
+  a = mix(a, c1, seg01(x, 0.0));
+  a = mix(a, c2, seg01(x, 1.0));
+  a = mix(a, c3, seg01(x, 2.0));
+  a = mix(a, c4, seg01(x, 3.0));
+  a = mix(a, c5, seg01(x, 4.0));
+  a = mix(a, c6, seg01(x, 5.0));
+  a = mix(a, c7, seg01(x, 6.0));
+  a = mix(a, c8, seg01(x, 7.0));
+  return a;
+}
+
+/* 阴影：文本副本沿光源对面偏移一次采样得到的覆盖度 */
+float shadowMask(vec2 uv) {
+  if (uTextShadowOn < 0.5) return 0.0;
+  vec2 h = uLightDir2;
+  float hl = length(h);
+  vec2 dir = (hl < 1e-4) ? vec2(0.0, -1.0) : -h / max(hl, 1e-4);
+  /* 2026-12-03 修复：距离不再乘 cos(仰角)。
+   * 原式在顶光时把偏移压到 0，而阴影只画在字形外像素上，
+   * 偏移 0 时采样点落回该空像素（覆盖度 0）→ 阴影完全消失。 */
+  float distUv = uTextShadowMaxDist / 2048.0;
+  vec2 o = uTextShadowOffset * distUv;
+  return texture2D(uTextTex, uv - dir * distUv + o).g * uTextShadowAlpha;
+}
+
+void main() {
+  vec2 badgeUv = (vTextureCoord - uViewOffset) / max(uViewScale, vec2(0.0001));
+  if (uTextOn < 0.5) { gl_FragColor = vec4(0.0); return; }
+  /* 文本 atlas 域 = 画布 0..1（2026-12-07 v2，已撤掉扩域）。
+   *
+   * 历史：曾引入 uTextUvScale/uTextUvOffset 把 atlas 扩到「画布 ∪ 文本包围盒」，
+   * 但 boxSize 的烘焙密度与 atlas res 无绑定，扩域会让位图按错误密度写入 —— 文字因此消失。
+   * 现在回到「atlas = 画布」，两个映射 uniform 恒为 (1,1)/(0,0)（保留声明以免再动片元）。
+   *
+   * 文字不被底座切断由两处保证，与片元无关：
+   *   1. 相机取景纳入文本包围盒；2. 文本框拖拽边界收敛到可见区。 */
+  vec2 textUv = badgeUv * uTextUvScale + uTextUvOffset;
+  if (badgeUv.x < 0.0 || badgeUv.x > 1.0 || badgeUv.y < 0.0 || badgeUv.y > 1.0) {
+    gl_FragColor = vec4(0.0); return;
+  }
+
+  /* 一次取齐：覆盖度 / 距离 / 材质索引都来自同一 uv */
+  vec4 TX = texture2D(uTextTex, textUv);
+  float a = TX.g;
+  float dPx = (TX.b * 255.0 + 0.5) / 255.0 * uTextDistUv * 2048.0;
+
+  /* 字形外：只画阴影 */
+  if (a <= 0.004) {
+    float sh = shadowMask(textUv);
+    if (sh <= 0.004) { gl_FragColor = vec4(0.0); return; }
+    vec3 shCol = mix(vec3(0.0), uTextShadowColor, 0.5);
+    gl_FragColor = vec4(shCol * sh, sh);
+    return;
+  }
+
+  vec4 C = texture2D(uTextColorTex, textUv);
+
+  /* 轮廓像素（颜色图 A=128）：纯色 + 轻微明暗 */
+  if (C.a > 0.3 && C.a < 0.7) {
+    vec3 ocol = C.rgb * (0.9 + 0.1 * smoothstep(0.0, 4.0, dPx));
+    gl_FragColor = vec4(ocol * a, a);
+    return;
+  }
+
+  vec3 col;
+  float matIdx = floor(texture2D(uTextMatIdTex, textUv).r * 255.0 + 0.5);
+  bool useMat = (uMatOn > 0.5) && (matIdx < 250.0) && (uUnlit < 0.5);
+
+  if (useMat && uStrokeHalfPx >= MIN_HALF_PX) {
+    /* 径向渐变：t=0 贴边（最暗）→ t=1 笔画中轴（最亮） */
+    float tRaw = dPx / max(uStrokeHalfPx, MIN_HALF_PX);
+    float t = tRaw * uGradStrength + uGradBias;
+    t = clamp((t - 0.5) * uGradContrast + 0.5, 0.0, 1.0);
+    col = ramp9(featureColor(matIdx, 0.0), featureColor(matIdx, 1.0),
+                featureColor(matIdx, 2.0), featureColor(matIdx, 3.0),
+                featureColor(matIdx, 4.0), featureColor(matIdx, 5.0),
+                featureColor(matIdx, 6.0), featureColor(matIdx, 7.0),
+                featureColor(matIdx, 8.0), t);
+  } else {
+    /* 纯色（无材质 / 逃生阀 / 线稿预览 / 细笔画保护） */
+    col = C.rgb;
+  }
+
+  gl_FragColor = vec4(col * a, a);
+}
+</script>
+</head>
+<body>
+<div class="app">
+  <!-- 启动失败出口：脚本加载失败 / 模块缺失 / WebGL 不可用时在此点名，避免只剩一句 TypeError -->
+  <div id="add-menu" class="add-menu" hidden role="menu" aria-label="版式预设"></div>
+<div id="boot-error" class="boot-error" role="alert" hidden></div>
+  <header class="topbar">
+    <button class="btn ghost nav-back" id="btn-back" title="返回砺安平台">‹ 返回砺安平台</button>
+    <div class="brand">徽章渲染工作台<span class="brand-sub">砺安 · 徽章伪 3D</span></div>
+    <div class="spacer"></div>
+    <!-- 项目台账（spec-04 §4.1）：活跃项目 + 已归档分组；+ 新建；导出快照包 -->
+    <div class="project-bar">
+      <label class="project-label" for="project-select">项目</label>
+      <select id="project-select" class="project-select" aria-label="切换项目" title="切换项目（Ctrl+Tab）"></select>
+      <button class="btn ghost" id="btn-new-project" title="新建项目">+ 新建</button>
+      <button class="btn ghost" id="btn-export-project" title="导出当前项目全部快照包">导出快照包</button>
+    </div>
+    <span class="conn-badge ok" id="conn-badge" title="数据库连接状态">已连接</span>
+    <div class="progress" id="export-progress"><i id="export-progress-bar"></i></div>
+    <span class="plabel" id="export-progress-label"></span>
+    <button class="btn ghost" id="btn-toggle-panel" title="显示 / 隐藏参数面板">收起参数</button>
+    <button class="btn ghost" id="btn-toggle-snapshot" title="显示 / 隐藏快照面板">关闭快照</button>
+    <button class="btn primary" id="btn-export"
+            title="打开导出设置（按当前图层显隐导出）"
+            aria-haspopup="dialog" aria-expanded="false" aria-controls="export-pop">导出图片</button>
+  </header>
+
+  <main class="main">
+    <!-- 左侧：可折叠参数面板（按操作流排序） -->
+    <aside class="panel side-tabs" id="panel" data-tab="layers">
+      <div class="side-tabbar" role="tablist" aria-label="侧栏">
+        <button class="side-tab active" id="tab-layers" role="tab" aria-selected="true" aria-controls="pane-layers">图层</button>
+        <button class="side-tab" id="tab-params" role="tab" aria-selected="false" aria-controls="pane-params">素材与参数</button>
+        <button class="side-collapse" id="btn-collapse-side" title="收起侧栏（Alt+0）" aria-label="收起侧栏">‹</button>
+      </div>
+
+      <div class="side-pane" id="pane-layers" role="tabpanel" aria-labelledby="tab-layers">
+        <div class="layer-toolbar">
+          <button class="btn" id="btn-layer-new-text" title="新建文本层（Ctrl+Alt+N）">＋ 文本层</button>
+          <button class="btn" id="btn-text-add-box" style="flex:1" title="在本层新建文本框">＋ 文本框</button>
+        </div>
+        <div class="layer-list" id="layer-list" role="listbox" aria-label="图层栈"></div>
+        <div class="layer-empty" id="layer-empty" hidden>还没有文本层：点「＋ 文本层」开始</div>
+
+        <!-- 参数调试浮窗：body 级 fixed，初始化时 portal 到 document.body；
+             只有一层卡壳，内部 details 的边框/阴影归零（见 02 分册） -->
+        <section class="layer-params-drawer" id="layer-params-drawer"
+                 hidden role="dialog" aria-modal="false" aria-label="图层参数调试">
+          <span class="lpf-grip" id="lpf-grip" title="拖动移动面板" aria-label="拖动移动面板">⠿</span>
+          <button type="button" class="lpd-close" id="lpd-close" aria-label="关闭参数调试">×</button>
+          <div class="lpd-body" id="layer-param-slot"></div>
+        </section>
+        <div class="layer-footer">
+          <label class="check-row"><input type="checkbox" id="chk-unlit-side" title="快捷键 L"> 线稿预览</label>
+          <span class="lb-hint" id="layer-hint"></span>
+        </div>
+      </div>
+
+      <div class="side-pane" id="pane-params" role="tabpanel" aria-labelledby="tab-params" hidden>
+      <details class="sec" data-panel="source" open>
+        <summary>源文件<span class="unit-hint">导入素材</span><button class="help-btn" type="button" data-help="source" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <div class="dropzone" id="dropzone">拖拽 SVG / PNG / JPG 文件到这里<br><span class="dz-sub">或点击选择文件（位图自动矢量化转 SVG）</span></div>
+          <input type="file" id="file-input" accept=".svg,image/svg+xml,.png,image/png,.jpg,.jpeg,image/jpeg" hidden>
+          <div class="file-info" id="file-info">正在加载内置示例…</div>
+          <label class="check-row" title="开启后材质基色优先，图案填充色不再覆盖材质">
+            <input type="checkbox" id="chk-mat-priority"> 材质优先
+          </label>
+          <img class="svg-thumb" id="svg-thumb" alt="原始矢量预览">
+          <details class="sec sub" id="material-library" open>
+            <summary>素材<span class="unit-hint">内置图案库</span></summary>
+            <div class="sec-body">
+              <div class="mat-toolbar" id="material-toolbar"></div>
+              <div class="mat-cats" id="material-cats" role="tablist" aria-label="素材类别"></div>
+              <div class="mat-grid" id="material-grid"></div>
+              <div class="mat-empty" id="material-empty" hidden>素材库加载中…</div>
+            </div>
+          </details>
+          <div class="btn-row">
+            <button class="btn" id="btn-load-sample" style="flex:1">加载内置示例</button>
+            <button class="btn" id="btn-clear-svg" style="flex:1">移除图案</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="ai" open>
+        <summary>AI 文生图<span class="unit-hint">线稿生成</span><button class="help-btn" type="button" data-help="ai" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <div class="ctrl-row">
+            <span class="lbl">模型</span>
+            <select id="ai-model" style="flex:1">
+              <option value="doubao-image">Doubao 文生图（推荐）</option>
+              <option value="openai">通用 OpenAI 兼容</option>
+              <option value="mock">内置示例（离线）</option>
+            </select>
+          </div>
+          <div class="ai-field">
+            <div class="ai-prompt-title">只需写主体与状态 · 系统自动补全画面约束</div>
+            <textarea id="ai-prompt" rows="3" maxlength="200" placeholder="只写画什么：主体 + 状态，如「一册打开的书，右页翻起」"></textarea>
+            <div class="ai-field-foot">
+              <span class="hint">主体先说，系统自动补线稿/构图/线宽/黑白约束</span>
+              <span class="ai-count" id="ai-prompt-count">0/200</span>
+            </div>
+            <div class="ai-repeat-hint" id="ai-repeat-hint" hidden></div>
+            <details class="ai-no-repeat" id="ai-no-repeat">
+              <summary>不用再写（系统已内置）</summary>
+              <ol>
+                <li><b>风格</b>：黑白硬边线稿、无灰阶、可矢量化</li>
+                <li><b>构图</b>：1:1 画布、主体居中、占画 60%–70%</li>
+                <li><b>留白</b>：四边均匀、每边 ≥4%</li>
+                <li><b>线宽</b>：外轮廓粗、内部细、状态线加粗</li>
+                <li><b>黑白色块</b>：大面积留白、纯黑块 ≤15%</li>
+                <li><b>禁止项</b>：彩色、文字字母数字、外框圆框、背景场景、灰阶阴影、材质质感</li>
+                <li><b>画布</b>：1:1 方形、1024 或 2048（在「图像尺寸」选）</li>
+              </ol>
+              <p class="ai-no-repeat-foot">建议写法：主体 + 状态 + 相对位置，如「盾牌，中央五角星，两侧麦穗环绕」。</p>
+            </details>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">图像尺寸</span>
+            <select id="ai-size" style="flex:1">
+              <option value="1024x1024" selected>1024 × 1024</option>
+              <option value="2048x2048">2048 × 2048（较慢）</option>
+            </select>
+          </div>
+          <details class="sec sub" id="ai-advanced" open>
+            <summary>高级参数</summary>
+            <div class="sec-body">
+              <div id="ai-batch-slider"></div>
+              <div class="ai-batch-note" id="ai-batch-note" hidden></div>
+              <div class="ctrl-row">
+                <span class="lbl">细节程度</span>
+                <div class="seg sub-seg ai-detail" id="ai-detail-seg">
+                  <button type="button" data-detail="simple">简洁</button>
+                  <button type="button" data-detail="standard" class="active">标准</button>
+                  <button type="button" data-detail="rich">丰富</button>
+                </div>
+              </div>
+            </div>
+          </details>
+          <div class="ctrl-row">
+            <span class="lbl">快捷模板</span>
+            <select id="ai-template" style="flex:1">
+              <option value="">选择模板一键填充…</option>
+              <option value="盾牌纹样，中央五角星，两侧麦穗环绕">盾牌纹样</option>
+              <option value="麦穗环绕五角星">麦穗五角星</option>
+              <option value="简约校徽，书本与火炬">简约校徽</option>
+              <option value="书本、火炬、橄榄枝环绕">书本火炬</option>
+            </select>
+          </div>
+          <div class="hint ai-config-hint" id="ai-config-hint" hidden></div>
+          <div class="btn-row">
+            <button class="btn primary" id="ai-generate" style="flex:1">开始生成</button>
+            <button class="btn" id="ai-cancel" hidden>取消</button>
+            <button class="btn" id="ai-clear">清空提示词</button>
+          </div>
+          <div class="ai-banner" id="ai-banner" hidden>内置示例，非真实生成</div>
+          <div class="ai-status" id="ai-status">模型：— · 今日 0 次 · 剩余 — · 上次 —</div>
+          <div class="ai-results" id="ai-results"></div>
+          <details class="sec sub ai-prefs" id="ai-prefs">
+            <summary>审美画像<span class="unit-hint" id="ai-prefs-badge">暂无记录</span></summary>
+            <div class="sec-body">
+              <p class="hint">只影响出图方向（提示词），不影响材质、光照与渲染参数。</p>
+              <div class="ai-prefs-list" id="ai-prefs-list"></div>
+              <div class="btn-row">
+                <button class="btn" type="button" id="ai-prefs-reset" hidden>清空画像</button>
+              </div>
+            </div>
+          </details>
+          <details class="sec sub ai-history" id="ai-history">
+            <summary>生成历史<span class="unit-hint" id="ai-history-count">—</span></summary>
+            <div class="sec-body">
+              <div class="ai-history-filters">
+                <select id="ai-history-project" aria-label="按项目筛选">
+                  <option value="">全部项目</option>
+                </select>
+                <select id="ai-history-date" aria-label="按日期筛选">
+                  <option value="">全部日期</option>
+                  <option value="7">近 7 天</option>
+                  <option value="30">近 30 天</option>
+                  <option value="90">近 90 天</option>
+                </select>
+                <input id="ai-history-q" type="search" maxlength="100" placeholder="搜索提示词…" aria-label="搜索提示词">
+                <label class="check-row ai-history-hidden"><input type="checkbox" id="ai-history-hidden"> 显示已隐藏</label>
+              </div>
+              <div class="ai-history-list" id="ai-history-list"></div>
+              <div class="btn-row">
+                <button class="btn" type="button" id="ai-history-more" hidden>加载更早的 120 张</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <!-- 构图与填色（对图案生效）：图案 · N 的参数浮窗里，本卡与下方那张填色卡共同组成
+           「构图 / 填色」两个子页签；「图案层」整体浮窗里只有本卡（填色只属于单个图案） -->
+      <details class="sec" data-panel="shape" open>
+        <summary>构图与填色<span class="unit-hint">位置 · 缩放 · 填色</span><button class="help-btn" type="button" data-help="shape" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <!-- 子页签：构图 / 填色 -->
+          <div class="seg sub-seg" id="shape-tabs">
+            <button type="button" id="shape-tab-compose" data-shape-tab="compose" class="active">构图</button>
+            <button type="button" id="shape-tab-fill" data-shape-tab="fill">填色</button>
+          </div>
+
+          <!-- 构图：位置 / 缩放 / 旋转 -->
+          <div id="shape-compose-body">
+            <!-- 作用于：图案层整体 / 图案 · N（点「图案层」卡=整体，点图案卡或画布上的图案=单项） -->
+            <span id="edit-target-hint" class="edit-target-hint">作用于：图案层整体</span>
+            <div id="shape-layer-sliders"></div>
+            <button class="btn" id="btn-reset-shape-layer" style="width:100%">复位图案位置与缩放</button>
+          </div>
+        </div>
+      </details>
+
+      <!-- 填色：只属于单个图案（图案 · N 的参数浮窗）；整体态不出现这张卡 -->
+      <details class="sec" data-panel="fill" id="fill-panel" data-tab-owner="shape" open>
+        <summary>填色<span class="unit-hint">按图案</span><button class="help-btn" type="button" data-help="fill" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <div id="fill">
+            <!-- 一键自动配色 -->
+            <div class="sec-subtitle" style="margin-top:0">一键自动配色<span class="unit-hint">20 套</span></div>
+            <div id="auto-color-schemes" class="auto-color-schemes" title="一键把该图案所有可填区域上色，相邻区域尽量不同色"></div>
+            <div class="ctrl-row" id="auto-color-variant-row">
+              <span class="lbl" style="width:60px">亮度走向</span>
+              <div class="seg auto-color-variants" id="auto-color-variants">
+                <button type="button" data-variant="0" class="active">均衡</button>
+                <button type="button" data-variant="1">更浅</button>
+                <button type="button" data-variant="2">更深</button>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <label class="chk-inline"><input type="checkbox" id="chk-auto-color-sync-mat" checked> 同步全局材质</label>
+              <button type="button" class="btn" id="btn-auto-color-cancel" style="margin-left:auto">取消自动配色</button>
+            </div>
+            <div class="fill-hint" id="auto-color-status">选择方案即一键填满该图案的全部可填区域，相邻区域尽量不同色（可撤销）。</div>
+            <!-- 自动配色之后的可逆操作：重新套用（覆盖手改）/ 全部还原（退回配色色） -->
+            <div class="btn-row auto-color-actions" id="auto-color-actions">
+              <button type="button" class="btn" id="btn-auto-color-reapply"
+                      title="按当前方案与亮度重新铺满全部区域（会覆盖手工改动，可撤销）">重新套用</button>
+              <button type="button" class="btn" id="btn-fill-reset-to-auto"
+                      title="把手工改过的区域退回自动配色的颜色（可撤销）">全部还原为配色</button>
+            </div>
+
+            <div class="sec-subtitle">手工填色</div>
+            <div class="btn-row" id="fill-tool-row">
+              <button class="btn" id="btn-fill-tool" title="填色：左键点封闭区域填入当前颜色；右键可临时吸色">填色</button>
+              <button class="btn" id="btn-fill-eyedropper" title="吸管：左键点任意区域吸取它的颜色（不修改填色）；快捷键 I">吸管</button>
+            </div>
+            <div class="fill-hint" id="fill-hint">开启后在画布上点击线条围合的内部即可填色；拖拽可移动图案层。</div>
+            <div class="ctrl-row">
+              <span class="lbl">填色颜色</span>
+              <input type="color" id="fill-color">
+              <input type="text" class="hex-input" id="fill-color-val" maxlength="7" spellcheck="false">
+            </div>
+            <!-- 配色方案下拉（20 套）+ 8 色色块 -->
+            <div class="ctrl-row">
+              <span class="lbl">配色方案</span>
+              <select id="sel-fill-scheme" style="flex:1"></select>
+            </div>
+            <div id="fill-schemes" title="配色方案"></div>
+            <div class="swatches" id="fill-swatches" title="取色（Shift+点击 = 用该色铺满全部可填区域）"></div>
+            <div class="fill-none-row">
+              <button class="btn fill-none-opt" id="btn-fill-none" role="radio" aria-checked="false">无颜色（透明）</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="btn-fill-undo" style="flex:1">撤销</button>
+              <button class="btn" id="btn-fill-clear" style="flex:1">清空全部填色</button>
+            </div>
+            <div class="fill-hint" id="fill-status">可填区域 — 个 · 已填 — 个</div>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="region" open>
+        <summary>区域<span class="unit-hint">选中后编辑</span><button class="help-btn" type="button" data-help="region" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <div class="fill-hint" id="region-status">点击画布选中区域</div>
+          <div class="btn-row">
+            <button class="btn" id="btn-region-undo" style="flex:1" title="撤销区域编辑（Ctrl+Z）">撤销</button>
+            <button class="btn" id="btn-region-redo" style="flex:1" title="重做区域编辑（Ctrl+Shift+Z / Ctrl+Y）">重做</button>
+          </div>
+          <div id="region-single">
+            <div class="ctrl-row">
+              <span class="lbl">名称</span>
+              <input type="text" id="region-name" spellcheck="false" style="flex:1">
+            </div>
+            <div class="ctrl-row">
+              <span class="lbl">颜色</span>
+              <input type="color" id="region-color">
+              <input type="text" class="hex-input" id="region-color-val" maxlength="7" spellcheck="false">
+            </div>
+            <div class="swatches" id="region-swatches" title="快捷取色"></div>
+            <div class="ctrl-row">
+              <span class="lbl">材质</span>
+              <select id="sel-region-material" style="flex:1"></select>
+            </div>
+            <div id="region-height-slider"></div>
+            <label class="check-row"><input type="checkbox" id="chk-region-visible"> 可见</label>
+            <label class="check-row"><input type="checkbox" id="chk-region-locked"> 锁定</label>
+            <button class="btn" id="btn-region-reset" style="width:100%;margin-top:6px">重置该区</button>
+          </div>
+          <div id="region-multi" style="display:none">
+            <div class="ctrl-row">
+              <span class="lbl">批量颜色</span>
+              <input type="color" id="region-batch-color">
+              <input type="text" class="hex-input" id="region-batch-color-val" maxlength="7" spellcheck="false">
+            </div>
+            <div class="ctrl-row">
+              <span class="lbl">批量材质</span>
+              <select id="sel-region-batch-material" style="flex:1"></select>
+            </div>
+          </div>
+          <div class="hint">材质槽：0=跟随全局（inherit），1..6=铜/银/金/铂/钻/全息。</div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="base" open>
+        <summary>底座图层<span class="unit-hint">独立图层 · 位于图案之下</span><button class="help-btn" type="button" data-help="base" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <label class="check-row"><input type="checkbox" id="chk-base"> 启用底座（默认关闭）</label>
+          <div class="ctrl-row">
+            <span class="lbl">底座形状</span>
+            <select id="sel-base-shape" style="flex:1"></select>
+          </div>
+          <div id="base-sliders"></div>
+          <div class="ctrl-row">
+            <span class="lbl">边框材质</span>
+            <select id="sel-base-material" style="flex:1"></select>
+          </div>
+          <div class="mat-swatch">
+            <span class="mat-dot" id="base-mat-dot"></span>
+            <div>
+              <div class="mat-name" id="base-mat-name"></div>
+              <div class="mat-desc" id="base-mat-desc"></div>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">底座底色</span>
+            <input type="color" id="base-fill-color">
+            <input type="text" class="hex-input" id="base-fill-val" maxlength="7" spellcheck="false">
+          </div>
+          <div class="swatches" id="base-fill-swatches" title="快捷取色"></div>
+          <div class="ctrl-row">
+            <span class="lbl">裁切基准</span>
+            <select id="sel-base-clip" style="flex:1" title="图案压到底座边框时按哪一侧裁切">
+              <option value="solid" selected>按底座外侧（默认）</option>
+              <option value="inner">按边框里侧</option>
+              <option value="none">不裁切</option>
+            </select>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">图层调试</span>
+            <select id="sel-base-debug" style="flex:1" title="单独渲染某一层，定位生成/渲染问题">
+              <option value="0" selected>正常合成</option>
+              <option value="1">只底色</option>
+              <option value="2">只底座边框</option>
+              <option value="3">只图案</option>
+            </select>
+          </div>
+          <button class="btn" id="btn-reset-base-layer" style="width:100%;margin-top:6px">复位底座位置</button>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="layer" open>
+        <summary>立体参数<span class="unit-hint">px@2048 基准</span><button class="help-btn" type="button" data-help="layer" aria-label="模块说明">!</button></summary>
+        <div class="sec-body" id="layer-sliders"></div>
+      </details>
+
+      <details class="sec" data-panel="text" open>
+        <summary>文本框属性<span class="unit-hint">选中框后生效</span><button class="help-btn" type="button" data-help="text" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+            <div class="ctrl-row">
+              <span class="lbl">不透明度</span>
+              <input type="range" id="text-opacity" min="0" max="1" step="0.01" style="flex:1">
+              <input type="number" class="num" id="text-opacity-num" min="0" max="1" step="0.01" style="width:58px">
+            </div>
+          <label class="check-row"><input type="checkbox" id="chk-text-mat-on" checked> 启用材质渐变（关闭 = 按纯色渲染，保留轮廓与描边）</label>
+          <div class="fill-hint" style="margin-top:8px">下面两项是<strong>所有文字共用</strong>的全局设置；单个文本框的参数请选中它后在画布上的浮窗里调。</div>
+          <div id="text-shadow-row" style="display:none">
+            <div class="ctrl-row">
+              <span class="lbl">平涂阴影</span>
+              <label class="chk-inline"><input type="checkbox" id="chk-text-shadow" checked> 启用</label>
+              <input type="color" id="text-shadow-color" value="#000000" title="阴影颜色">
+            </div>
+            <div class="ctrl-row">
+              <span class="lbl">最大长度</span>
+              <input type="range" id="text-shadow-len" min="0" max="120" step="1" value="48" style="flex:1" title="阴影偏移距离 px@2048（0..120）">
+              <input type="number" id="text-shadow-len-num" min="0" max="120" step="1" value="48" style="width:58px">
+            </div>
+            <div class="ctrl-row">
+              <span class="lbl">不透明度</span>
+              <input type="range" id="text-shadow-alpha" min="0" max="0.8" step="0.01" value="0.55" style="flex:1">
+              <input type="number" id="text-shadow-alpha-num" min="0" max="0.8" step="0.01" value="0.55" style="width:58px">
+            </div>
+            <div class="ctrl-row">
+              <span class="lbl">偏移 X/Y</span>
+              <input type="range" id="text-shadow-off-x" min="-1" max="1" step="0.05" value="0" style="flex:1">
+              <input type="range" id="text-shadow-off-y" min="-1" max="1" step="0.05" value="0" style="flex:1">
+            </div>
+            <div class="ctrl-row">
+              <span class="lb-hint" id="text-shadow-readout" style="font-size:11px">阴影方向跟随主光；长度由「最大长度」决定</span>
+            </div>
+          </div>
+          <div class="fill-hint" id="text-status">尚无文本图层：点上方模板或「新建空层」</div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="mat">
+        <summary>材质预设<span class="unit-hint">细调 · 按作用域</span><button class="help-btn" type="button" data-help="mat" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <div class="scope-badge-row">
+            <span class="scope-badge" id="mat-scope-badge">材质：跟随整体</span>
+            <button type="button" class="btn scope-reset" id="btn-mat-scope-reset" title="让该图案的材质重新跟随图案层整体">跟随整体</button>
+          </div>
+          <select id="sel-mat"></select>
+          <div class="mat-swatch">
+            <span class="mat-dot" id="mat-dot"></span>
+            <div>
+              <div class="mat-name" id="mat-name"></div>
+              <div class="mat-desc" id="mat-desc"></div>
+            </div>
+          </div>
+          <div class="sec-subtitle">精细参数</div>
+          <div id="mat-fine-sliders"></div>
+          <div class="sec-subtitle">线稿材质增强</div>
+          <label class="check-row"><input type="checkbox" id="chk-line-art"> 自动增强线稿材质（细线）</label>
+          <div id="line-art-sliders"></div>
+          <div class="fill-hint" id="line-art-status">墨线厚度：—</div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="tex">
+        <summary>程序化纹路<span class="unit-hint">高度扰动 · 按作用域</span><button class="help-btn" type="button" data-help="tex" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <div class="scope-badge-row">
+            <span class="scope-badge" id="tex-scope-badge">纹路：跟随整体</span>
+            <button type="button" class="btn scope-reset" id="btn-tex-scope-reset" title="让该图案的纹路重新跟随图案层整体">跟随整体</button>
+          </div>
+          <select id="sel-tex"></select>
+          <div style="height:6px"></div>
+          <select id="sel-tex-scope"></select>
+          <div id="tex-sliders"></div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="light" open>
+        <summary>光源设置<span class="unit-hint">主光 · 补光</span><button class="help-btn" type="button" data-help="light" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <canvas class="light-disk" id="light-disk" width="132" height="132" title="拖拽设置主光方向：距圆心=仰角，角度=方位角"></canvas>
+          <div class="light-readout" id="light-readout"></div>
+          <div class="ctrl-row">
+            <span class="lbl" style="width:52px">仰角</span>
+            <input type="number" class="num" id="light-elev-input" min="0" max="90" step="1" style="width:50px">
+            <span class="unit">°</span>
+            <span class="lbl" style="width:52px;margin-left:6px">方位角</span>
+            <input type="number" class="num" id="light-azim-input" min="0" max="360" step="1" style="width:50px">
+            <span class="unit">°</span>
+          </div>
+          <div id="light-sliders"></div>
+          <div class="ctrl-row">
+            <span class="lbl">光照动画</span>
+            <label class="chk-inline"><input type="checkbox" id="chk-light-anim"> 预览</label>
+            <input type="number" class="num" id="light-anim-seconds" min="1" max="10" step="1" value="3"
+              style="width:48px" title="导出时长（秒）">
+            <button type="button" class="btn" id="btn-light-anim-export" title="导出 WebM 光照动画（主光绕行 + 全息色相滚动）">导出</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="debug">
+        <summary>预览与调试<span class="unit-hint">视图 · 自检</span><button class="help-btn" type="button" data-help="debug" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <div class="ctrl-row">
+            <span class="lbl">SDF 分辨率</span>
+            <select id="sel-preview-res" style="flex:1">
+              <option value="256">256 px</option>
+              <option value="512">512 px</option>
+              <option value="1024" selected>1024 px</option>
+              <option value="2048">2048 px</option>
+            </select>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">渲染模式</span>
+            <select id="sel-render-mode" style="flex:1">
+              <option value="auto" selected>自动（按内容判定）</option>
+              <option value="solid">实心填充 SDF</option>
+              <option value="stroke">描边线条 SDF</option>
+            </select>
+          </div>
+          <label class="check-row"><input type="checkbox" id="chk-debug"> SDF 距离场调试视图</label>
+          <div class="btn-row">
+            <button class="btn" id="btn-fit-view" style="flex:1">适配视图</button>
+            <button class="btn" id="btn-reset-view" style="flex:1">重置平移缩放</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btn-run-selfcheck" style="flex:1">运行渲染自检</button>
+            <button class="btn" id="btn-reset" style="flex:1">重置全部参数</button>
+          </div>
+          <div class="sec-subtitle">渲染自检日志</div>
+          <div class="log" id="render-log">—</div>
+        </div>
+      </details>
+
+      <details class="sec" data-panel="storage">
+        <summary>数据与备份<span class="unit-hint">本机 · 永久留存</span><button class="help-btn" type="button" data-help="storage" aria-label="模块说明">!</button></summary>
+        <div class="sec-body">
+          <p class="hint">项目、快照与生成历史存在本机 <code>server/data/</code>：数据库 <code>badge.db</code>，原图 <code>images/</code>，缩略图 <code>thumbs/</code>，备份 <code>backups/</code>。服务端不可用时页面以只读缓存照常浏览，写操作本地暂存、恢复后自动补传。</p>
+          <p class="hint">备份 <code>node scripts/db-backup.mjs</code> · 恢复 <code>node scripts/db-restore.mjs &lt;备份文件&gt;</code>（先停服务）· 清理隐藏记录 <code>node scripts/db-gc.mjs --older-than 90 --dry-run</code>（默认干跑，加 <code>--apply</code> 才删，删前自动备份）。</p>
+        </div>
+      </details>
+      </div>
+      <button class="side-expand" id="btn-expand-side" title="展开侧栏（Alt+0）" aria-label="展开侧栏" hidden>›</button>
+    </aside>
+
+    <!-- 中间：预览画布核心区 -->
+    <section class="stage">
+      <div class="canvas-wrap" id="canvas-wrap">
+        <div class="stage-tools">
+          <button class="btn" id="btn-zoom-out" title="缩小">−</button>
+          <button class="btn" id="btn-fit" title="适配窗口">适配</button>
+          <button class="btn" id="btn-zoom-in" title="放大">＋</button>
+          <span class="zoom-label" id="zoom-label">100%</span>
+        </div>
+        <div class="status-line" id="status-line">初始化…</div>
+        <button class="text-locate" id="text-locate" type="button" hidden
+          title="把全部文字与徽章一起纳入视图（等同「适配」）">定位到文字</button>
+        <div class="float-layer" id="text-float-layer">
+          <div class="text-float-panel" id="text-float-panel" hidden>
+            <div class="tfp-head">
+              <span class="tfp-title" id="tfp-title">文本框参数</span>
+              <button class="tfp-close" id="tfp-close" type="button" data-no-drag title="关闭（再次选中该框可重新打开）">×</button>
+            </div>
+                        <div class="tfp-content">
+          <div class="ctrl-row" style="align-items:flex-start">
+            <span class="lbl" style="padding-top:6px">内容</span>
+            <textarea id="text-content" spellcheck="false" rows="2" style="flex:1;min-height:42px;resize:vertical" placeholder="Enter 应用，Shift+Enter 换行"></textarea>
+            <button class="btn" id="btn-text-apply" title="应用内容（Enter 等效）" style="flex:0 0 auto;white-space:nowrap">应用</button>
+          </div>
+            </div>
+            <div class="tfp-body" id="tfp-body"><div id="text-box-props">
+            <div class="ctrl-row">
+              <span class="lbl">X</span><input type="number" class="num" id="text-rect-x" step="1" style="width:70px">
+              <span class="lbl">Y</span><input type="number" class="num" id="text-rect-y" step="1" style="width:70px">
+            </div>
+            <div class="ctrl-row">
+              <span class="lbl">宽</span><input type="number" class="num" id="text-rect-w" step="1" style="width:70px">
+              <span class="lbl">高</span><input type="number" class="num" id="text-rect-h" step="1" style="width:70px">
+            </div>
+            <div class="ctrl-row">
+              <span class="lbl">旋转</span><input type="number" class="num" id="text-rotation" step="1" style="width:64px">
+              <span class="unit">°</span>
+              <span class="lbl" style="margin-left:6px">字号</span><input type="number" class="num" id="text-font-size" step="1" min="8" style="width:64px">
+              <span class="unit">px</span>
+            </div>
+          </div>
+          
+<div id="text-anchor-sliders"></div>
+          <div class="ctrl-row">
+            <span class="lbl">布局</span>
+            <select id="sel-text-layout" style="flex:1" title="选择任一版式，套用到当前选中的文本框">
+              <optgroup label="版式（套用到当前框）">
+                <option value="preset-v2-title-arch">主标题弧排</option>
+                <option value="preset-v2-sub-straight">副标题直排</option>
+                <option value="preset-v2-ring-brand">环字品牌名</option>
+                <option value="preset-v2-year-diagonal">年份斜排</option>
+                <option value="preset-v2-outline-emphasis">描边强调</option>
+                <option value="preset-v2-min-flat">极简平涂</option>
+              </optgroup>
+              <optgroup label="布局（修改当前框）">
+                <option value="layout:straight">直排</option>
+                <option value="layout:archUp">上弧线</option>
+                <option value="layout:archDown">下弧线</option>
+                <option value="layout:ring">整圈环字</option>
+                <option value="layout:diagonal">斜排</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="ctrl-row" id="text-warp-row" hidden>
+            <span class="lbl">弧度</span>
+            <input type="range" id="text-warp-strength" min="0" max="100" step="1" style="flex:1">
+            <input type="number" class="num" id="text-warp-strength-num" min="0" max="100" step="1" style="width:56px">
+          </div>
+          <div class="ctrl-row" id="text-ring-row" hidden>
+            <span class="lbl">半径</span>
+            <input type="range" id="text-ring-radius" min="5" max="49" step="1" style="flex:1">
+            <input type="number" class="num" id="text-ring-radius-num" min="5" max="49" step="1" style="width:56px">
+          </div>
+          <div class="ctrl-row" id="text-ring-start-row" hidden>
+            <span class="lbl">起点角</span>
+            <input type="range" id="text-ring-start" min="-180" max="180" step="1" style="flex:1">
+            <input type="number" class="num" id="text-ring-start-num" min="-180" max="180" step="1" style="width:56px">
+          </div>
+          <div class="ctrl-row" id="text-ring-dir-row" hidden>
+            <span class="lbl">方向</span>
+            <select id="sel-text-ring-dir" style="flex:1">
+              <option value="cw">顺时针</option>
+              <option value="ccw">逆时针</option>
+            </select>
+            <select id="sel-text-ring-spread" style="flex:1">
+              <option value="full">整圈铺满</option>
+              <option value="natural">自然字距</option>
+            </select>
+          </div>
+          <div class="ctrl-row" id="text-flow-row" hidden>
+            <span class="lbl">走势角</span>
+            <input type="range" id="text-flow-angle" min="-60" max="60" step="1" style="flex:1">
+            <input type="number" class="num" id="text-flow-angle-num" min="-60" max="60" step="1" style="width:56px">
+          </div>
+          <div class="ctrl-row" id="text-skew-row" hidden>
+            <span class="lbl">字体倾斜</span>
+            <input type="range" id="text-glyph-skew" min="-45" max="45" step="1" style="flex:1">
+            <input type="number" class="num" id="text-glyph-skew-num" min="-45" max="45" step="1" style="width:56px">
+          </div>
+          <div class="ctrl-row" id="text-orient-row" hidden>
+            <span class="lbl">朝向</span>
+            <div class="seg" id="text-orient-chips" role="radiogroup" aria-label="字体朝向">
+              <button type="button" data-orient="out">正向</button>
+              <button type="button" data-orient="in">反向</button>
+            </div>
+            <select id="sel-text-orient" hidden>
+              <option value="out">正向</option>
+              <option value="in">反向</option>
+            </select>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">溢出</span>
+            <select id="sel-text-overflow" style="flex:1">
+              <option value="shrink">缩字号</option>
+              <option value="wrap">换行（单行缩字号）</option>
+              <option value="allow">允许溢出</option>
+              <option value="clip">截断越界字</option>
+            </select>
+          </div>
+          <div id="text-param-sliders"></div>
+          <div class="ctrl-row">
+            <span class="lbl" title="文字材质：由材质图片提取的特征色做径向渐变，用颜色深浅表现立体感（与图案/底板的材质无关）">材质（渐变）</span>
+            <select id="sel-text-material" style="flex:1"></select>
+          </div>
+<div class="ctrl-row">
+            <span class="lbl">字体</span>
+            <select id="sel-text-font" style="flex:1"></select>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">字重</span>
+            <select id="sel-text-weight" style="flex:1">
+              <option value="normal">常规</option>
+              <option value="bold">粗体</option>
+              <option value="900">超粗</option>
+            </select>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">填充</span>
+            <select id="sel-text-filltype" style="flex:1">
+              <option value="solid">单色</option>
+              <option value="gradient">渐变</option>
+            </select>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">填充色</span>
+            <input type="color" id="text-fill-color">
+            <input type="text" class="hex-input" id="text-fill-val" maxlength="7" spellcheck="false">
+          </div>
+          <div class="ctrl-row" id="text-grad-row" style="display:none">
+            <span class="lbl">渐变终点</span>
+            <input type="color" id="text-grad-to">
+            <input type="text" class="hex-input" id="text-grad-val" maxlength="7" spellcheck="false">
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">描边</span>
+            <input type="number" class="num" id="text-stroke-w" min="0" max="24" step="1" style="width:56px">
+            <input type="color" id="text-stroke-color">
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">轮廓</span>
+            <label class="chk-inline"><input type="checkbox" id="chk-text-outline"> 外扩</label>
+            <input type="number" class="num" id="text-outline-w" min="0" max="24" step="1" value="6"
+              style="width:56px" title="轮廓宽度 px@2048（纯向外扩，不占字宽）">
+            <input type="color" id="text-outline-color" value="#000000" title="轮廓颜色">
+          </div>
+          <label class="check-row"><input type="checkbox" id="text-autoshrink"> 最小字号保护（autoShrink）</label>
+            <div class="tfp-actions"><div class="btn-row" style="flex-wrap:wrap;margin-top:6px" id="box-quick-actions">
+            <button class="btn" id="btn-box-dup" title="复制当前文本框（偏移 1/64）">复制框</button>
+            <button class="btn" id="btn-box-del" title="删除选中的文本框">删除框</button>
+            <button class="btn" id="btn-box-center-h" title="水平居中">水平居中</button>
+            <button class="btn" id="btn-box-center-v" title="垂直居中">垂直居中</button>
+            <button class="btn" id="btn-text-fit" title="框随文字大小（自动适配）">适配文字</button>
+            <button class="btn" id="btn-text-stretch-reset" title="字形伸缩恢复 1:1">重置伸缩</button>
+          </div>
+          <div class="ctrl-row">
+            <span class="lbl">锚点</span>
+            <select id="sel-text-anchor" style="flex:1">
+              <option value="polar">极坐标（绕中心）</option>
+              <option value="percent">画布百分比</option>
+              <option value="center">居中</option>
+            </select>
+          </div>
+          
+          </div>
+          </div>
+          </div>
+        </div>
+        <div class="sel-overlay" id="sel-overlay" aria-label="画布选区"></div>
+      </div>
+    </section>
+
+    <!-- 右侧：快照预设管理面板 -->
+    <aside class="panel snapshot-panel" id="snapshot-panel">
+      <div class="snap-head">
+        <div class="snap-title">方案快照</div>
+        <button class="btn icon" id="btn-close-snapshot" title="关闭面板">×</button>
+      </div>
+      <div class="snap-body">
+        <div class="snap-actions">
+          <button class="btn primary" id="btn-save-snapshot" style="width:100%">保存当前快照</button>
+          <div class="btn-row">
+            <button class="btn" id="btn-import-snapshot" style="flex:1">导入快照</button>
+            <button class="btn" id="btn-export-snapshots" style="flex:1">导出快照库</button>
+          </div>
+          <button class="btn" id="btn-clear-snapshots" style="width:100%">清空快照库</button>
+        </div>
+        <input type="text" id="snap-filter" class="snap-filter" placeholder="按名称筛选快照…" spellcheck="false">
+        <select id="snap-tag-filter" class="snap-filter snap-tag-filter" aria-label="按标签筛选快照">
+          <option value="">全部标签</option>
+        </select>
+        <div class="snap-hint">快照保存完整项目文档：图案原文（内容寻址 sha256）、文本层、填色与全部参数。应用快照 = 原子还原，旧快照会自动迁移进本机数据库。</div>
+        <div class="snap-list" id="snap-list"></div>
+        <div class="snap-detail" id="snap-detail">
+          <div class="snap-detail-empty">选中快照后查看参数详情与对比</div>
+        </div>
+      </div>
+      <input type="file" id="snap-import-input" accept=".json,application/json" hidden>
+    </aside>
+  </main>
+</div>
+
+<div class="modal-mask" id="snap-name-mask">
+  <div class="modal">
+    <div class="modal-title">保存快照</div>
+    <input type="text" id="snap-name-input" placeholder="输入快照名称" maxlength="60" spellcheck="false">
+    <div class="modal-ops">
+      <button class="btn" id="snap-name-cancel">取消</button>
+      <button class="btn primary" id="snap-name-ok">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="drop-overlay" id="drop-overlay">松开以导入 SVG / PNG / JPG</div>
+<div class="toast" id="toast"></div>
+
+<!-- 导出设置弹层：body 级 fixed，原四个控件 id 原样保留（main.js 仍按 id 读取） -->
+<div class="export-pop" id="export-pop" role="dialog" aria-label="导出设置" hidden>
+  <div class="ep-head">
+    <span class="ep-title">导出设置</span>
+    <button class="ep-close" id="export-pop-close" type="button" aria-label="关闭导出设置">×</button>
+  </div>
+  <div class="ep-body">
+    <label class="ep-row">
+      <span class="ep-lbl">格式</span>
+      <select id="sel-export-format" title="导出格式">
+        <option value="png" selected>PNG（透明）</option>
+        <option value="jpeg">JPEG（白底）</option>
+        <option value="webp">WebP（透明）</option>
+      </select>
+    </label>
+    <label class="ep-row">
+      <span class="ep-lbl">分辨率</span>
+      <select id="sel-export-res" title="导出分辨率（导出前重新生成高分辨率 SDF）">
+        <option value="1024">1024×1024</option>
+        <option value="2048" selected>2048×2048</option>
+        <option value="4096">4096×4096</option>
+      </select>
+    </label>
+    <label class="ep-row">
+      <span class="ep-lbl">范围</span>
+      <select id="sel-export-range" title="输出范围：透明裁切 = 主体居中、四周裁紧；画布 = 与画布视口 1:1 复刻（含空白与当前缩放）">
+        <option value="crop" selected>透明裁切（主体居中）</option>
+        <option value="canvas">画布（与画布 1:1）</option>
+      </select>
+    </label>
+    <label class="ep-row">
+      <span class="ep-lbl">背景</span>
+      <select id="sel-export-bg" title="导出背景">
+        <option value="transparent" selected>透明</option>
+        <option value="white">白底</option>
+      </select>
+    </label>
+    <label class="ep-row">
+      <span class="ep-lbl">质量</span>
+      <input id="sel-export-quality" type="number" min="0.6" max="1" step="0.05" value="0.92" title="JPEG/WebP 质量">
+      <span class="ep-unit">JPEG / WebP</span>
+    </label>
+    <div class="ep-sep"></div>
+    <div class="ep-file">
+      <span class="ep-lbl">文件名</span>
+      <code id="export-name-preview">徽章-2048px.png</code>
+    </div>
+    <p class="ep-hint" id="export-range-hint">透明裁切：主体居中、四周裁紧（构图与画布同比例，主体略放大）</p>
+    <p class="ep-hint">导出按当前图层显隐生成（所见即所得）；大分辨率会重新生成 SDF，耗时更长。</p>
+  </div>
+  <div class="ep-ops">
+    <button class="btn" id="export-pop-cancel" type="button">取消</button>
+    <button class="btn primary" id="btn-export-confirm" type="button">导出</button>
+  </div>
+</div>
+
+<div id="param-stash" hidden></div>
+
+<script>
+/* 启动期脚本加载失败可见化：js/ 下任何一个 <script> 加载失败（路径错 / file:// 被拦 / 文件缺失），
+ * 在这里就被点名，而不是等 main.js 里出现 `Cannot read properties of undefined (reading 'init')`。
+ * 必须在其它 <script> 之前定义 window.__bootScriptError。 */
+window.__bootScriptError = (function () {
+  var listed = [];
+  var shown = false;
+  function render() {
+    var box = document.getElementById('boot-error');
+    if (!box) return;
+    box.hidden = false;
+    box.textContent = '脚本加载失败：' + listed.join('、')
+      + '\n请确认这些文件存在，并且用浏览器直接打开 index.html（部分环境拦截 file:// 下的脚本，'
+      + '可改用本地静态服务器，例如 `python -m http.server` 后访问 http://127.0.0.1:8000/）。';
+  }
+  return function (src) {
+    if (listed.indexOf(src) < 0) listed.push(src);
+    if (typeof console !== 'undefined') console.error('[boot] 脚本加载失败: ' + src);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', render, { once: true });
+    } else if (!shown) { shown = true; render(); }
+  };
+})();
+</script>
+<script src="vendor/pixi-7.4.2.min.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/matrix.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/parse-svg-path.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/svg-path-contours.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/svg-parser.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/contours.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/albedo.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/sdf.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/stroke-sdf.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/base-sdf.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/fonts.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-layout.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-layout-v4.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-warp.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-materials.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-layers.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-commit.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-bake.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-atlas.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-extent.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/layer-frame.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-shadow.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/anim-export.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/history.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/frame-scheduler.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/rebake.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/perf-hud.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/layer-thumb.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/context-menu.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/layer-stack.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-gesture.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/add-menu.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/selection-overlay.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/text-float-panel.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/region-fill.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/regionize.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/materials.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/lighting.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/shader.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<!-- 相机取景模型（唯一真源）：预览 renderer 与导出 exporter 都从这里取数，必须排在二者之前 -->
+<script src="js/view-model.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/renderer.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/export-config.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/exporter.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/sample-svg.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/help-content.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/help.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/palettes.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/colorize.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/ui.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/ai-repeat.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/ai.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/materials-library.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/pattern-overlay.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<!-- 数据库客户端与快照文档（04 册 §2.5 顺序）：
+     sha256 最前（纯 JS 摘要，snapshot-doc 依赖它）；
+     snapshot-doc 必须在 ui.js 之后、main.js 之前（main 启动时要 checkModules 到它；
+     它是 server/ai/db/doc.js 的同一份源文件）；
+     db-client 在 snapshot-doc 之后、main.js 之前（main 启动时要用它探测后端）；
+     history-store 在 db-client 之后、main.js 之前（快照库唯一数据层：保存/还原/迁移/导入导出）。 -->
+<script src="js/sha256.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/snapshot-doc.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/db-client.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/history-store.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/image-cache.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+<script src="js/main.js" onerror="window.__bootScriptError && __bootScriptError(this.src)"></script>
+</body>
+</html>

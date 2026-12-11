@@ -37,6 +37,7 @@ KINDS = {
     "question_analysis",
     "group_material",
     "news_image",
+    "badge",
 }
 ASSET_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -131,6 +132,7 @@ def content_type_for(kind: str, original_name: str | None) -> str:
         "question_analysis": _IMAGE_TYPES,
         "group_material": _IMAGE_TYPES,
         "news_image": _IMAGE_TYPES,
+        "badge": _IMAGE_TYPES,
     }[kind]
     mime = table.get(ext)
     if not mime and kind == "forum":

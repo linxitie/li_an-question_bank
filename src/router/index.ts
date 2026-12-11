@@ -469,6 +469,13 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '分类规则', roles: ['admin'] }
       },
       {
+        // 徽章设计 / 发布（徽章生成器接入 P1 · follow-up UI 进入通道）
+        path: 'badge-designer',
+        name: 'AdminBadgeDesigner',
+        component: () => import('@/views/admin/pc/AdminBadgeDesigner.vue'),
+        meta: { roles: ['admin'], title: '徽章设计' }
+      },
+      {
         path: 'materials',
         name: 'AdminMaterials',
         // A4（2026-11-07）：换成手写页，6 类筛选 / 发布者 / 上传时间 / 预览 / 上架即审批

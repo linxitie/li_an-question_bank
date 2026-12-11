@@ -55,7 +55,16 @@
               class="ach-badge"
               :style="{ borderColor: tierColor(b.tier), color: tierColor(b.tier) }"
               :title="b.name"
-            >{{ b.icon }}</span>
+            >
+              <img
+                v-if="b.badge_image_url"
+                :src="b.badge_image_url"
+                :alt="b.name"
+                class="ach-badge-img"
+                @error="b.badge_image_url = null"
+              />
+              <template v-else>{{ b.icon }}</template>
+            </span>
           </div>
           <p class="ach-count">已获得 <strong>{{ earnedCount }}</strong> 枚勋章</p>
           <button class="btn-mini full" @click="go('/achievements')">查看全部 →</button>
@@ -721,6 +730,7 @@ function handleLogout() {
 .ach-count strong { font-size: 22px; color: #f59e0b; }
 .ach-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .ach-badge { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #b87333; display: flex; align-items: center; justify-content: center; font-size: 20px; background: #fafafa; }
+.ach-badge-img { width: 40px; height: 40px; object-fit: contain; border-radius: 50%; display: block; }
 
 .level-text { font-size: 18px; font-weight: 800; color: #1a2b5f; margin: 0 0 10px; }
 .progress-bar { height: 8px; background: #f0f2f5; border-radius: 4px; overflow: hidden; }
