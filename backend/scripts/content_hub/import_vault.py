@@ -11,10 +11,11 @@ from __future__ import annotations
 import argparse
 import json
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.services.vault_import_service import import_vault
 
-DEFAULT_VAULT = r"D:\砺安题库\li_an-question_bank\每日金句知识库"
+DEFAULT_VAULT = settings.VAULT_PATH_QUOTE
 
 
 def main() -> int:

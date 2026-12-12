@@ -1,0 +1,14 @@
+[Unit]
+Description=LiAn content vault git sync (host process, no container)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/li_an-question_bank/backend
+Environment=CONTENT_VAULT_ROOT=/opt/li-an-content-vault
+ExecStart=/usr/bin/python3 -m scripts.vault_sync sync --apply
+User=www-data
+
+[Install]
+WantedBy=multi-user.target

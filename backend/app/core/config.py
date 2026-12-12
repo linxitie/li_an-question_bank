@@ -6,6 +6,14 @@ from pathlib import Path
 from typing import Optional
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
+_REPO_ROOT = _BACKEND_DIR.parent  # 仓库根目录
+# 内容仓根：默认指向与主仓平级的 li-an-content-vault，可用环境变量覆盖
+_CONTENT_VAULT_ROOT = Path(
+    os.environ.get(
+        "CONTENT_VAULT_ROOT",
+        str(_REPO_ROOT.parent / "li-an-content-vault"),
+    )
+)
 
 try:
     from pydantic import AliasChoices, Field
@@ -290,14 +298,17 @@ class Settings(BaseSettings):
 
     # ==================== Obsidian 独立 Vault ====================
     # 三个业务模块物理隔离，禁止写入同一个根目录
+    # 内容仓根（独立私有仓 li-an-content-vault，不容器化）
+    CONTENT_VAULT_ROOT: str = Field(str(_CONTENT_VAULT_ROOT), env="CONTENT_VAULT_ROOT")
+    # 三个真源目录由 root 拼接；仍可用 VAULT_PATH_* 环境变量单独覆盖
     VAULT_PATH_QUOTE: str = Field(
-        r"D:\砺安题库\li_an-question_bank\每日金句知识库", env="VAULT_PATH_QUOTE"
+        str(_CONTENT_VAULT_ROOT / "quotes"), env="VAULT_PATH_QUOTE"
     )
     VAULT_PATH_NEWS: str = Field(
-        r"D:\砺安题库\li_an-question_bank\backend\content_hub_vault", env="VAULT_PATH_NEWS"
+        str(_CONTENT_VAULT_ROOT / "news"), env="VAULT_PATH_NEWS"
     )
     VAULT_PATH_JOB: str = Field(
-        r"D:\砺安题库\li_an-question_bank\招考信息知识库", env="VAULT_PATH_JOB"
+        str(_CONTENT_VAULT_ROOT / "recruitment"), env="VAULT_PATH_JOB"
     )
 
     # ==================== 评论区舆情审核（M0 影子期，默认全关） ====================
