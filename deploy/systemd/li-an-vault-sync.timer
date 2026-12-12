@@ -4,6 +4,10 @@ Description=Run LiAn content vault sync every 5 minutes
 [Timer]
 OnBootSec=2min
 OnUnitActiveSec=5min
+# 关机期间错过的同步在开机后补跑一次
+Persistent=true
+# 随机延迟，避免整点并发冲击 GitHub
+RandomizedDelaySec=60
 Unit=li-an-vault-sync.service
 
 [Install]

@@ -1,14 +1,24 @@
 [Unit]
 Description=LiAn content vault git sync (host process, no container)
+Documentation=file:/srv/liankao/app/docs/ops/知识库同步服务_服务器部署运维手册_v1.md
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=/opt/li_an-question_bank/backend
-Environment=CONTENT_VAULT_ROOT=/opt/li-an-content-vault
-ExecStart=/usr/bin/python3 -m scripts.vault_sync sync --apply
-User=www-data
+# 宿主代码仓副本（供 import app.* 用）；与容器化 backend 互不干扰
+WorkingDirectory=/srv/liankao/app/backend
+# 宿主专用 venv：容器镜像内不装 git/凭据，同步必须在宿主跑（知识库不容器化）
+Environment=CONTENT_VAULT_ROOT=/srv/liankao/li-an-content-vault
+Environment=SQLITE_PATH=/srv/liankao/data/question_bank.db
+# 环境变量直接注入，避免依赖 backend/.env（该文件含密钥且不入库）
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/liankao/.venv-vault/bin/python -m scripts.vault_sync sync --apply
+# 与项目目录属主一致（1000:1000），否则无权读写 SQLite/WAL 与内容仓
+User=1000
+Group=1000
+Nice=10
+# 并发保护由 vault_sync.py 内部文件锁负责（.git/vault_sync.lock），无需 systemd LockFile
 
 [Install]
 WantedBy=multi-user.target
