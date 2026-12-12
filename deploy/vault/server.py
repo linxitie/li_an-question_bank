@@ -22,6 +22,12 @@ VAULT_ROOT = Path(os.getenv("VAULT_ROOT", "/vaults"))
 SOURCES = Path(os.getenv("VAULT_SOURCES", "/app/deploy/vault-sources.yaml"))
 REGISTRY_PATH = Path(os.getenv("VAULT_REGISTRY", "/app/deploy/vault/modules.yaml"))
 CONTROL_TOKEN = os.getenv("VAULT_SYNC_CONTROL_TOKEN", "")
+# 与后端配置键同名：成员仓库可能放 GitHub，也可能放 Gitee；不能写死 github.com。
+ALLOWED_HOSTS = tuple(
+    host.strip()
+    for host in os.getenv("VAULT_SYNC_ALLOWED_HOSTS", "github.com").split(",")
+    if host.strip()
+) or ("github.com",)
 LOCK = threading.Lock()
 
 
@@ -102,9 +108,14 @@ class Handler(BaseHTTPRequestHandler):
         module = str(body.get("module") or "")
         registry = _registry()
         if not module:
-            rows = sync_all(vault_root=VAULT_ROOT, sources_file=SOURCES, registry=registry)
+            rows = sync_all(
+                vault_root=VAULT_ROOT,
+                sources_file=SOURCES,
+                registry=registry,
+                allowed_hosts=ALLOWED_HOSTS,
+            )
             return {"items": rows}
-        sources = load_sources(SOURCES, registry, allowed_hosts=("github.com",))
+        sources = load_sources(SOURCES, registry, allowed_hosts=ALLOWED_HOSTS)
         for source in sources:
             if source["module"] == module:
                 return sync_source(source, vault_root=VAULT_ROOT, registry=registry)
@@ -117,7 +128,12 @@ def _periodic_sync() -> None:
         threading.Event().wait(interval)
         try:
             with LOCK:
-                rows = sync_all(vault_root=VAULT_ROOT, sources_file=SOURCES, registry=_registry())
+                rows = sync_all(
+                    vault_root=VAULT_ROOT,
+                    sources_file=SOURCES,
+                    registry=_registry(),
+                    allowed_hosts=ALLOWED_HOSTS,
+                )
             print(f"[vault-sync] periodic sync: {json.dumps(rows, ensure_ascii=False)[:500]}", flush=True)
         except Exception as exc:  # noqa: BLE001
             print(f"[vault-sync] periodic sync failed: {exc}", flush=True)

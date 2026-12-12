@@ -159,6 +159,7 @@ services:
       VAULT_SOURCES: /app/deploy/vault-sources.yaml
       VAULT_REGISTRY: /app/deploy/vault/modules.yaml
       VAULT_SYNC_INTERVAL_SECONDS: "${VAULT_SYNC_INTERVAL_SECONDS:-900}"
+      VAULT_SYNC_ALLOWED_HOSTS: "${VAULT_SYNC_ALLOWED_HOSTS:-github.com}"
       HOME: /tmp
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     volumes:

@@ -378,8 +378,16 @@ def sync_source(source: dict, *, vault_root: Path, registry: Registry) -> dict:
         )
 
 
-def sync_all(*, vault_root: Path, sources_file: Path, registry: Registry, host: str = "github.com") -> list[dict]:
-    sources = load_sources(sources_file, registry, allowed_hosts=(host,))
+def sync_all(
+    *,
+    vault_root: Path,
+    sources_file: Path,
+    registry: Registry,
+    host: str = "github.com",
+    allowed_hosts: tuple[str, ...] | None = None,
+) -> list[dict]:
+    # host 保留给 CLI 的旧调用；server 侧传入完整的 VAULT_SYNC_ALLOWED_HOSTS。
+    sources = load_sources(sources_file, registry, allowed_hosts=allowed_hosts or (host,))
     results = []
     for source in sources:
         try:

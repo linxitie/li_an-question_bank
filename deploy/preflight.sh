@@ -131,14 +131,24 @@ ok "磁盘余量：${FREE_GB}GB（要求 ≥${MIN_FREE_GB}GB）"
 PORT="${HTTP_PORT:-8080}"
 if command -v ss >/dev/null 2>&1; then
   if ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$PORT$"; then
-    fail "HTTP_PORT 已被占用：$PORT"
+    if [ "${ALLOW_HTTP_PORT_IN_USE:-0}" = 1 ]; then
+      warn "HTTP_PORT 已被当前编排占用（割接窗口允许）：$PORT"
+    else
+      fail "HTTP_PORT 已被占用：$PORT"
+    fi
+  else
+    ok "HTTP_PORT 可用：$PORT"
   fi
-  ok "HTTP_PORT 可用：$PORT"
 elif command -v netstat >/dev/null 2>&1; then
   if netstat -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$PORT$"; then
-    fail "HTTP_PORT 已被占用：$PORT"
+    if [ "${ALLOW_HTTP_PORT_IN_USE:-0}" = 1 ]; then
+      warn "HTTP_PORT 已被当前编排占用（割接窗口允许）：$PORT"
+    else
+      fail "HTTP_PORT 已被占用：$PORT"
+    fi
+  else
+    ok "HTTP_PORT 可用：$PORT"
   fi
-  ok "HTTP_PORT 可用：$PORT"
 else
   warn "未找到 ss/netstat，跳过端口占用检查（HTTP_PORT=$PORT）"
 fi

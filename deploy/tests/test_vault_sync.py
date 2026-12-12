@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from deploy.vault.manifest import load_sources
+from deploy.vault.manifest import SourceError, load_sources
 from deploy.vault.registry import load_registry
 from deploy.vault.sync import (
     approve_staging,
@@ -108,6 +108,22 @@ class VaultValidateTest(unittest.TestCase):
         meta, err = parse_frontmatter("---\nid: x\n---\nbody\n")
         self.assertIsNone(err)
         self.assertEqual(meta, {"id": "x"})
+
+    def test_source_host_allowlist(self) -> None:
+        """VAULT_SYNC_ALLOWED_HOSTS 必须能放行 Gitee，而不是写死 GitHub。"""
+        sources = self.tmp / "sources.yaml"
+        sources.write_text(
+            "sources:\n"
+            "  - module: daily\n"
+            "    repo: https://gitee.com/example/liankao-vault-daily.git\n"
+            "    mode: auto\n"
+            "    token_file: /run/secrets/vault-daily.token\n",
+            encoding="utf-8",
+        )
+        rows = load_sources(sources, self.registry, allowed_hosts=("github.com", "gitee.com"))
+        self.assertEqual(rows[0]["module"], "daily")
+        with self.assertRaises(SourceError):
+            load_sources(sources, self.registry, allowed_hosts=("github.com",))
 
 
 class PublishTest(unittest.TestCase):

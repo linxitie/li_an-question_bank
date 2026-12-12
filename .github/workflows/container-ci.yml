@@ -28,12 +28,21 @@ jobs:
         run: pip install -r backend/requirements.txt
       - name: P3B vault / badge-pack unit tests
         run: python -m unittest deploy.tests.test_vault_sync deploy.tests.test_badge_packs
-      - name: P4 fault scripts syntax
+      - name: P4/P5 test scripts syntax
         run: |
           python -m py_compile deploy/tests/fault/probe.py
+          python -m py_compile deploy/tests/perf/load.py
+          python -m py_compile deploy/tests/e2e/test_login.py
           bash -n deploy/tests/fault/run.sh
           bash -n deploy/tests/fault/disk_full.sh
+          bash -n deploy/tests/smoke.sh
+          bash -n deploy/tests/soak.sh
+          bash -n deploy/tests/restore-drill.sh
+          bash -n deploy/tests/e2e/run.sh
+          bash -n deploy/scripts/cutover.sh
           bash -n deploy/ops.sh
+      - name: P5 API contract (static)
+        run: python deploy/tests/api_contract.py
       - name: Targeted backend tests
         run: |
           cd backend

@@ -105,12 +105,13 @@ assets/*.png|webp
   `VAULT_SYNC_INTERVAL_SECONDS` 四个可校验键。
 - `deploy/preflight.sh`：配置了 `VAULT_ROOT` 时硬检查目录存在，未配置时告警；token 缺失只告警（公开仓可不需要）。
 - `.github/workflows/container-ci.yml`：新增 `deploy.tests` 单测、`vault-sync` 镜像构建矩阵。
+- `vault-sync` 主机白名单支持 `VAULT_SYNC_ALLOWED_HOSTS`（默认 `github.com`，可加 `gitee.com`），不再写死 GitHub；新增 `test_source_host_allowlist` 覆盖。
 
 ## 3. 验证证据（本地实测）
 
 | 项 | 命令 | 结果 |
 |---|---|---|
-| 同步器/徽章服务单测 | `python -m unittest deploy.tests.test_vault_sync deploy.tests.test_badge_packs` | **17 OK** |
+| 同步器/徽章服务单测 | `python -m unittest deploy.tests.test_vault_sync deploy.tests.test_badge_packs` | **18 OK** |
 | 徽章包 API + Vault 只读 API | `pytest backend/tests/test_badge_pack_api.py` | **5 passed** |
 | 徽章包服务单测 | `pytest backend/tests/test_badge_pack_service.py` | **3 passed** |
 | 路由角色门禁 | `pytest backend/tests/test_route_roles.py` | **6 passed** |
@@ -141,6 +142,7 @@ P3B 的“代码与契约”已完成，但“真实七仓同步”需要用户�
    VAULT_SECRETS_ROOT=/srv/liankao/secrets
    VAULT_SYNC_URL=http://vault-sync:8090
    VAULT_SYNC_INTERVAL_SECONDS=900
+   # 可选：VAULT_SYNC_ALLOWED_HOSTS=github.com,gitee.com
    ```
 4. `docker compose ... up -d --build` 后访问 `/admin/knowledge` 触发一次同步。
 5. 真实 GitHub 拉取、七仓首次发布、成员 PR 流程、断网机离线包**尚未端到端验证**。
