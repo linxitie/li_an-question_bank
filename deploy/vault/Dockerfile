@@ -2,10 +2,11 @@
 # 用 alpine + git；同步器只依赖 Python 标准库 + PyYAML（解析模块注册表/来源）。
 FROM python:3.13-alpine
 
-RUN apk add --no-cache git ca-certificates tzdata \
+RUN sed -i "s|https://cdn.alpinelinux.org|https://mirrors.aliyun.com/alpine|g; s|https://dl-cdn.alpinelinux.org|https://mirrors.aliyun.com/alpine|g" /etc/apk/repositories \
+    && apk add --no-cache git ca-certificates tzdata \
     && addgroup -g 1000 -S vault \
     && adduser -u 1000 -S -G vault -h /home/vault vault \
-    && pip install --no-cache-dir "PyYAML==6.0.2"
+    && pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple "PyYAML==6.0.2"
 
 WORKDIR /app
 COPY deploy/__init__.py /app/deploy/__init__.py

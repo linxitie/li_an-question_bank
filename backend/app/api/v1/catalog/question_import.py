@@ -3964,12 +3964,13 @@ def _xingce_review_flags(q: Dict[str, Any]) -> List[str]:
 
 
 @router.get('/mineru-health', summary='MinerU引擎健康巡检')
-async def mineru_health():
-    """探测独立venv中MinerU是否可用（结果缓存10分钟）。
+async def mineru_health(force: bool = Query(False, description="跳过 10 分钟缓存，立即探测 sidecar")):
+    """探测独立venv中MinerU是否可用（默认缓存10分钟）。
 
     供运维巡检与前端诊断使用；不鉴权、仅暴露可用性/版本，不含敏感路径信息。
+    故障演练需要 force=true，否则停 sidecar 后会读到旧缓存。
     """
-    return mineru_health_cached()
+    return mineru_health_cached(force=force)
 
 
 def _subject_from_paper_name(paper_name: str) -> str:

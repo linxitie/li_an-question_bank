@@ -44,6 +44,7 @@ usage() {
   ps | logs [service] | health                       查看状态/日志/健康
   build [env]                                        仅构建镜像
   check libraries [env] [--strict]                   四库只读对账（不改数据）
+  fault smoke|full                                    P4 故障注入（自动恢复；见 tests/fault/README.md）
   vault sync|status|rollback|export|import [参数...] 联邦 Vault 手动同步/回滚/离线包
   backup|inspect|release [参数...]                   透传到同名运维脚本
 
@@ -213,6 +214,7 @@ main() {
   case "$cmd" in
     config) cmd_config "$@" ;;
     check) cmd_check "$@" ;;
+    fault) exec bash "$DEPLOY_DIR/tests/fault/run.sh" "$@" ;;
     vault) cmd_vault "$@" ;;
     preflight) cmd_preflight "$@" ;;
     up) cmd_up "$@" ;;

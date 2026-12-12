@@ -44,6 +44,8 @@ services:
       - /var/cache/nginx:size=64m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # P4：让 nginx 在收到 SIGTERM 后先排空现有连接，避免重启时把正在答题的请求直接切断。
+    stop_grace_period: 15s
     deploy:
       resources:
         limits:
