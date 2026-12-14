@@ -225,13 +225,17 @@ def parse_list_links(
 
 
 def _clean_title(value: str) -> str:
-    value = BeautifulSoup(value or "", "html.parser").get_text(" ", strip=True)
+    # <br> 与文本节点内的 \r\n 都归一为空格：原实现只压缩 [ \t\u3000]，
+    # 换行原样保留会让多行标题进 DB，卡片首行被导回误判为人工编辑（2026-12-13 取证）。
+    value = re.sub(r"<br\s*/?>", " ", value or "", flags=re.I)
+    value = BeautifulSoup(value, "html.parser").get_text(" ", strip=True)
     value = re.sub(r"\[\[IMG:\d+\]\]", "", value).strip()
+    value = re.sub(r"[\r\n]+", " ", value)
     value = re.sub(r"^(?:中国法学会|地方动态|要闻|新闻)\s*[-|｜:：]\s*", "", value)
     value = re.sub(r"\s+20\d{2}[-/年]\d{1,2}[-/月]\d{1,2}.*$", "", value)
     value = re.sub(r"\s+(?:来源|分享)[:：].*$", "", value)
     value = re.sub(r"\s*-\s*标准\s*\+\s*$", "", value)
-    return re.sub(r"[ \t\u3000]+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 
 _UNWANTED_CONTENT_SELECTORS = (

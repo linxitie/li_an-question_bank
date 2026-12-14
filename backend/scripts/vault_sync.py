@@ -2,7 +2,7 @@
 """内容仓 git 同步 CLI（宿主进程，不容器化）。
 
 子命令：
-    pull   — git pull --rebase + 金句导回 DB
+    pull   — git pull --rebase + 三类导回 DB（金句→新闻→招考，各自 best-effort）
     push   — git add/commit/push（系统产出写盘后调用）
     sync   — pull + push 串行（供定时任务调用）
     doctor — 检查路径/凭据/仓库健康
@@ -10,6 +10,12 @@
 用法（backend 目录）：
     python -m scripts.vault_sync doctor
     python -m scripts.vault_sync sync --apply
+    python -m scripts.vault_sync pull --apply --dry-import   # 只报告差异不写库
+
+导回开关：
+    --no-import  完全不导回 DB（只 git pull）
+    --dry-import 三类导回只报告 would_update，不写库（git pull 照常执行）
+    状态字段保护：review_status/parse_status/status 由审核 API 独家产出，导回不覆盖。
 
 凭据：走 gh auth login 配置的 git credential helper，脚本不接触 token。
 冲突：pull 失败时 stash 本地变更并告警，不强制覆盖远端。
@@ -86,8 +92,8 @@ def _release_lock(fh) -> None:
         LOCK_FILE.unlink(missing_ok=True)
 
 
-def import_quotes_to_db() -> dict[str, Any]:
-    """把金句真源导回 DB（当前唯一有导回服务的一类，见 diff §4-1）。"""
+def import_quotes_to_db(apply: bool = True) -> dict[str, Any]:
+    """金句真源导回 DB。"""
     from app.core.database import SessionLocal
     from app.services.vault_import_service import import_vault
 
@@ -98,21 +104,54 @@ def import_quotes_to_db() -> dict[str, Any]:
             Path(settings.VAULT_PATH_QUOTE),
             subdir="01-金句素材库",
             limit=None,
-            apply=True,
+            apply=apply,
         )
         return {
             "ok": bool(report.get("ok")),
             "scanned": report.get("scanned", 0),
             "inserted": report.get("inserted", 0),
             "updated": report.get("updated", 0),
+            "would_update": report.get("would_update", 0),
             "error": report.get("error", ""),
         }
     finally:
         db.close()
 
 
-def pull_apply(import_db: bool = True) -> dict[str, Any]:
-    """拉取人工编辑并导回 DB（当前仅金句）。"""
+def import_news_to_db(apply: bool = True) -> dict[str, Any]:
+    """新闻真源导回 DB（正文/标题/分类，状态字段不回写）。"""
+    from app.core.database import SessionLocal
+    from app.services.news_vault_import import import_news, summarize
+
+    db = SessionLocal()
+    try:
+        return summarize(import_news(db, Path(settings.VAULT_PATH_NEWS), apply=apply))
+    finally:
+        db.close()
+
+
+def import_jobs_to_db(apply: bool = True) -> dict[str, Any]:
+    """招考真源导回 DB（正文/标题/单位/地区，状态字段不回写）。"""
+    from app.core.database import SessionLocal
+    from app.services.recruitment_vault_import import import_jobs, summarize
+
+    db = SessionLocal()
+    try:
+        return summarize(import_jobs(db, Path(settings.VAULT_PATH_JOB), apply=apply))
+    finally:
+        db.close()
+
+
+# 三类导回按此顺序串行：金句 → 新闻 → 招考。
+_IMPORTERS = (
+    ("金句", import_quotes_to_db),
+    ("新闻", import_news_to_db),
+    ("招考", import_jobs_to_db),
+)
+
+
+def pull_apply(import_db: bool = True, dry_import: bool = False) -> dict[str, Any]:
+    """拉取人工编辑并导回 DB（三类 best-effort 串行；dry_import 只报告不写）。"""
     report: dict[str, Any] = {"ok": True, "step": "pull"}
 
     r = _git("pull", "--rebase", check=False)
@@ -130,15 +169,21 @@ def pull_apply(import_db: bool = True) -> dict[str, Any]:
 
     _log("[pull] git pull --rebase 完成")
     if import_db:
-        try:
-            report["import"] = import_quotes_to_db()
-            _log(f"[pull] 金句导回 DB: {report['import']}")
-            if not report["import"]["ok"]:
+        mode = "dry-import" if dry_import else "apply"
+        report["import_mode"] = mode
+        imports: dict[str, Any] = {}
+        # 各自 best-effort：单类失败不拖垮其他类与 push。
+        for label, importer in _IMPORTERS:
+            try:
+                imports[label] = importer(apply=not dry_import)
+                _log(f"[pull] {label}导回 DB ({mode}): {imports[label]}")
+                if not imports[label]["ok"]:
+                    report["ok"] = False
+            except Exception as exc:  # noqa: BLE001 - best-effort，失败只记日志
                 report["ok"] = False
-        except Exception as exc:  # noqa: BLE001 - best-effort，失败只记日志
-            report["ok"] = False
-            report["import_error"] = str(exc)[:300]
-            _log(f"[pull] 金句导回 DB 失败: {exc}")
+                imports[label] = {"ok": False, "error": str(exc)[:300]}
+                _log(f"[pull] {label}导回 DB 失败: {exc}")
+        report["import"] = imports
     return report
 
 
@@ -196,7 +241,16 @@ def main() -> int:
     parser.add_argument(
         "--no-import", action="store_true", help="pull 时只拉代码不导回 DB"
     )
+    parser.add_argument(
+        "--dry-import",
+        action="store_true",
+        help="三类导回只报告差异不写库（需配合 --apply；git pull 照常执行）",
+    )
     args = parser.parse_args()
+
+    if args.no_import and args.dry_import:
+        print("--no-import 与 --dry-import 互斥，请只选一个", file=sys.stderr)
+        return 2
 
     if args.command == "doctor":
         print(json.dumps(doctor(), ensure_ascii=False, indent=2))
@@ -218,11 +272,15 @@ def main() -> int:
 
     try:
         if args.command == "pull":
-            report = pull_apply(import_db=not args.no_import)
+            report = pull_apply(
+                import_db=not args.no_import, dry_import=args.dry_import
+            )
         elif args.command == "push":
             report = push_apply()
         else:
-            pull_report = pull_apply(import_db=not args.no_import)
+            pull_report = pull_apply(
+                import_db=not args.no_import, dry_import=args.dry_import
+            )
             push_report = push_apply()
             report = {
                 "pull": pull_report,
