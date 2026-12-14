@@ -25,6 +25,9 @@ from .news_time import safe_publish_datetime
 
 logger = logging.getLogger(__name__)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
+# 这些源的页面含扩展汉字，apparent_encoding 易误判为 GB 系列导致大面积乱码；
+# 固定按 utf-8 解码，不参与编码猜测（详见「新闻存量数据治理方案」问题 B）。
+_FIXED_UTF8_HOSTS = ("12309.gov.cn",)
 _NAV_WORDS = ("登录", "注册", "首页", "更多", "English", "网站地图", "联系我们")
 _BAD_HOST_PREFIXES = ("en.", "mail.", "search.")
 _PUBLISH_META_KEYS = (
@@ -179,7 +182,11 @@ def _fetch_html(
     request_headers.update(headers or {})
     resp = requests.get(url, headers=request_headers, timeout=timeout)
     resp.raise_for_status()
-    if not resp.encoding or resp.encoding.lower() in ("iso-8859-1", "ascii"):
+    host = (urlparse(url).hostname or "").lower()
+    if any(host == h or host.endswith("." + h) for h in _FIXED_UTF8_HOSTS):
+        # jcy 源固定 utf-8；源站字节流偶发坏字节仍会产生 U+FFFD，但不再被误判编码。
+        resp.encoding = "utf-8"
+    elif not resp.encoding or resp.encoding.lower() in ("iso-8859-1", "ascii"):
         resp.encoding = resp.apparent_encoding or "utf-8"
     return resp.text
 
@@ -301,6 +308,82 @@ _LINE_NOISE_PREFIXES = (
     "中国共产党新闻网",
 )
 
+# 站点署名后缀：标题常自带 "-中国法院网" / "_中华人民共和国最高人民检察院"，
+# 正文首段重复标题时这些后缀不在正文里，比对前需剥离。
+_LEADING_TITLE_SITE_SUFFIX = re.compile(
+    r"(?:[-_—]|\s)*(?:中国法院网|中华人民共和国最高人民检察院|人民网|新华网|央视网|"
+    r"光明网|法治日报|检察日报|最高人民法院).*$"
+)
+# 粘连在正文首段的导航/发布噪音（行内，非行首），按出现顺序剥离。
+_LEADING_INLINE_NOISE = (
+    re.compile(r"/col\d+/index(?:_\d+)?\.html[\s\u00a0]*"),
+    re.compile(
+        r"(?:发布日期|发布时间)[：:][\s\u00a0]*\d{4}[-/年]\d{1,2}[-/月]\d{1,2}"
+        r"(?:日)?[\s\u00a0]*(?:\d{1,2}:\d{2})?[\s\u00a0]*"
+    ),
+    re.compile(r"(?:浏览次数|点击数|点击量)[：:]?[\s\u00a0]*\d*[\s\u00a0]*"),
+    re.compile(r"(?:作者|通讯员)[：:][\s\u00a0]*"),
+)
+
+
+def _lcp_len(a: str, b: str) -> int:
+    """最长公共前缀长度。"""
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    return n
+
+
+def _strip_leading_title_noise(title: str, first: str) -> str | None:
+    """剥离正文首段粘连的标题重复块与发布噪音。
+
+    返回 None 表示不属于此类噪音（交给原有逻辑处理）；
+    返回 "" 表示整段是噪音应丢弃；其余为剥离后的正文开头。
+
+    策略（保守，避免误伤）：
+    1. 标题先剥离站点署名后缀，得标题主体；主体 <12 字不动。
+    2. 主体在首段（去空白）连续出现 >=2 次 → 剥到最后一个重复块结束；
+       否则仅当 LCP 完整覆盖主体时剥 LCP（修复原 find(title) 找不到原文的 bug）。
+    3. 行内剥离栏目路径/发布日期/浏览次数/作者。
+    4. 护栏：残留 <20 字或无句读 → 判为整段噪音("")；
+       残留以书名号/引号闭合符开头 → 剥到半截，放弃(None)。
+    """
+    title_key = re.sub(r"\s+", "", title or "")
+    body = _LEADING_TITLE_SITE_SUFFIX.sub("", title_key)
+    compact = re.sub(r"\s+", "", first)
+    if not body or len(body) < 12:
+        return None
+    occurrences = 0
+    pos = 0
+    last_end = 0
+    while True:
+        idx = compact.find(body, pos)
+        if idx < 0:
+            break
+        if idx == 0 or occurrences > 0:
+            occurrences += 1
+            last_end = idx + len(body)
+            pos = last_end
+        else:
+            break
+    if occurrences >= 2:
+        rest = compact[last_end:]
+    else:
+        n = _lcp_len(body, compact)
+        if n >= len(body):
+            rest = compact[n:]
+        else:
+            return None
+    for pattern in _LEADING_INLINE_NOISE:
+        rest = pattern.sub("", rest)
+    if len(rest) < 20 or not re.search(r"[。！？；：]", rest):
+        return ""
+    if rest[0] in "》」』）)]":
+        return None
+    return rest
+
 
 def _is_link_only(paragraph: str) -> bool:
     value = paragraph.strip()
@@ -326,13 +409,21 @@ def clean_article_text(title: str, text: str) -> str:
     raw = re.split(r"\r?\n+", text or "")
     title_key = re.sub(r"\s+", "", title or "")
     paragraphs: list[str] = []
-    for item in raw:
+    for item_index, item in enumerate(raw):
         paragraph = re.sub(r"[ \t\u3000]+", " ", item).strip()
         if not paragraph:
             continue
         repeated = re.match(r"^(.{2,30}?)\1", paragraph)
         if repeated:
             paragraph = repeated.group(1) + paragraph[repeated.end() :]
+        # 首段：标题重复块 + 行内导航噪音剥离（S1 模糊前缀 + S2 行内正则）。
+        # 只在第一段生效，返回 "" 表示整段噪音直接丢弃。
+        if item_index == 0:
+            stripped = _strip_leading_title_noise(title or "", paragraph)
+            if stripped == "":
+                continue
+            if stripped is not None:
+                paragraph = stripped
         compact = re.sub(r"\s+", "", paragraph)
         if title_key and compact.startswith(title_key):
             rest = paragraph[paragraph.find(title) + len(title) :]
