@@ -1,7 +1,7 @@
 ﻿# -*- coding: utf-8 -*-
 <#
 .SYNOPSIS
-    一键重启开发环境（后端 8001 + 前端 9527），并自检 + 自动探测手机端地址。
+    一键重启开发环境（后端 8001 + 前端 9527 + 徽章生成器 9000），并自检 + 自动探测手机端地址。
 
 .DESCRIPTION
     背景：手工重启最容易踩四个坑——
@@ -26,6 +26,10 @@
     后端端口，默认 8001（本机 Docker 占了 8000）。
 .PARAMETER FePort
     前端端口，默认 9527。
+.PARAMETER BgPort
+    徽章生成器端口，默认 9000。
+.PARAMETER SkipBadgeGen
+    不重启徽章生成器。
 
 .EXAMPLE
     .\scripts\dev-restart.ps1
@@ -35,12 +39,15 @@ param(
     [switch]$SkipFrontend,
     [switch]$SkipBackend,
     [int]$BePort = 8001,
-    [int]$FePort = 9527
+    [int]$FePort = 9527,
+    [int]$BgPort = 9000,
+    [switch]$SkipBadgeGen
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $backend = Join-Path $repo 'backend'
+$badgeGen = Join-Path $repo 'badge-generator\server'
 $runDir = Join-Path (Split-Path -Parent $repo) '_run'
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 
@@ -93,6 +100,17 @@ function Stop-FrontendByCmd {
     }
     foreach ($h in $hits) {
         Write-Host "    停止前端进程 $($h.Name) (PID $($h.ProcessId))"
+        & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $h.ProcessId 2>&1 | Out-Null
+    }
+}
+
+#: 徽章生成器：命令行带本项目路径的 `node ... server.js`（启动时用完整路径，便于识别与停止）
+function Stop-BadgeGenByCmd {
+    $hits = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.CommandLine -and $_.CommandLine -like "*$repo*" -and $_.CommandLine -like '*server.js*'
+    }
+    foreach ($h in $hits) {
+        Write-Host "    停止徽章生成器 $($h.Name) (PID $($h.ProcessId))"
         & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $h.ProcessId 2>&1 | Out-Null
     }
 }
@@ -154,11 +172,13 @@ function Get-LanIPv4 {
     return ($priv | Select-Object -First 1).IPAddress
 }
 
-Write-Step "1/5 停止旧进程"
+Write-Step "1/6 停止旧进程"
 if (-not $SkipBackend) { Stop-Port $BE_PORT 'backend' | Out-Null }
 if (-not $SkipFrontend) { Stop-Port $FE_PORT 'frontend' | Out-Null }
+if (-not $SkipBadgeGen) { Stop-BadgeGenByCmd }
 if (-not $SkipBackend) { if (-not (Wait-PortFree $BE_PORT)) { throw "后端端口 $BE_PORT 未释放，中止" } }
 if (-not $SkipFrontend) { Wait-PortFree $FE_PORT -Soft | Out-Null }
+if (-not $SkipBadgeGen) { Wait-PortFree $BgPort -Soft | Out-Null }
 
 Write-Step "2/5 启动后端（$BE_PORT）"
 if (-not $SkipBackend) {
@@ -185,7 +205,37 @@ if (-not $SkipBackend) {
     Write-Host "    后端 OK：http://127.0.0.1:$BE_PORT/health"
 }
 
-Write-Step "3/5 启动前端（$FE_PORT，带 DEV_BACKEND_ORIGIN）"
+Write-Step "3/6 启动徽章生成器（$BgPort）"
+if (-not $SkipBadgeGen) {
+    $bgOut = Join-Path $runDir 'badgegen.out.log'
+    $bgErr = Join-Path $runDir 'badgegen.err.log'
+    # 首次运行装依赖（badge-generator/server/node_modules）
+    if (-not (Test-Path (Join-Path $badgeGen 'node_modules'))) {
+        Write-Host "    首次运行：安装生成器依赖（npm install）..."
+        Push-Location $badgeGen
+        try { npm install | Out-Null; if ($LASTEXITCODE -ne 0) { throw '生成器 npm install 失败' } } finally { Pop-Location }
+    }
+    # 完整路径启动（命令行含项目路径，便于识别/停止）；PORT 经环境变量注入
+    $serverJs = Join-Path $badgeGen 'server.js'
+    $oldPort = $env:PORT
+    $env:PORT = "$BgPort"
+    try {
+        Start-Process -FilePath 'node' -ArgumentList '--no-warnings', $serverJs `
+            -WorkingDirectory $badgeGen `
+            -RedirectStandardOutput $bgOut -RedirectStandardError $bgErr `
+            -WindowStyle Hidden | Out-Null
+    } finally {
+        if ($null -eq $oldPort) { Remove-Item Env:PORT -ErrorAction SilentlyContinue } else { $env:PORT = $oldPort }
+    }
+    if (-not (Wait-Http "http://127.0.0.1:$BgPort/api/render/health" 60)) {
+        Write-Host "    生成器未起来，err 日志尾部：" -ForegroundColor Red
+        Get-Content $bgErr -Tail 15 -ErrorAction SilentlyContinue
+        throw "徽章生成器启动失败"
+    }
+    Write-Host "    生成器 OK：http://127.0.0.1:$BgPort/api/render/health"
+}
+
+Write-Step "4/6 启动前端（$FE_PORT，带 DEV_BACKEND_ORIGIN）"
 if (-not $SkipFrontend) {
     $env:DEV_BACKEND_ORIGIN = "http://127.0.0.1:$BE_PORT"   # 与 $BE_PORT 绑定；端口若改回非 8000 而漏这句，Vite 仍代理到 8000 → 全站 404
     $feOut = Join-Path $runDir 'vite.out.log'
@@ -202,7 +252,7 @@ if (-not $SkipFrontend) {
     Write-Host "    前端 OK：http://localhost:$FE_PORT/"
 }
 
-Write-Step "4/5 自检（health / openapi / api 代理）"
+Write-Step "5/6 自检（health / openapi / api 代理 / 生成器）"
 $checks = @()
 try {
     $h = Invoke-WebRequest "http://127.0.0.1:$BE_PORT/health" -UseBasicParsing -TimeoutSec 10
@@ -215,6 +265,13 @@ try {
     $checks += [pscustomobject]@{ 项 = 'OpenAPI 端点数'; 结果 = $n }
 } catch { $checks += [pscustomobject]@{ 项 = 'OpenAPI 端点数'; 结果 = '失败' } }
 
+if (-not $SkipBadgeGen) {
+    try {
+        $g = Invoke-WebRequest "http://127.0.0.1:$BgPort/api/render/health" -UseBasicParsing -TimeoutSec 10
+        $checks += [pscustomobject]@{ 项 = '生成器 /api/render/health'; 结果 = "HTTP $($g.StatusCode)" }
+    } catch { $checks += [pscustomobject]@{ 项 = '生成器 /api/render/health'; 结果 = "失败: $($_.Exception.Message)" } }
+}
+
 if (-not $SkipFrontend) {
     try {
         $p = Invoke-WebRequest "http://localhost:$FE_PORT/api/materials?subject=xingce&type=card&page_size=1" `
@@ -225,8 +282,9 @@ if (-not $SkipFrontend) {
 }
 $checks | Format-Table -AutoSize | Out-String | Write-Host
 
-Write-Step "5/5 访问地址"
+Write-Step "6/6 访问地址"
 Write-Host ("    电脑端：http://localhost:$FE_PORT/#/")
+Write-Host ("    徽章设计工作台：http://localhost:$BgPort/  （管理端「徽章设计」页点「打开设计工作台」）")
 $lan = Get-LanIPv4
 if ($lan) {
     Write-Host ("    手机/平板：http://{0}:$FE_PORT/#/   （同一 Wi-Fi）" -f $lan) -ForegroundColor Green

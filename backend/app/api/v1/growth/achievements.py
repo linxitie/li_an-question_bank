@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ....core.database import get_db
 from ....core.security import get_current_user
-from ....models.models import SysUser, Achievement, UserAchievement
+from ....models.models import SysUser, Achievement, UserAchievement, AchievementBadge
 from ....services import achievement_service
 
 router = APIRouter(prefix="/api/achievements", tags=["成就"])
@@ -72,6 +72,11 @@ async def list_achievements(
     }
     progress = _get_progress(current_user.user_id, db)
 
+    badge_urls = {
+        ab.achievement_id: f"/api/media/{ab.media_asset_id}"
+        for ab in db.query(AchievementBadge).filter(AchievementBadge.status == "active").all()
+    }
+
     categories: Dict[str, List[Dict[str, Any]]] = {}
     for a in achievements:
         item = {
@@ -90,6 +95,7 @@ async def list_achievements(
             "tier_times": a.tier_times,
             "style_params": a.style_params,
             "current": progress.get(a.condition_code, 0),
+            "badge_image_url": badge_urls.get(a.achievement_id),
         }
         categories.setdefault(a.category, []).append(item)
 
@@ -111,6 +117,11 @@ async def earned_achievements(
     ).filter(UserAchievement.user_id == current_user.user_id)\
         .order_by(UserAchievement.obtained_at.desc()).all()
 
+    badge_urls = {
+        ab.achievement_id: f"/api/media/{ab.media_asset_id}"
+        for ab in db.query(AchievementBadge).filter(AchievementBadge.status == "active").all()
+    }
+
     return {
         "earned_count": len(rows),
         "items": [
@@ -123,6 +134,7 @@ async def earned_achievements(
                 "reward_coins": a.reward_coins,
                 "tier": ua.tier or 1,
                 "obtained_at": ua.obtained_at.isoformat() if ua.obtained_at else None,
+                "badge_image_url": badge_urls.get(ua.achievement_id),
             }
             for ua, a in rows
         ],
@@ -141,6 +153,16 @@ def _require_admin(user: SysUser) -> None:
     if (getattr(user, "user_type", "") or "").lower() not in ("admin", "super_admin"):
         from fastapi import HTTPException
         raise HTTPException(403, "需要管理员权限")
+
+
+_BADGE_HTTP = {
+    "BADGE_SPEC_INVALID": 400,
+    "BADGE_ASSET_MISSING": 422,
+    "BADGE_RESOURCE_EXHAUSTED": 503,
+    "BADGE_UPSTREAM_FAILED": 502,
+    "BADGE_NOT_FOUND": 404,
+    "BADGE_RENDER_FAILED": 500,
+}
 
 
 def _pick_bank_name(db: Session, category: str, taken: set) -> tuple:
@@ -233,3 +255,29 @@ async def name_bank_status(
     total = db.query(BadgeNameBank).count()
     used = db.query(BadgeNameBank).filter(BadgeNameBank.used != 0).count()
     return {"total": total, "used": used, "left": total - used}
+
+
+@router.post("/{achievement_id}/badge", summary="发布成就徽章图（管理员）")
+async def publish_achievement_badge(
+    achievement_id: int,
+    body: dict,
+    current_user: SysUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """管理员把一枚生成器快照渲染成徽章图并关联到该成就（重发布则覆盖）。"""
+    from fastapi import HTTPException
+    from ....services import badge_integration
+
+    _require_admin(current_user)
+    body = body or {}
+    snapshot_id = (body.get("snapshot_id") or "").strip() or None
+    image_base64 = (body.get("image_base64") or "").strip() or None
+    image_name = (body.get("image_name") or "").strip() or None
+    try:
+        return badge_integration.publish_badge(
+            db, achievement_id,
+            snapshot_id=snapshot_id, image_base64=image_base64,
+            image_name=image_name, actor_user_id=current_user.user_id,
+        )
+    except badge_integration.BadgeRenderError as exc:
+        raise HTTPException(_BADGE_HTTP.get(exc.code, 500), str(exc))

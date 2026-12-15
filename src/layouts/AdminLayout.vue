@@ -118,6 +118,7 @@ export default defineComponent({
       { label: '题库管理', path: '/admin/questions', icon: '📋' },
       { label: '资料管理', path: '/admin/materials', icon: '📚' },
   { label: '分类规则', path: '/admin/material-rules', icon: '🏷️' },
+      { label: '徽章设计', path: '/admin/badge-designer', icon: '🎖️' },
       { label: '论坛管理', path: '/admin/forum', icon: '💬' },
       { label: '问题反馈', path: '/admin/feedback', icon: '📨' },
       { label: '金币商城', path: '/admin/shop', icon: '🛒' },

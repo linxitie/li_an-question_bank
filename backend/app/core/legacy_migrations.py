@@ -203,6 +203,26 @@ def run_legacy_column_migrations(engine: Engine, session_factory) -> None:
                     conn.commit()
                 logger.info("自动迁移: user_achievement 添加列 tier")
 
+        # 检查 achievement_badge 表（徽章图关联，P1 徽章生成器接入）
+        if 'achievement_badge' not in inspector.get_table_names():
+            with engine.connect() as conn:
+                conn.execute(text("""
+                    CREATE TABLE IF NOT EXISTS achievement_badge (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      achievement_id INTEGER NOT NULL REFERENCES achievement(achievement_id),
+                      tier INTEGER NOT NULL DEFAULT 1,
+                      media_asset_id VARCHAR(32) NOT NULL REFERENCES media_assets(asset_id),
+                      generator_snapshot_id VARCHAR(64),
+                      badge_version INTEGER NOT NULL DEFAULT 1,
+                      source VARCHAR(16) NOT NULL DEFAULT 'workbench',
+                      status VARCHAR(16) NOT NULL DEFAULT 'active',
+                      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                      UNIQUE (achievement_id, tier)
+                    )"""))
+                conn.commit()
+            logger.info("自动迁移: 创建 achievement_badge 表")
+
         # 检查 exam_calendar 表
         if 'exam_calendar' in inspector.get_table_names():
             exam_cols = [c['name'] for c in inspector.get_columns('exam_calendar')]
@@ -509,23 +529,24 @@ def run_legacy_column_migrations(engine: Engine, session_factory) -> None:
                 logger.info(f"自动迁移: study_material 添加列 placement + idx_material_placement"
                             f"（试卷置 both {n1} 行，其余置 library {n2} 行）")
 
-        # 专属资料库（2026-11-25）：visibility 是非空列，schema_heal 只补可空列，
-        # 旧库缺列会让管理端资料列表 count() 直接 500。必须走正式迁移：
-        # 默认 public 保持存量语义不变，并补模型声明的 visibility / (owner_id, visibility) 索引。
-        if 'visibility' not in sm_cols:
-            with engine.connect() as conn:
-                conn.execute(text(
-                    "ALTER TABLE study_material ADD COLUMN visibility VARCHAR(16) "
-                    "NOT NULL DEFAULT 'public'"))
-                conn.execute(text(
-                    "CREATE INDEX IF NOT EXISTS ix_study_material_visibility "
-                    "ON study_material(visibility)"))
-                if 'owner_id' in sm_cols:
+            # 专属资料库（2026-11-25）：visibility 是非空列，schema_heal 只补可空列，
+            # 旧库缺列会让管理端资料列表 count() 直接 500。必须走正式迁移：
+            # 默认 public 保持存量语义不变，并补模型声明的 visibility / (owner_id, visibility) 索引。
+            # （2026-12-09 修复：本块原在 study_material 守卫之外，空库会 UnboundLocalError(sm_cols)。）
+            if 'visibility' not in sm_cols:
+                with engine.connect() as conn:
                     conn.execute(text(
-                        "CREATE INDEX IF NOT EXISTS idx_owner_visibility "
-                        "ON study_material(owner_id, visibility)"))
-                conn.commit()
-            logger.info("自动迁移: study_material 添加列 visibility + 索引")
+                        "ALTER TABLE study_material ADD COLUMN visibility VARCHAR(16) "
+                        "NOT NULL DEFAULT 'public'"))
+                    conn.execute(text(
+                        "CREATE INDEX IF NOT EXISTS ix_study_material_visibility "
+                        "ON study_material(visibility)"))
+                    if 'owner_id' in sm_cols:
+                        conn.execute(text(
+                            "CREATE INDEX IF NOT EXISTS idx_owner_visibility "
+                            "ON study_material(owner_id, visibility)"))
+                    conn.commit()
+                logger.info("自动迁移: study_material 添加列 visibility + 索引")
 
         # 检查 study_goal 表(金币购:四维加权奖励字段)
         if 'study_goal' in inspector.get_table_names():

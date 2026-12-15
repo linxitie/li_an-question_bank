@@ -17,6 +17,7 @@ export interface AchievementItem {
   category: string;
   name: string;
   icon: string;
+  badge_image_url?: string | null;
   condition_desc: string;
   reward_coins: number;
   condition_code: string;
@@ -98,6 +99,7 @@ interface GrowthRequestConfig {
   url: string;
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   params?: Record<string, unknown>;
+  data?: unknown;
 }
 
 async function request<T>(config: GrowthRequestConfig): Promise<T> {
@@ -107,6 +109,24 @@ async function request<T>(config: GrowthRequestConfig): Promise<T> {
 
 export function fetchAchievementWall(): Promise<AchievementWall> {
   return request<AchievementWall>({ url: '/api/achievements', method: 'GET' });
+}
+
+export interface PublishBadgeResult {
+  achievement_id: number;
+  tier: number;
+  media_asset_id: string;
+  badge_image_url: string;
+}
+
+export function publishBadge(
+  achievementId: number,
+  source: { snapshot_id?: string; image_base64?: string; image_name?: string },
+): Promise<PublishBadgeResult> {
+  return request<PublishBadgeResult>({
+    url: `/api/achievements/${achievementId}/badge`,
+    method: 'POST',
+    data: source,
+  });
 }
 
 export function fetchGoals(query: GoalListQuery = {}): Promise<GoalListResult> {
