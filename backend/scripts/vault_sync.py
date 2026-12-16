@@ -51,6 +51,14 @@ def _log(msg: str) -> None:
 
 def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     """在内容仓根目录执行 git 命令，凭据走 gh 配置的 credential helper。"""
+    if not VAULT_ROOT.is_dir():
+        # 内容仓尚未 clone 时 doctor 仍需产出完整 JSON（ok=False），而不是抛 NotADirectoryError
+        return subprocess.CompletedProcess(
+            args=["git", *args],
+            returncode=128,
+            stdout="",
+            stderr=f"内容仓目录不存在: {VAULT_ROOT}",
+        )
     return subprocess.run(
         ["git", *args],
         cwd=str(VAULT_ROOT),
@@ -253,8 +261,10 @@ def main() -> int:
         return 2
 
     if args.command == "doctor":
-        print(json.dumps(doctor(), ensure_ascii=False, indent=2))
-        return 0
+        checks = doctor()
+        print(json.dumps(checks, ensure_ascii=False, indent=2))
+        # 冒烟测试依赖退出码判定：健康 0 / 异常 1
+        return 0 if checks.get("ok") else 1
 
     if not args.apply:
         print("dry-run：加 --apply 才真正执行写操作")

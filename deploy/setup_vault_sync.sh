@@ -57,6 +57,8 @@ log "   单元已安装"
 
 # ---------- 5) 冒烟测试 + 启用 ----------
 log "5/5 冒烟测试（doctor）"
+# python -m scripts.vault_sync 依赖 backend 目录作为工作目录（systemd 单元已设 WorkingDirectory，脚本里需显式 cd）
+cd "$APP_DIR/backend" || fail "代码仓 backend 目录不存在: $APP_DIR/backend"
 sudo -u '#1000' "$VENV_DIR/bin/python" -m scripts.vault_sync doctor \
   || fail "doctor 失败：检查路径/凭据/内容仓，暂不启用定时器"
 log "   doctor 通过，启用定时器"
